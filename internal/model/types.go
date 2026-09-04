@@ -1,0 +1,124 @@
+// Package model holds the shapes shared by every stage of plan generation.
+//
+// These are deliberately the *generator's* view of the data, not the app's.
+// The app's Zod schema is the authority on what a Plan is; this package only
+// needs enough of it to read the weeks that already exist on disk.
+package model
+
+// Pattern is one movement in the library. Cues, SpotIt and Youtube are read
+// because the file has them, and dropped by the projection: the app renders
+// those, so sending them to the model is ~8.7k tokens of nothing.
+type Pattern struct {
+	ID      string   `json:"id"`
+	Muscle  string   `json:"muscle"`
+	Name    string   `json:"name"`
+	SpotIt  string   `json:"spotIt,omitempty"`
+	Youtube string   `json:"youtube,omitempty"`
+	Cues    []string `json:"cues,omitempty"`
+}
+
+type Library struct {
+	Version  int       `json:"version"`
+	Patterns []Pattern `json:"patterns"`
+}
+
+func (l Library) ByID() map[string]Pattern {
+	m := make(map[string]Pattern, len(l.Patterns))
+	for _, p := range l.Patterns {
+		m[p.ID] = p
+	}
+	return m
+}
+
+// Implement is how a movement can be loaded here: the ladder of weights that
+// actually exist. Every prescribed load must land on a rung.
+type Implement struct {
+	Label      string    `json:"label"`
+	Basis      string    `json:"basis"`
+	Note       string    `json:"note,omitempty"`
+	Rungs      []float64 `json:"rungs,omitempty"`
+	BeyondStep float64   `json:"beyondStep,omitempty"`
+}
+
+type GymProfile struct {
+	ID         string               `json:"id"`
+	Name       string               `json:"name"`
+	Implements map[string]Implement `json:"implements"`
+	// Movements maps a patternId to the implements it can be loaded with.
+	Movements map[string][]string `json:"movements"`
+}
+
+// Plan is what the coach prescribes for one week.
+type Plan struct {
+	Week        int       `json:"week"`
+	Phase       string    `json:"phase,omitempty"`
+	GeneratedAt string    `json:"generatedAt,omitempty"`
+	CoachNotes  string    `json:"coachNotes,omitempty"`
+	Days        []PlanDay `json:"days"`
+}
+
+type PlanDay struct {
+	DayNumber int            `json:"dayNumber"`
+	Label     string         `json:"label,omitempty"`
+	Exercises []PlanExercise `json:"exercises"`
+}
+
+type PlanExercise struct {
+	PatternID      string   `json:"patternId"`
+	TargetSets     int      `json:"targetSets"`
+	TargetReps     string   `json:"targetReps"`
+	TargetWeightKg *float64 `json:"targetWeightKg"`
+	RestSeconds    int      `json:"restSeconds,omitempty"`
+	Notes          string   `json:"notes,omitempty"`
+	// Implement says what the number means. Present on 48 of 315 rows across
+	// weeks 1-6, which is the defect docs/generation-design.md §12 is about:
+	// without it a rung check cannot be run on the other 267.
+	Implement string `json:"implement,omitempty"`
+	// KneeCaution is legacy. The kneeSensitive boolean was deleted on
+	// 2026-08-06 for hardcoding one person's joint into shared data; the field
+	// is read only so migrating a week that still carries it is lossless.
+	KneeCaution bool `json:"kneeCaution,omitempty"`
+}
+
+// Log is what actually happened, exported by the app.
+type Log struct {
+	Week     int      `json:"week"`
+	LoggedAt string   `json:"loggedAt,omitempty"`
+	Days     []LogDay `json:"days"`
+}
+
+type LogDay struct {
+	DayNumber int           `json:"dayNumber"`
+	Exercises []LogExercise `json:"exercises"`
+	// Notes is day-level free text. The load-drop classifier keys on the note,
+	// so this is infrastructure, not a nicety: without it every drop
+	// classifies as "nothing said". Absent from weeks 1-6; the app owes it.
+	Notes string `json:"notes,omitempty"`
+}
+
+type LogExercise struct {
+	PatternID      string      `json:"patternId"`
+	SetsLogged     []LoggedSet `json:"setsLogged"`
+	TargetSets     int         `json:"targetSets,omitempty"`
+	TargetReps     string      `json:"targetReps,omitempty"`
+	TargetWeightKg *float64    `json:"targetWeightKg,omitempty"`
+	Completed      bool        `json:"completed"`
+	PerformedOrder int         `json:"performedOrder,omitempty"`
+	Difficulty     string      `json:"difficulty,omitempty"`
+	Notes          string      `json:"notes,omitempty"`
+	Implement      string      `json:"implement,omitempty"`
+	// CompletedWithoutSets is a session he finished but did not count -- a
+	// cardio block, mostly. Three rows across six weeks. It is not the same
+	// thing as completed:false, which is "could not finish", and conflating
+	// them would feed the slope classifier a collapse that never happened.
+	CompletedWithoutSets bool `json:"completedWithoutSets,omitempty"`
+	// Unplanned marks an exercise he chose in the gym rather than one that was
+	// prescribed. A guessed target in the same field as a prescribed one means
+	// the generator reads a guess as a prescription (§12).
+	Unplanned bool `json:"unplanned,omitempty"`
+}
+
+type LoggedSet struct {
+	WeightKg *float64 `json:"weightKg"`
+	Reps     int      `json:"reps"`
+}

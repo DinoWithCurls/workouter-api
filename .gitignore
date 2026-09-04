@@ -1,0 +1,13 @@
+# The key lives here and never leaves the machine.
+.env
+.env.local
+
+# Scratch output from -out flags.
+/tmp/
+*.prompt.txt
+
+# Every measurement, kept.
+/runs/
+
+# Postgres data directory, if the compose volume is ever bind-mounted.
+/pgdata/
