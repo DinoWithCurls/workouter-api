@@ -6,6 +6,11 @@
 > now the design. The `romVariants` / `defaultRomVariant` projection bug raised in the
 > appendix is tracked in `../../workouter/review_doc.md`. Kept as the record of the
 > argument. Do not plan from it.
+> 
+> **Amended 2026-09-07:** every token figure in this file is `bytes/4` or
+> `bytes/4 × 1.177`, and **both are retired.** `internal/tokens` counts o200k_base
+> exactly (local and Groq differ by a constant 71). Read this file for *why*,
+> never for a number.
 
 **Status:** design note for discussion. Nothing here is built.
 **Date:** 2026-08-30

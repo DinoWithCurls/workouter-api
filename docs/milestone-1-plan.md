@@ -6,6 +6,11 @@
 > (~4,700) measures at **6,080** and does not clear the gate once anything is reserved
 > for reasoning tokens. Kept as the record of how the day-scoping argument was reached.
 > Do not plan from it.
+> 
+> **Amended 2026-09-07:** every token figure in this file is `bytes/4` or
+> `bytes/4 × 1.177`, and **both are retired.** `internal/tokens` counts o200k_base
+> exactly (local and Groq differ by a constant 71). Read this file for *why*,
+> never for a number.
 
 *Written 2026-09-01, at the end of a design session. Everything here is decided
 unless marked **OPEN**. The rulings live in `../../workouter/docs/decisions.md`;

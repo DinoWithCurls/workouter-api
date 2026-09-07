@@ -145,14 +145,37 @@ emitted sets. That is the argument for the validator in one line.
 
 ## What to do first, in order
 
-**Phase 4 — `RULES_OF_CREATION.md`, to a 1,400-token budget.** It is now the
+**Phase 4 — `RULES_OF_CREATION.md`, to a 1,400-token ceiling.** It is now the
 only thing blocking a legal agent 1 request, and the budget is exact rather than
-estimated for the first time. `SKILL.md` is 2,385; §2's section breakdown
-(Progression 1,072, Read-before-generating 432, Variety 370, Workflow 266, What
-may be prescribed 226, Output 189, Never 171) is itself inflated and should be
-re-measured with `internal/tokens` before anything is cut against it.
-`## Progression` is the judgment and is the part that stays.
-**Never edit `skill-v2/SKILL.md`.**
+estimated for the first time.
+
+**It is written fresh, not compressed out of `SKILL.md`.** Two reasons, neither
+of them length: the process that safely produces plans today is not to be
+disturbed, so `SKILL.md` keeps running unchanged; and the store has already
+answered, server-side and before assembly, the questions the rules would
+otherwise teach the model to ask — which is what makes 1,400 reachable. The
+2,385 is a measurement of what the same judgment costs a reader that *fetches*,
+not a source text to trim. The two documents need different structures:
+`## Read before generating` has no counterpart at all, because its whole subject
+is an act the new reader cannot perform. Facts belong in the blocks, enforcement
+belongs in `internal/validate`, and what is left is the rules. `## Progression`
+is the judgment and is the part that stays.
+
+1,400 is a **ceiling, not a target.** If the judgment fits in less, the
+remainder is headroom for the schema — which still has to land somewhere. Put it
+in the `task` block (budgeted 500, costing 68), not in `rules`: the first
+generated week reasoned *"Use schema unknown but likely like…"* and emitted
+`targetSets: 0` on all thirty slots, so the output shape is a real gap and not a
+tidiness point.
+
+§2's section breakdown (Progression 1,072, Read-before-generating 432, Variety
+370, Workflow 266, What may be prescribed 226, Output 189, Never 171) is itself
+`× 1.177` inflated and should be re-measured with `internal/tokens` before
+anything is sized against it.
+
+**Never edit `skill-v2/SKILL.md`.** And note that whether it or
+`RULES_OF_CREATION.md` is authoritative when a rule changes is **unruled** —
+item 12 of *Open 2026-09-07*. Decide it while writing Phase 4.
 
 **Then, immediately: re-measure medium-effort reasoning.** It is unbounded
 today and cannot be measured until the prompt is small enough to leave room for

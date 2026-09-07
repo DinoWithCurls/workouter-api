@@ -401,27 +401,51 @@ request later grows past its ceiling, the seam is already there.
 
 ---
 
-## 11. RULES_OF_CREATION — written last, on purpose
+## 11. RULES_OF_CREATION — written last, and now next
 
-It is the API's rule source. `SKILL.md` is never edited: it is the skill that runs today
-and it works, because Claude has a filesystem and no token gate.
+**Amended 2026-09-07.** It was written last because it could not be written before the
+things that shrink it existed. Those things now exist — the store selects, the budget
+asserts, `internal/validate` enforces — so "last" has arrived, and Phase 4 is the only
+item standing between agent 1 and a legal request. Everything else fits: the other five
+blocks total 4,099 against 5,500, which leaves 1,401 against a rules ceiling of 1,400.
 
-It is written **last** because it cannot be written before the things that shrink it
-exist. Option B — delete the mechanically-checkable rules and enforce them in code —
-requires the code to enforce them in. Writing it second means writing the conservative
-version and then rewriting it.
+**It is a separate document for a different reader, not a compression of `SKILL.md`.**
+Two reasons, and neither is length:
 
-What it contains: `## Progression` essentially whole (1,072 tokens — the judgment), the
-slot/intent framing, and the tool contract if one ever appears. Ceiling 1,400.
+1. **The working process is not disturbed.** `SKILL.md` is the skill that runs today and
+   it produces plans safely, because Claude has a filesystem and no token gate. It is
+   never edited. Nothing about Phase 4 is allowed to destabilise it.
+2. **The store carries the facts, so the rules carry only judgment.** The context builder
+   has already answered — from the DB, server-side, before the prompt is assembled —
+   every question the rules would otherwise have to teach the model to ask. `person` fell
+   1,892 → 722 by selecting with a reason in the code for each dropped key; the library
+   arrives filtered to 68, which turns "do not prescribe these four" into a guarantee
+   rather than an instruction. That is what makes 1,400 reachable.
 
-What leaves, and where it goes:
+So it is **written fresh.** `SKILL.md`'s 2,385 tokens are a measurement of what the same
+judgment costs a reader that fetches, not a source text to trim, and the two documents
+need different structures: `## Read before generating` has no counterpart at all, because
+its entire subject is an act the new reader cannot perform. **The reader has no
+filesystem, no tools, and no way to ask a follow-up question** — ruled 2026-09-02, and the
+ruling stands: the whole projected library is 1,221 tokens and all nine ladders 497, so
+there is nothing worth retrieving and a round trip pays a second full admission.
+
+1,400 is a **ceiling, not a target**. If the judgment fits in less, the remainder is
+headroom for the schema — which still has to land somewhere and should not land here.
+
+What it contains: `## Progression` essentially whole (the judgment), the slot/intent
+framing, and the tool contract if one ever appears.
+
+What leaves, and where it goes — **the token column below is `bytes/4 × 1.177` and is
+therefore inflated. Re-measure each section with `internal/tokens` before cutting against
+it:**
 
 | section | tok | destination |
 |---|---|---|
-| Read before generating | 432 | deleted — file-pointing at a model with no files |
+| Read before generating | 432 | deleted — file-pointing at a reader with no files and no tools; the contents arrive as the `person`, `library` and `ladders` blocks instead |
 | What may be prescribed | 226 | candidate filtering, in code |
-| Output | 189 | strict `json_schema` |
-| Never | 171 | validator |
+| Output | 189 | strict `json_schema` — **and it must actually arrive.** The first generated week reasoned *"Use schema unknown but likely like…"* and emitted `targetSets: 0` on all thirty slots. `references/schema.md` is pointed at and never delivered. Deliver it in the `task` block (budgeted 500, costing 68), not in `rules` |
+| Never | 171 | validator — `internal/validate` exists as of 2026-09-07, so this destination is real rather than planned |
 | Variety and ordering | 370 | mostly counters; the ordering rule moves to agent 2 |
 | Workflow | 266 | phase is a counter |
 
@@ -468,11 +492,15 @@ merge and the lineage map at migration, not after. Leave the space for `issues`.
 
 **Phase 3 — context builder,** with the §5 budget asserted per block and a loud failure.
 
-**Phase 4 — `RULES_OF_CREATION.md`,** written to the budget that is left.
+**Phase 4 — `RULES_OF_CREATION.md`,** written to the budget that is left. **As of
+2026-09-07 this is next and it is the only blocker.**
 
 **Phase 5 — generate a day, then a week.** Two agents, validator between them.
 
 **Phase 6 — the validator as queries over the store,** rather than heuristics over a plan.
+**Built 2026-09-07, out of order and deliberately:** it depends only on the store, not on
+`RULES_OF_CREATION.md` and not on the skeleton, and six weeks of ground truth were never
+going to be cheaper to calibrate against. Weeks 3-6 pass clean.
 
 **In parallel, independent:** the §12 frontend work.
 

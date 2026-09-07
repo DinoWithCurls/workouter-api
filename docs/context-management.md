@@ -8,6 +8,11 @@
 > retrieval on token grounds, and tool-calling is ruled out of milestone 1 on different
 > evidence — there is nothing large enough to be worth retrieving. The three-tier model
 > in §3 survives and is carried forward. Kept as the record of the argument.
+> 
+> **Amended 2026-09-07:** every token figure in this file is `bytes/4` or
+> `bytes/4 × 1.177`, and **both are retired.** `internal/tokens` counts o200k_base
+> exactly (local and Groq differ by a constant 71). Read this file for *why*,
+> never for a number.
 
 **Status:** research note. Nothing built.
 **Date:** 2026-08-31

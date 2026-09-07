@@ -5,6 +5,11 @@
 > now lives in `../../workouter/docs/decisions.md`, and every token figure here is
 > bytes/4 and runs 18% low. Its §5 principle — *retrieve data, send rules whole* —
 > survives and is carried forward. Kept as the record of the argument. Do not plan from it.
+> 
+> **Amended 2026-09-07:** every token figure in this file is `bytes/4` or
+> `bytes/4 × 1.177`, and **both are retired.** `internal/tokens` counts o200k_base
+> exactly (local and Groq differ by a constant 71). Read this file for *why*,
+> never for a number.
 
 **Status:** response to the architecture note, for discussion. Nothing built.
 **Date:** 2026-08-30
