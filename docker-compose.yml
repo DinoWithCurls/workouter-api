@@ -22,9 +22,9 @@ services:
     container_name: workouter-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: workouter
-      POSTGRES_PASSWORD: workouter
-      POSTGRES_DB: workouter
+      POSTGRES_USER: ${POSTGRES_DB_ADMIN}
+      POSTGRES_PASSWORD: ${POSTGRES_DB_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB_NAME}
       # Deterministic collation. Ordering that changes with the host locale is
       # the kind of difference that shows up as a flaky test three months on.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
@@ -35,7 +35,7 @@ services:
     healthcheck:
       # Without this, `up -d` returns before Postgres accepts connections and
       # the first migrate run fails for no visible reason.
-      test: ["CMD-SHELL", "pg_isready -U workouter -d workouter"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_DB_ADMIN} -d ${POSTGRES_DB_NAME}"]
       interval: 2s
       timeout: 3s
       retries: 30

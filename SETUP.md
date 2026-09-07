@@ -1,32 +1,53 @@
 # Setting the database up
 
-Four commands, once. Everything after this is `docker compose up -d`.
+Five commands, once. Everything after this is `docker compose up -d`.
 
 ```sh
 cd workouter-api
 
 go mod tidy                     # writes go.sum; the first dependency this module has
-cp .env.example .env            # then paste the Groq key in
+cp .env.example .env            # then fill in the Groq key and the Postgres credentials
 docker compose up -d            # Postgres on :5433
 go run ./cmd/dbmigrate          # apply migrations/*.sql
 go run ./cmd/dbseed             # load the JSON files
 ```
 
-`dbseed` prints what it wrote and — more importantly — what it dropped. Read
-that block. It is the only place the six retired patternIds are ever mentioned
-by name, and if a count there is not what you expect, the migration has a bug
-rather than a policy.
+`.env` carries **both** the container credentials and the client's view of them:
+`POSTGRES_DB_NAME`, `POSTGRES_DB_ADMIN` and `POSTGRES_DB_ADMIN_PASSWORD` are
+interpolated into `docker-compose.yml`, and `DATABASE_URL` is what the Go code
+reads. They are the same account said twice and they must agree. Two things that
+look like a wrong password and are not:
 
-## Checking it
+- **A trailing space.** Compose keeps it. `POSTGRES_DB_ADMIN=admin ` creates a
+  role literally named `admin `, and every connection then fails authentication.
+- **A `$` in the password.** Fine in the file, fine in the URL if percent-encoded
+  as `%24`, and silently eaten if you ever `export DATABASE_URL="...$3124..."`
+  in a double-quoted shell.
+
+`dbseed` prints what it wrote and — more importantly — what it did not. Read that
+block. It is the only place the six retired patternIds are ever named, and the
+only place the §12 counts are measured. If a count is not what you expect, that
+is a bug rather than a policy.
+
+## What is in there
+
+Six tables (cut from seventeen on 2026-09-07; see
+`../workouter/docs/decisions.md`). Two are seeded once and never written again,
+one holds the person, one holds every week as the document it already is, one
+holds the digests, one holds the rules.
 
 ```sh
 go run ./cmd/dbmigrate -status
-psql "$DATABASE_URL" -c "select count(*) from movements"        # 72
-psql "$DATABASE_URL" -c "select count(*) from plan_slots"       # weeks 1-6, orphans dropped
-psql "$DATABASE_URL" -c "select week, count(*) from log_exercises group by week order by week"
+psql "$DATABASE_URL" -c "select count(*) from movements"    # 72
+psql "$DATABASE_URL" -c "select count(*) from implements"   # 9
+psql "$DATABASE_URL" -c "select week, kind, source from weeks order by week, kind"
 ```
 
-No psql on the machine? `docker compose exec db psql -U workouter workouter`.
+That last one should show plans for weeks 1-6 and logs for weeks 1-5, all
+`migrated`. A row marked `generated` is something this system wrote, and telling
+the two apart is the whole of milestone 1.
+
+No psql on the machine? `docker compose exec db psql -U "$POSTGRES_DB_ADMIN" "$POSTGRES_DB_NAME"`.
 
 ## Starting over
 
@@ -42,6 +63,11 @@ Editing a migration that has already been applied is refused, on purpose —
 Either write a new numbered file, or throw the database away with the line
 above. While the schema is still being argued with, the second one is almost
 always right.
+
+`go run ./cmd/dbseed -reset` is the smaller hammer: it deletes the weeks and the
+digests and reloads them, leaving `movements` and `implements` alone. Those two
+are append-only at the database level, so a re-seed of them is `DO NOTHING` and
+a changed movement name is a new row's problem, not an `UPDATE`.
 
 ## Phase 0 — the three measurements
 
@@ -63,7 +89,6 @@ Results land in `runs/`, timestamped. The findings block at the end is written
 in the vocabulary of `docs/generation-design.md` §5 and §15, so it says which
 part of the design each number confirms or breaks.
 
-**Probe 1 is the one that matters.** It sets the reserve, and the reserve sets
-every budget in §5. If reasoning at low effort costs more than 2,000 completion
-tokens, §15's first failure mode has fired and week-at-once is in question
-again.
+**Ran 2026-09-06** — `runs/20260906-184100-probe0-phase0.json`. Reasoning is
+cheap, caching is unobservable, strict `json_schema` holds. The reserve is
+over-provisioned and is to be re-measured at agent 1's real prompt size.
