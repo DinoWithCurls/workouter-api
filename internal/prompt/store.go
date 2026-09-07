@@ -200,6 +200,7 @@ Decide week %d. Reply with one JSON object and nothing else, in this shape:
    "targetWeightKg":7.5,"implement":"dumbbell"}]}]}
 
 Every slot carries all five fields. targetWeightKg is null only where the
-movement has no ladder above. Decisions only -- no notes, no coachNotes, no
-prose: a second pass writes those and it must not be able to change a number.`, targetWeek, targetWeek)
+movement has no ladder above. Emit it compact -- no line breaks, no spaces
+between tokens. Decisions only: no notes, no coachNotes, no prose. A second
+pass writes those and it must not be able to change a number.`, targetWeek, targetWeek)
 }
