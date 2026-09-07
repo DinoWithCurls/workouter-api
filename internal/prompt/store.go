@@ -109,6 +109,11 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "HISTORY — one line per movement, oldest first, last %d weeks of each\n", HistoryCap)
+	// A legend, because the compaction is not self-evident and the first real
+	// generation guessed at shapes nobody had given it. Facts belong in the
+	// block; the rules stay judgment.
+	b.WriteString("w5d2 = week 5 day 2 | xN = N exposures that week on one line | " +
+		"dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried\n")
 	for _, id := range ids {
 		rows := byMovement[id]
 		name := id
@@ -178,15 +183,23 @@ func sameLoad(a, b *float64) bool {
 // agent 1 emits ~255 tokens of movement, load and reps, the validator runs on
 // those, and agent 2 writes the sentences with none of this context.
 //
+// Phase 4 added the output shape here rather than to `rules`: the first
+// generated week reasoned "Use schema unknown but likely like..." and emitted
+// targetSets: 0 on all thirty slots, so the shape is a real gap and it is a
+// fact, which is what this block is for. 138 tokens.
+//
 // The skeleton -- six days, slot count, slot intent and its rep band, ordering
-// -- is built by code and lands in this block at Phase 5 (§6). Until it does,
-// the task states the shape rather than supplying it, and this block is 68
-// tokens against a ceiling sized for the ~400 the skeleton will cost.
+// -- is built by code and lands here at Phase 5 (§6), against a ceiling sized
+// for the ~400 it will cost.
 func Task(targetWeek int) string {
 	return fmt.Sprintf(`TASK
-Decide week %d. For every slot: patternId, load in kg, and a rep range.
+Decide week %d. Reply with one JSON object and nothing else, in this shape:
 
-Decisions only. Do NOT write notes, coachNotes, or any prose -- a second pass
-writes those and it must not be able to change a number. Reply with a single
-JSON object and nothing else.`, targetWeek)
+{"week":%d,"days":[{"dayNumber":1,"label":"Push","exercises":[
+  {"patternId":"incline_chest_press","targetSets":3,"targetReps":"8-10",
+   "targetWeightKg":7.5,"implement":"dumbbell"}]}]}
+
+Every slot carries all five fields. targetWeightKg is null only where the
+movement has no ladder above. Decisions only -- no notes, no coachNotes, no
+prose: a second pass writes those and it must not be able to change a number.`, targetWeek, targetWeek)
 }

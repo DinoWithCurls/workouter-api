@@ -23,7 +23,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,7 +43,7 @@ const tpmLimit = 8000
 
 func main() {
 	var (
-		root    = flag.String("root", "..", "the workout folder holding skill-v2")
+		rules   = flag.String("rules", "RULES_OF_CREATION.md", "the rules document sent as the `rules` block")
 		week    = flag.Int("week", 0, "week to assemble; default is one past the last stored plan")
 		out     = flag.String("out", "", "write the assembled prompt to this file")
 		meter   = flag.Bool("meter", false, "send calibration probes to Groq and confirm the local token count")
@@ -55,13 +54,13 @@ func main() {
 	flag.Parse()
 
 	prompt.HistoryCap = *cap
-	if err := run(*root, *week, *out, *meter, *reserve, *effort); err != nil {
+	if err := run(*rules, *week, *out, *meter, *reserve, *effort); err != nil {
 		fmt.Fprintln(os.Stderr, "budget:", err)
 		os.Exit(1)
 	}
 }
 
-func run(root string, week int, out string, meter, reserve bool, effort string) error {
+func run(rulesPath string, week int, out string, meter, reserve bool, effort string) error {
 	_ = config.LoadEnvFile(".env")
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -77,8 +76,11 @@ func run(root string, week int, out string, meter, reserve bool, effort string) 
 	db := store.New(conn)
 
 	// The one input that is still a file, and it is named here rather than
-	// hidden in the builder. It stops being a file at Phase 4.
-	rulesPath := filepath.Join(root, "skill-v2", "SKILL.md")
+	// hidden in the builder. Phase 4 changed WHICH file: RULES_OF_CREATION.md
+	// is written for this reader, and SKILL.md keeps running unedited as the
+	// skill Claude uses with a filesystem. It stops being a file when the
+	// `rules` table is filled. -rules still points anywhere, which is how the
+	// two are measured against each other.
 	rules, err := os.ReadFile(rulesPath)
 	if err != nil {
 		return err

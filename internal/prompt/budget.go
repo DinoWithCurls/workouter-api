@@ -34,9 +34,10 @@ import (
 //
 //	rules     UNCHANGED at 1,400. It is the one figure in §5 that was a target
 //	          rather than a measurement -- what RULES_OF_CREATION.md must hit --
-//	          and a target does not move because the measurement was wrong. It
-//	          is 2,385 today (SKILL.md verbatim) and will fail until Phase 4.
-//	          That failure is the ledger working.
+//	          and a target does not move because the measurement was wrong.
+//	          Phase 4 hit it on 2026-09-07: 1,087, written fresh, against
+//	          SKILL.md's 2,385. The 313 of headroom is not spare -- the ceiling
+//	          is what the other five blocks leave, and rulings accrete here.
 //	person    400 -> 800. Measured 722 after the projection in person.go. 400
 //	          was a plan for a distillation nobody had built.
 //	library   UNCHANGED at 1,300. Measured 1,064, and the one block whose §5
@@ -45,7 +46,11 @@ import (
 //	          the basis clause, and "the weight of one dumbbell, not the pair"
 //	          is the difference between a legal load and an absurd one.
 //	history   1,700 -> 2,100. Measured 1,872 at cap 3.
-//	task      UNCHANGED at 500. 68 today; the skeleton lands here at Phase 5.
+//	task      UNCHANGED at 500. 138 today: 68 of brief plus the output shape,
+//	          which Phase 4 put here rather than in `rules` because the first
+//	          generated week reasoned "Use schema unknown but likely like..."
+//	          and emitted targetSets: 0 on all thirty slots. The skeleton lands
+//	          here at Phase 5.
 //
 // # history is a growth term, and §5 says it is not
 //
@@ -97,12 +102,12 @@ type Ceiling struct {
 // 0 established it buys nothing measurable either, since Groq does not report
 // prompt_tokens_details at all.
 var Ledger = []Ceiling{
-	{"rules", 1, 1400, "accretes with every ruling; 2,385 until Phase 4 rewrites it"},
+	{"rules", 1, 1400, "accretes with every ruling — 1,087 written fresh at Phase 4"},
 	{"person", 1, 800, "~230 tokens per live open issue — three of them breaks this"},
 	{"library", 1, 1300, "new movements, slow; excluded ones are filtered out here"},
 	{"ladders", 1, 400, "new implements, rare — 75% of it is the basis clause"},
 	{"history", 1, 2100, "(movements ever logged) x cap — the cap bounds the row, not the block"},
-	{"task", 1, 500, "none today; the code-built skeleton lands here at Phase 5"},
+	{"task", 1, 500, "the output shape, plus the code-built skeleton at Phase 5"},
 }
 
 func ceilingFor(block string) (Ceiling, bool) {

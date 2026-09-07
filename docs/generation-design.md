@@ -413,8 +413,15 @@ blocks total 4,099 against 5,500, which leaves 1,401 against a rules ceiling of 
 Two reasons, and neither is length:
 
 1. **The working process is not disturbed.** `SKILL.md` is the skill that runs today and
-   it produces plans safely, because Claude has a filesystem and no token gate. It is
-   never edited. Nothing about Phase 4 is allowed to destabilise it.
+   it produces plans safely: its reader can fetch what it needs mid-task and pays no
+   admission gate for doing so. It is never edited, and nothing about Phase 4 is allowed
+   to destabilise it. **Read that as a statement about recourse, not about substrates.**
+   The filesystem is the thing this project moved off, deliberately — files cannot be
+   selected from, cannot be counted, carry no derived state, and are re-derived on every
+   read and so mis-derived. The store is the upgrade: it is why `person` can fall
+   1,892 → 722 with a reason per dropped key, why exposure-to-exposure comparison is
+   correct rather than invisible, and why the numbers in this document are measured
+   instead of remembered.
 2. **The store carries the facts, so the rules carry only judgment.** The context builder
    has already answered — from the DB, server-side, before the prompt is assembled —
    every question the rules would otherwise have to teach the model to ask. `person` fell
