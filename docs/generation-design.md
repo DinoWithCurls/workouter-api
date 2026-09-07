@@ -178,15 +178,15 @@ The command is `go run ./cmd/budget`, and `-meter` re-runs the calibration.
 
 | block | agent | ceiling | measured 2026-09-07 | growth term |
 |---|---|---|---|---|
-| rules | 1 | **1,400** | **2,385** — SKILL.md verbatim | accretes with every ruling |
+| rules | 1 | **1,400** | **1,087** — RULES_OF_CREATION.md, written fresh at Phase 4 | accretes with every ruling |
 | person | 1 | **800** | **722** projected | ~230 per live open issue |
 | library | 1 | **1,300** | **1,064** — 68 movements, 4 excluded | new movements, slow |
 | ladders | 1 | **400** | **373** — rungs ~90, basis clause the rest | new implements, rare |
-| history | 1 | **2,100** | **1,872** at cap 3 | **(movements logged) × cap — it IS a growth term** |
-| week-state + skeleton | 1 | **500** | **68** — the skeleton is not built | none |
-| **agent 1 prompt** | | **5,500** | **6,487** — over, and only `rules` is over | |
-| reserve (reasoning + 255) | 1 | **2,000** | low **103**; medium **>1,439**, unbounded | reasoning_effort |
-| decided week | 2 | **1,400** | 1,231 — still bytes/4 × 1.177, unverified | slot count |
+| history | 1 | **2,100** | **1,918** at cap 3, legend included | **(movements logged) × cap — it IS a growth term** |
+| week-state + skeleton | 1 | **500** | **151** — brief + output shape; the skeleton is not built | none |
+| **agent 1 prompt** | | **5,500** | **5,318** — legal since Phase 4; `go run ./cmd/budget` exits 0 | |
+| reserve (reasoning + 255) | 1 | **2,000** | **not a bound.** low ranges 103-2,020 across four calls; medium spends 2,618 and emits nothing | reasoning_effort |
+| decided week | 2 | **1,400** | **1,192 measured** (real week 6, 33 slots, minified; 1,898 pretty) | slot count |
 | note discipline + reasons | 2 | **600** | ~550 — unverified | none |
 | **agent 2 prompt** | | **2,000** | unverified — agent 2 does not exist | |
 
@@ -205,7 +205,17 @@ exactly, which reads as design and was arithmetic: every block at its ceiling at
 is not a state this system has to survive. A per-block ceiling is an alarm about that
 block's growth term; the total is asserted separately.
 
-**Where agent 1 stands: `rules` is the only thing between it and a legal request.**
+**Amended 2026-09-07 (Phase 4).** `rules` is 1,087 and agent 1 is legal:
+5,318 + 74 + 2,000 = 7,392 against 8,000. Two further things this table got wrong and the
+measurements that replaced them are in `decisions.md` — **the reserve is not a
+provisionable number** (`low` spans 103 to 2,020 tokens of reasoning on the same prompt,
+`medium` cannot finish at all), and **the decided week is 1,192 tokens rather than 255**,
+because the 255 was measured off a reply that had been truncated at 255. A legal request
+is not a reliable one; see item 14 of *Open 2026-09-07*.
+
+The paragraph below is the pre-Phase-4 state and is kept as the record.
+
+**Where agent 1 stood: `rules` was the only thing between it and a legal request.**
 The other five blocks total 4,099 against a 5,500 ceiling, leaving **1,401** — and the
 rules ceiling is 1,400. If `RULES_OF_CREATION.md` hits its target, agent 1 fits with a
 token to spare. Nothing else has to move.
@@ -401,7 +411,21 @@ request later grows past its ceiling, the seam is already there.
 
 ---
 
-## 11. RULES_OF_CREATION — written last, and now next
+## 11. RULES_OF_CREATION — written 2026-09-07
+
+**DONE.** `workouter-api/RULES_OF_CREATION.md` is **1,087 tokens** against the 1,400
+ceiling, and `go run ./cmd/budget` exits 0. The per-section table below was
+`bytes/4 × 1.177`; it has since been re-measured with `internal/tokens` — the real
+figures are Progression **885**, Read-before-generating **372**, Variety **295**,
+Workflow **238**, What-may-be-prescribed **185**, Output **157**, Never **137**, plus an
+unlisted **116** of preamble. `go run ./cmd/sections <file.md>` prints them, and printing
+them is now preferred to quoting them. What actually happened, including the rule that
+was lost rather than relocated (rule 5, `performedOrder`) and the authority ruling that
+closed item 12, is in the three 2026-09-07 entries in `../../workouter/docs/decisions.md`.
+
+The section below is what was planned, kept because the plan held.
+
+## 11 (as planned). RULES_OF_CREATION — written last, and now next
 
 **Amended 2026-09-07.** It was written last because it could not be written before the
 things that shrink it existed. Those things now exist — the store selects, the budget
