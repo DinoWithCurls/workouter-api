@@ -223,7 +223,32 @@ effective implement on export (107 of 122 logged rows); day-level notes.
 Still parked: `issues` and everything in `generation-design.md` §9, until week 6
 is trained.
 
-## Version control — nothing from 2026-09-07 is committed
+## Version control — Phase 3 is committed on `task/context-builder`
+
+**Committed 2026-09-07, on his instruction, as five commits off `5ef5e7b`:**
+the store; ingest; the tokenizer and the budget assertion; the validator;
+STATE.md and .gitignore. `main` is untouched and stays at `5ef5e7b` — the
+branch is where this work lives until he merges it. The working tree is clean.
+
+The `runs/` question is closed: he is the only person with access to the repo,
+so a fresh clone having no evidence for the cited numbers costs nothing. The
+files stay gitignored and this file keeps citing them.
+
+**Still deferred: whether to squash `0001`-`0004` into one `0001_init.sql`.**
+Phase 3 did not move the schema, which was the condition for deciding. It is
+decidable now, and it is cosmetic either way — the argument for each migration
+is in `decisions.md` regardless.
+
+**A documents cleanup is coming, and it is his.** He plans to add the graphify
+skill and then prune every document that is stale, useless or contrary to the
+project. Both repos are in scope, including the superseded docs this file and
+AGENTS.md point at. Details and the do-not-touch list are item 11 of
+*Open 2026-09-07* in `../workouter/review_doc.md`. **Propose, never delete**,
+and `decisions.md` entries are never deleted at all.
+
+### The record of what was held, and why
+
+
 
 **Deliberate, and reaffirmed.** The last commit is `5ef5e7b`; two sessions of
 work are in the working tree. Ruled 09-07: hold until the backend is stable
