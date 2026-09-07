@@ -11,3 +11,21 @@
 
 # Postgres data directory, if the compose volume is ever bind-mounted.
 /pgdata/
+
+# Compiled binaries. `go build ./cmd/probe0` drops a 9MB Mach-O here, and it is
+# architecture-specific, rebuildable in one command, and larger than the entire
+# rest of the repo. Named per command rather than a blanket rule, because a
+# blanket binary pattern in a Go repo eventually swallows a package directory.
+/probe0
+/dbmigrate
+/dbseed
+/dbingest
+/server
+/measure
+/budget
+/validate
+
+# Backups of the environment file. .env is ignored above; a dated copy of it is
+# the same secret with a different name.
+.env.*
+!.env.example
