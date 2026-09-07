@@ -19,6 +19,7 @@ import (
 	"workouter-api/internal/digest"
 	"workouter-api/internal/load"
 	"workouter-api/internal/prompt"
+	"workouter-api/internal/tokens"
 )
 
 func main() {
@@ -77,15 +78,18 @@ func run(root string, week int, raw bool, out string) error {
 	fmt.Printf("week %d, %s, history through week %d (%d weeks planned, %d logged)\n\n",
 		week, mode, week-1, len(plans), len(logs))
 
-	fmt.Printf("%-10s %10s %10s\n", "block", "bytes", "~tokens")
+	fmt.Printf("%-10s %10s %10s\n", "block", "bytes", "tokens")
 	for _, b := range req.Blocks {
-		fmt.Printf("%-10s %10d %10d\n", b.Name, b.Bytes(), b.EstTokens())
+		fmt.Printf("%-10s %10d %10d\n", b.Name, b.Bytes(), b.Tokens())
 	}
-	fmt.Printf("%-10s %10d %10d\n", "TOTAL", len(req.Text()), req.EstTokens())
+	fmt.Printf("%-10s %10d %10d\n", "TOTAL", len(req.Text()), req.Tokens())
 
 	fmt.Printf("\n%d movements in the history, %d in the library\n", len(ms), len(lib.Patterns))
-	fmt.Println("~tokens is a bytes/4 heuristic, not a tokenizer. The real number")
-	fmt.Println("comes back as usage.prompt_tokens on the first call that is made.")
+	fmt.Println("Tokens are exact (o200k_base, calibrated against Groq 2026-09-07).")
+	fmt.Printf("A request admits at tokens + %d overhead + max_completion_tokens (the\n", tokens.AdmissionOverhead)
+	fmt.Printf("gate counts %d; %d is what comes back as prompt_tokens).\n", tokens.AdmissionOverhead, tokens.ChatOverhead)
+	fmt.Println("This command reads FILES. `go run ./cmd/budget` reads the store and")
+	fmt.Println("asserts the budget; that is the one that decides whether a week can run.")
 
 	if out != "" {
 		if err := os.WriteFile(out, []byte(req.Text()), 0o644); err != nil {

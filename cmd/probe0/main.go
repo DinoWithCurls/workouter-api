@@ -2,9 +2,9 @@
 // docs/generation-design.md §13. All three gate the rest of the design and
 // none of them need a database.
 //
-//	1. What does reasoning actually cost?      -> sets the reserve in §5
-//	2. Are prompt tokens ever reported cached? -> confirms or kills §1.2
-//	3. Does strict json_schema behave?         -> confirms §6's constrained decoding
+//  1. What does reasoning actually cost?      -> sets the reserve in §5
+//  2. Are prompt tokens ever reported cached? -> confirms or kills §1.2
+//  3. Does strict json_schema behave?         -> confirms §6's constrained decoding
 //
 // Why this is a separate command and not a route: it spends real calls against
 // a 1,000-requests-a-day budget, and a route is something you click twice by
@@ -43,16 +43,16 @@ import (
 
 func main() {
 	var (
-		root      = flag.String("root", "..", "the workout folder: the parent of this repo")
-		model     = flag.String("model", groq.DefaultModel, "model id")
-		only      = flag.String("only", "", "run one probe: reasoning | cache | schema")
-		sleep     = flag.Duration("sleep", 65*time.Second, "gap between calls; TPM is per minute")
-		maxTok    = flag.Int("max-tokens", 3000, "max_completion_tokens for the reasoning probe")
-		outDir    = flag.String("out", "runs", "directory for the result file")
-		label     = flag.String("label", "phase0", "appended to the filename; say what changed")
-		dryRun    = flag.Bool("dry-run", false, "assemble and print, send nothing")
-		baseURL   = flag.String("base-url", "", "override the API base URL (for a stub)")
-		efforts   = flag.String("efforts", "low,medium", "reasoning_effort values to measure, in order")
+		root    = flag.String("root", "..", "the workout folder: the parent of this repo")
+		model   = flag.String("model", groq.DefaultModel, "model id")
+		only    = flag.String("only", "", "run one probe: reasoning | cache | schema")
+		sleep   = flag.Duration("sleep", 65*time.Second, "gap between calls; TPM is per minute")
+		maxTok  = flag.Int("max-tokens", 3000, "max_completion_tokens for the reasoning probe")
+		outDir  = flag.String("out", "runs", "directory for the result file")
+		label   = flag.String("label", "phase0", "appended to the filename; say what changed")
+		dryRun  = flag.Bool("dry-run", false, "assemble and print, send nothing")
+		baseURL = flag.String("base-url", "", "override the API base URL (for a stub)")
+		efforts = flag.String("efforts", "low,medium", "reasoning_effort values to measure, in order")
 	)
 	flag.Parse()
 
@@ -88,18 +88,22 @@ type ReasoningCall struct {
 	// safe direction.
 	ReasoningTokensEst int    `json:"reasoningTokensEst"`
 	FinishReason       string `json:"finishReason"`
-	Error              string `json:"error,omitempty"`
+	// Ran is set only after a call returned. Without it, "absent" and "a
+	// measurement of zero" are the same value, and a zero reads as a pass.
+	Ran   bool   `json:"ran"`
+	Error string `json:"error,omitempty"`
 }
 
 type CacheProbe struct {
-	PrefixSource    string `json:"prefixSource"`
-	PrefixBytes     int    `json:"prefixBytes"`
-	Call1Prompt     int    `json:"call1PromptTokens"`
-	Call1Cached     int    `json:"call1CachedTokens"`
-	Call2Prompt     int    `json:"call2PromptTokens"`
-	Call2Cached     int    `json:"call2CachedTokens"`
-	FieldReported   bool   `json:"fieldReported"`
-	Error           string `json:"error,omitempty"`
+	PrefixSource  string `json:"prefixSource"`
+	PrefixBytes   int    `json:"prefixBytes"`
+	Call1Prompt   int    `json:"call1PromptTokens"`
+	Call1Cached   int    `json:"call1CachedTokens"`
+	Call2Prompt   int    `json:"call2PromptTokens"`
+	Call2Cached   int    `json:"call2CachedTokens"`
+	FieldReported bool   `json:"fieldReported"`
+	Ran           bool   `json:"ran"`
+	Error         string `json:"error,omitempty"`
 }
 
 type SchemaProbe struct {
@@ -109,6 +113,7 @@ type SchemaProbe struct {
 	Conforms     bool            `json:"conforms"`
 	Violations   []string        `json:"violations,omitempty"`
 	PromptTokens int             `json:"promptTokens"`
+	Ran          bool            `json:"ran"`
 	Error        string          `json:"error,omitempty"`
 }
 
@@ -179,6 +184,7 @@ func run(root, model, only, efforts string, sleep time.Duration, maxTok int, out
 			call.VisibleChars = len(comp.Content)
 			call.ReasoningChars = len(comp.Reasoning)
 			call.FinishReason = comp.FinishReason
+			call.Ran = true
 			call.ReasoningTokensEst = comp.Usage.CompletionTokens - (len(comp.Content) / 4)
 			if call.ReasoningTokensEst < 0 {
 				call.ReasoningTokensEst = 0
@@ -254,6 +260,7 @@ func run(root, model, only, efforts string, sleep time.Duration, maxTok int, out
 							probe.FieldReported = true
 							probe.Call2Cached = d.CachedTokens
 						}
+						probe.Ran = true
 						fmt.Printf("   call1 prompt %d cached %d · call2 prompt %d cached %d · field reported: %v\n",
 							probe.Call1Prompt, probe.Call1Cached, probe.Call2Prompt, probe.Call2Cached, probe.FieldReported)
 					}
@@ -327,6 +334,7 @@ func run(root, model, only, efforts string, sleep time.Duration, maxTok int, out
 			} else {
 				probe.Content = comp.Content
 				probe.PromptTokens = comp.Usage.PromptTokens
+				probe.Ran = true
 				probe.Parsed, probe.Conforms, probe.Violations = checkDay(comp.Content)
 				fmt.Printf("   parsed %v · conforms %v · prompt %d tok\n", probe.Parsed, probe.Conforms, probe.PromptTokens)
 				for _, v := range probe.Violations {
@@ -337,6 +345,15 @@ func run(root, model, only, efforts string, sleep time.Duration, maxTok int, out
 		res.Schema = probe
 	}
 
+	// No findings on a dry run. findings() reads the probe structs, and on this
+	// path they were never filled in -- a zero ReasoningCall reads as "0
+	// completion tokens, fits the 2,000 reserve", which is a pass nothing
+	// earned. Print what was assembled and stop.
+	if dryRun {
+		fmt.Println("\ndry run: nothing sent, nothing measured")
+		return nil
+	}
+
 	res.Findings = findings(res)
 	fmt.Println()
 	fmt.Println("findings")
@@ -344,9 +361,6 @@ func run(root, model, only, efforts string, sleep time.Duration, maxTok int, out
 		fmt.Println("  ·", f)
 	}
 
-	if dryRun {
-		return nil
-	}
 	path, err := write(outDir, label, res)
 	if err != nil {
 		return err
@@ -396,27 +410,49 @@ func checkDay(content string) (parsed, conforms bool, violations []string) {
 // findings turns the numbers into the sentences the design doc is waiting for.
 // The thresholds come from §5: the reserve is budgeted at 2,000 tokens, and
 // agent 1's prompt ceiling is 5,500.
+//
+// Every branch here answers "did this probe run" before it answers "what did it
+// say". A probe struct that exists but never ran is all zeroes, and a zero
+// completion count would otherwise render as a pass against the reserve -- the
+// one verdict in this file that must never be produced by accident, because it
+// is what §5 and §15 are waiting on. Ran is the only thing trusted for that;
+// a number is read only once its probe has admitted to having made a call.
 func findings(r Result) []string {
 	var out []string
 	for _, c := range r.Reasoning {
-		if c.Error != "" {
-			out = append(out, fmt.Sprintf("reasoning at %s: FAILED -- %s", c.Effort, c.Error))
-			continue
-		}
-		verdict := "fits the 2,000 reserve in §5"
 		switch {
-		case c.CompletionTokens > 2000:
-			verdict = "OVER the 2,000 reserve -- §5's budgets all move, and week-at-once is back in question"
-		case c.CompletionTokens > 1500:
-			verdict = "inside the 2,000 reserve but with little room; §15's first failure mode is close"
+		case c.Error != "":
+			out = append(out, fmt.Sprintf("reasoning at %s: FAILED -- %s", c.Effort, c.Error))
+		case !c.Ran:
+			out = append(out, fmt.Sprintf("reasoning at %s: NOT RUN -- no call was made, so there is no number here", c.Effort))
+		case c.FinishReason == "length":
+			// Truncated. CompletionTokens is max_completion_tokens, not the
+			// cost -- the model was still going. Reporting this against the
+			// reserve would compare the budget to the budget.
+			out = append(out, fmt.Sprintf("reasoning at %s: TRUNCATED at %d completion tokens (finish_reason=length) -- the real cost is higher and is not measured. Raise -max-tokens and rerun; this run says nothing about the 2,000 reserve",
+				c.Effort, c.CompletionTokens))
+		default:
+			verdict := "fits the 2,000 reserve in §5"
+			switch {
+			case c.CompletionTokens > 2000:
+				verdict = "OVER the 2,000 reserve -- §5's budgets all move, and week-at-once is back in question"
+			case c.CompletionTokens > 1500:
+				verdict = "inside the 2,000 reserve but with little room; §15's first failure mode is close"
+			case c.CompletionTokens == 0:
+				// A call that returned and spent nothing is not a pass; it is a
+				// result nobody should believe without looking at the raw file.
+				verdict = "SUSPECT -- a call that returned zero completion tokens is not a measurement; check the run file before using this"
+			}
+			out = append(out, fmt.Sprintf("reasoning at %s costs %d completion tokens (~%d of it thinking): %s",
+				c.Effort, c.CompletionTokens, c.ReasoningTokensEst, verdict))
 		}
-		out = append(out, fmt.Sprintf("reasoning at %s costs %d completion tokens (~%d of it thinking): %s",
-			c.Effort, c.CompletionTokens, c.ReasoningTokensEst, verdict))
 	}
 	if c := r.Cache; c != nil {
 		switch {
 		case c.Error != "":
 			out = append(out, "cache probe: FAILED -- "+c.Error)
+		case !c.Ran:
+			out = append(out, "cache probe: NOT RUN -- no calls were made, so nothing is known about prompt_tokens_details")
 		case !c.FieldReported:
 			out = append(out, "prompt_tokens_details is not reported at all -- caching is unobservable from here; do not claim it in the docs")
 		case c.Call2Cached > 0:
@@ -429,11 +465,19 @@ func findings(r Result) []string {
 		switch {
 		case s.Error != "":
 			out = append(out, "strict json_schema: FAILED -- "+s.Error+" (§6 loses constrained decoding; the enum goes back to being an instruction)")
+		case !s.Ran:
+			out = append(out, "strict json_schema: NOT RUN -- no call was made, so §6 is neither confirmed nor broken")
 		case s.Conforms:
 			out = append(out, "strict json_schema holds, enum included -- 'never invent a patternId' can leave the prompt and become a decoder guarantee")
+		case !s.Parsed:
+			out = append(out, "strict json_schema returned something that is not JSON at all -- §6 loses constrained decoding; keep the validator")
 		default:
-			out = append(out, fmt.Sprintf("strict json_schema returned a reply that violates its own schema (%d violations) -- treat it as a hint, keep the validator", len(s.Violations)))
+			out = append(out, fmt.Sprintf("strict json_schema returned a reply that violates its own schema (%d violations: %s) -- treat it as a hint, keep the validator",
+				len(s.Violations), strings.Join(s.Violations, "; ")))
 		}
+	}
+	if len(out) == 0 {
+		out = append(out, "no probes produced a result")
 	}
 	return out
 }

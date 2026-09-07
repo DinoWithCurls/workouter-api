@@ -70,19 +70,19 @@ type Chat struct {
 // Usage is the point of the exercise. PromptTokens is the number that retires
 // every bytes/4 estimate in the design docs.
 type Usage struct {
-	PromptTokens     int     `json:"prompt_tokens"`
+	PromptTokens int `json:"prompt_tokens"`
 	// PromptTokensDetails carries cached_tokens when the provider reports it.
 	// Phase 0.2 exists to find out whether it is ever non-zero on the second
 	// call of a run -- prefix caching buys cost, and this is the only evidence
 	// it is happening at all. A nil pointer means the field was absent, which
 	// is a different finding from a present zero.
 	PromptTokensDetails *TokenDetails `json:"prompt_tokens_details,omitempty"`
-	CompletionTokens int     `json:"completion_tokens"`
-	TotalTokens      int     `json:"total_tokens"`
-	QueueTime        float64 `json:"queue_time,omitempty"`
-	PromptTime       float64 `json:"prompt_time,omitempty"`
-	CompletionTime   float64 `json:"completion_time,omitempty"`
-	TotalTime        float64 `json:"total_time,omitempty"`
+	CompletionTokens    int           `json:"completion_tokens"`
+	TotalTokens         int           `json:"total_tokens"`
+	QueueTime           float64       `json:"queue_time,omitempty"`
+	PromptTime          float64       `json:"prompt_time,omitempty"`
+	CompletionTime      float64       `json:"completion_time,omitempty"`
+	TotalTime           float64       `json:"total_time,omitempty"`
 }
 
 // TokenDetails is the prompt_tokens_details sub-object. Only cached_tokens

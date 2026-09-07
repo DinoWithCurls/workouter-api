@@ -124,13 +124,13 @@ func (s *server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		"model":     modelID,
 		"mode":      modeName(in.Raw),
 		"split":     in.Split,
-		"estTokens": req.EstTokens(),
+		"estTokens": req.Tokens(),
 		"attempts":  attempts,
 	}
 	body["verdict"], body["promptTokens"], body["limit"] = verdict(attempts)
 
 	if pt, ok := body["promptTokens"].(int); ok && pt > 0 {
-		body["estimateRatio"] = fmt.Sprintf("%.3f", float64(pt)/float64(req.EstTokens()))
+		body["estimateRatio"] = fmt.Sprintf("%.3f", float64(pt)/float64(req.Tokens()))
 		if lim, ok := body["limit"].(int); ok && lim > 0 {
 			body["completionHeadroom"] = lim - pt
 			body["note"] = "completionHeadroom is what the reply may cost. TPM counts prompt and completion together, so a negative or small number is the real constraint, not the prompt on its own."

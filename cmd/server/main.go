@@ -168,7 +168,7 @@ type blockCost struct {
 func costs(req prompt.Request) []blockCost {
 	out := make([]blockCost, 0, len(req.Blocks))
 	for _, b := range req.Blocks {
-		out = append(out, blockCost{Name: b.Name, Bytes: b.Bytes(), EstTokens: b.EstTokens()})
+		out = append(out, blockCost{Name: b.Name, Bytes: b.Bytes(), EstTokens: b.Tokens()})
 	}
 	return out
 }
@@ -286,8 +286,8 @@ func (s *server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		"libraryCount": len(in.lib.Patterns),
 		"blocks":       costs(req),
 		"totalBytes":   len(req.Text()),
-		"estTokens":    req.EstTokens(),
-		"note":         "estTokens is bytes/4, not a tokenizer. The real number is usage.promptTokens on /v1/generate.",
+		"estTokens":    req.Tokens(),
+		"note":         "tokens are exact (o200k_base), calibrated to the token against Groq on 2026-09-07; add 71 chat overhead for admission.",
 	}
 	if boolParam(q.Get("text")) {
 		body["messages"] = messages(req, split)
@@ -353,7 +353,7 @@ func (s *server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		"mode":        modeName(in.Raw),
 		"split":       in.Split,
 		"blocks":      costs(req),
-		"estTokens":   req.EstTokens(),
+		"estTokens":   req.Tokens(),
 		"plansOnDisk": data.plans,
 		"logsOnDisk":  data.logs,
 	}
@@ -413,7 +413,7 @@ func (s *server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	if in.IncludeReasoning && out.Reasoning != "" {
 		body["reasoning"] = out.Reasoning
 	}
-	if est := req.EstTokens(); est > 0 && out.Usage.PromptTokens > 0 {
+	if est := req.Tokens(); est > 0 && out.Usage.PromptTokens > 0 {
 		body["estimateRatio"] = fmt.Sprintf("%.3f", float64(out.Usage.PromptTokens)/float64(est))
 	}
 

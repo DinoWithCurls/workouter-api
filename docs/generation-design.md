@@ -48,15 +48,20 @@ day of plan JSON and any reserve for reasoning at all, and it is at or over the 
 
 ## 2. Where the tokens actually are
 
-All figures ×1.177 over bytes/4, the ratio measured on 2026-08-31.
+**Superseded 2026-09-07.** Every figure in this section is `×1.177 over bytes/4` and
+runs 15-21% high; the ratio was measured once on 2026-08-31 and then applied to prose,
+JSON and rendered tables alike. Real counts are in §5 and come from `internal/tokens`.
+The table is kept because the *shape* of the finding survived re-measurement — rules
+and person really are most of the request, and history really is the small end — but
+**no number in it is to be quoted.**
 
 | block | measured | note |
 |---|---|---|
-| `rules` — SKILL.md verbatim | **2,893** | of which `## Progression` is 1,072 |
-| `person` — user-profile.json raw | **2,389** | of which `openIssues` is 919 |
-| `library` — projected, all 72 | **1,221** | push-filtered 513 · pull 420 · legs 478 |
-| `ladders` — all 9 implements | **497** | push in play 483 — the `basis` prose is the block |
-| `history` — 46 movements, 162 exposures | **2,358** | cap 3 → 1,580 · cap 2 → 1,217 · push cap 3 → 670 |
+| `rules` — SKILL.md verbatim | ~~2,893~~ **2,385** | of which `## Progression` is 1,072 (also inflated) |
+| `person` — user-profile.json raw | ~~2,389~~ **1,892** | of which `openIssues` is ~460 |
+| `library` — projected, all 72 | ~~1,221~~ **1,064** at 68 (4 excluded) | push-filtered 513 · pull 420 · legs 478, all inflated |
+| `ladders` — all 9 implements | ~~497~~ **481** | the `basis` prose is the block, and it was right |
+| `history` — 30 movements, 87 digest rows | ~~2,358~~ | cap 3 → **1,872** · cap 2 → **1,499** · cap 1 → **892** |
 
 `rules` + `person` is **70% of a day-scoped request**. History — the block the digest
 was written for, the one that grows every week — is **11%, and already capped**.
@@ -165,24 +170,51 @@ The failure this design exists to prevent is not "the prompt is big". It is **"t
 prompt grew and nobody noticed"**. So the budget is a checked-in artefact and the
 builder asserts against it.
 
-| block | agent | ceiling | measured today | growth term |
+**Every figure below was re-measured on 2026-09-07 with a real tokenizer**
+(`internal/tokens`, o200k_base, calibrated to the token against Groq — the delta is a
+constant 71 across payloads from 0 to 6,487 tokens). The `×1.177 over bytes/4` ratio
+that produced the previous version of this table is retired; it overstated by 15-21%.
+The command is `go run ./cmd/budget`, and `-meter` re-runs the calibration.
+
+| block | agent | ceiling | measured 2026-09-07 | growth term |
 |---|---|---|---|---|
-| rules | 1 | **1,400** | 1,072 (Progression) + framing | accretes with every ruling |
-| person | 1 | **400** | 350 distilled (from 2,389) | issue count |
-| library | 1 | **1,300** | 1,221 all 72 | new movements, slow |
-| ladders | 1 | **200** | ~150 rungs only | new implements, rare |
-| history | 1 | **1,700** | 1,580 at cap 3 | **capped — not a growth term** |
-| week-state + skeleton | 1 | **500** | ~400 | none |
-| **agent 1 prompt** | | **5,500** | **~4,900** | |
-| reserve (reasoning + 255) | 1 | **2,000** | unmeasured — see §11 | reasoning_effort |
-| decided week | 2 | **1,400** | 1,231 | slot count |
-| note discipline + reasons | 2 | **600** | ~550 | none |
-| **agent 2 prompt** | | **2,000** | **~1,880** | |
+| rules | 1 | **1,400** | **2,385** — SKILL.md verbatim | accretes with every ruling |
+| person | 1 | **800** | **722** projected | ~230 per live open issue |
+| library | 1 | **1,300** | **1,064** — 68 movements, 4 excluded | new movements, slow |
+| ladders | 1 | **400** | **373** — rungs ~90, basis clause the rest | new implements, rare |
+| history | 1 | **2,100** | **1,872** at cap 3 | **(movements logged) × cap — it IS a growth term** |
+| week-state + skeleton | 1 | **500** | **68** — the skeleton is not built | none |
+| **agent 1 prompt** | | **5,500** | **6,487** — over, and only `rules` is over | |
+| reserve (reasoning + 255) | 1 | **2,000** | low **103**; medium **>1,439**, unbounded | reasoning_effort |
+| decided week | 2 | **1,400** | 1,231 — still bytes/4 × 1.177, unverified | slot count |
+| note discipline + reasons | 2 | **600** | ~550 — unverified | none |
+| **agent 2 prompt** | | **2,000** | unverified — agent 2 does not exist | |
+
+Admission is `content + 74 + max_completion_tokens` against 8,000 TPM. Note the 74:
+what the **gate** counts is three tokens more than what comes back as `prompt_tokens`
+(71), and those three caused a real 413 while this was being measured.
+
+**Three of the old "measured today" figures were measurements of blocks that had never
+been written.** `person` was carried as "350 distilled (from 2,389)" while the builder
+sent the file whole; `ladders` as "~150 rungs only" while the renderer sent the basis
+prose. The old agent 1 total of ~4,900 was not a measurement of anything that existed.
+The first real assembly, before any of this session's cuts, was **7,776**.
+
+**The ceilings do not sum to 5,500, and that is deliberate.** The old table summed
+exactly, which reads as design and was arithmetic: every block at its ceiling at once
+is not a state this system has to survive. A per-block ceiling is an alarm about that
+block's growth term; the total is asserted separately.
+
+**Where agent 1 stands: `rules` is the only thing between it and a legal request.**
+The other five blocks total 4,099 against a 5,500 ceiling, leaving **1,401** — and the
+rules ceiling is 1,400. If `RULES_OF_CREATION.md` hits its target, agent 1 fits with a
+token to spare. Nothing else has to move.
 
 **The rule: the builder computes each block, checks it against its ceiling, and returns
 an error naming the block if it is over.** It never trims silently and it never sends
 an oversize request to find out. A block that outgrows its ceiling is a design decision
-owed, surfaced at the moment it happens rather than as a 413 six weeks later.
+owed, surfaced at the moment it happens rather than as a 413 six weeks later. This is
+built: `prompt.Request.Check`, exercised by `go run ./cmd/budget`, which exits 1.
 
 ---
 
@@ -246,28 +278,32 @@ appended, never rewritten, so a stale app bundle can be *missing* something new 
 never *wrong* about something old. Enforce it: no `UPDATE` on those two tables.
 
 ```
-   person ──1:N── issues              [DEFERRED — §9]
-      │
-      ├──1:N── plans ──1:N── plan_slots ──┐
-      │                                    ├──► movements ──N:M── implements
-      └──1:N── logs  ──1:N── log_sets  ────┘         │
-                                                      └── movement_lineage
-   week_digests    one row per movement per week, written once at ingest
-   ladder_state    movement × rung: exposures at this rung, consolidating?
-   rules           versioned rows — assembled server-side, never fetched
+   person                          one row, profile kept whole as jsonb
+   movements ──[]── implements     72 rows, 9 rows. Both append-only, seeded once
+   weeks     (week, kind, source, doc jsonb)    every plan and every log, verbatim
+   week_digests   one row per movement per week, written once at ingest
+   rules          versioned rows — assembled server-side, never fetched
 ```
+
+**Amended 2026-09-07.** This section originally named ten tables and drew plans,
+plan_slots, logs and log_sets separately. The store was cut to six before it was
+ever applied; the argument is in `../../workouter/docs/decisions.md` (2026-09-07)
+and the short form is that shredding a document nothing queries across the grain
+bought nothing at 122 logged rows. The "five to seven tables" line above was
+right; the list below it was not.
 
 | table | why it exists |
 |---|---|
-| `movements` | seeded, append-only. Absorbs `gym-profile.movements` at migration — one file modelled as two is a known defect |
-| `implements` | rungs, basis, beyondStep, inverted. Append-only |
-| `person` | body, goals, split, budgets, exclusions |
-| `plans` / `plan_slots` | **what was prescribed.** Fixes the rotation oscillation defect — the generator has never known what it last *chose*, only what was *logged* |
-| `logs` / `log_sets` | what happened. Written by the app, no model involved |
-| `week_digests` | the growth cap. History is capped at 3 exposures today; uncapped at week 40 it is far past the gate. Distil once when a log lands |
-| `ladder_state` | consolidation is a movement at a rung, mechanical, computed at ingest — not an issue |
+| `movements` | seeded, append-only. Absorbs `gym-profile.movements` as a `text[]` — one file modelled as two was a known defect |
+| `implements` | rungs, basis, beyondStep, inverted. Append-only. Nine rows, but `rungs` is validated against on every prescribed load |
+| `person` | one row, the profile kept whole. Its shape is still moving; extracting a column is a claim that it is not |
+| `weeks` | **what was prescribed and what happened**, as the documents they already are. `source` separates `migrated` from `generated`, which is the whole of milestone 1 |
+| `week_digests` | the growth cap, and more importantly the provenance of a judgement: `drop_class` and `rep_slope` are the classifier's output, frozen with a `digest_version` |
+| `rules` | versioned rule rows, assembled server-side and sent whole |
 | `issues` | resolved pain state. The one table that cannot be derived. **Deferred, see §9** |
-| `movement_lineage` | six orphaned `patternId`s, all confined to weeks 1-2. Map or drop at migration; the table earns its place against the *next* rename |
+| `ladder_state` | **deferred.** A fold over history, and unfillable until the app exports the effective implement — 107 of 122 logged rows do not say what their number means |
+| `bodyweight_log` | **deferred** until `setWeekMeta` has a caller. It has never had one |
+| `movement_lineage` | **dropped.** The six orphaned patternIds are dropped at seed and named in `dbseed`'s report instead |
 
 ---
 
@@ -405,7 +441,7 @@ classifier reads the note, so the note input is infrastructure.**
 | item | why it is now required | where |
 |---|---|---|
 | **Day-level `notes`** | the load-drop classifier keys on the note. Without it, every drop classifies as "nothing said" | `LogDay` gains `notes`; week-level `generalNotes` retires |
-| **Export the *effective* implement** | 62 of 74 logged rows do not say what implement their number means. The rung check needs it | `buildLogJson` resolves the fallback the Hero card already computes (`hero-card.tsx:68`). Same for `romVariant` |
+| **Export the *effective* implement** | 107 of 122 logged rows do not say what implement their number means (weeks 1-5, measured by `dbseed` 2026-09-07; the older "62 of 74" was weeks 1-3). The rung check needs it | `buildLogJson` resolves the fallback the Hero card already computes (`hero-card.tsx:68`). Same for `romVariant` |
 | **`completed: false` must be reachable** | "could not complete" is what makes a collapse legible. **Unverified whether any UI path writes it** — check before designing | schema already carries the field |
 | **Unplanned exercise + `unplanned: true`** | a guessed target in the same field as a prescribed one means the generator reads a guess as a prescription | picker from the library, recommended values from his own last logged numbers |
 | **`bodyweightKg` input** | `setWeekMeta` is implemented with zero callers; the weight-trend rule has never had data | his call: one number on the export screen, or drop the rule |
