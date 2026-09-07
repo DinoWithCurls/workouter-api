@@ -50,17 +50,18 @@ func main() {
 		cap     = flag.Int("cap", prompt.HistoryCap, "weeks of each movement in the history block")
 		effort  = flag.String("effort", "low,medium", "reasoning efforts to measure, comma separated")
 		reserve = flag.Bool("reserve", false, "send the real agent 1 prompt and measure what reasoning costs")
+		compl   = flag.Int("completion", 0, "max_completion_tokens for -reserve; 0 means everything the TPM gate leaves")
 	)
 	flag.Parse()
 
 	prompt.HistoryCap = *cap
-	if err := run(*rules, *week, *out, *meter, *reserve, *effort); err != nil {
+	if err := run(*rules, *week, *out, *meter, *reserve, *effort, *compl); err != nil {
 		fmt.Fprintln(os.Stderr, "budget:", err)
 		os.Exit(1)
 	}
 }
 
-func run(rulesPath string, week int, out string, meter, reserve bool, effort string) error {
+func run(rulesPath string, week int, out string, meter, reserve bool, effort string, compl int) error {
 	_ = config.LoadEnvFile(".env")
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -123,7 +124,7 @@ func run(rulesPath string, week int, out string, meter, reserve bool, effort str
 		}
 	}
 	if reserve {
-		if err := runReserve(ctx, req, strings.Split(effort, ",")); err != nil {
+		if err := runReserve(ctx, req, strings.Split(effort, ","), compl); err != nil {
 			return err
 		}
 	}
@@ -198,7 +199,7 @@ func runMeter(ctx context.Context, req prompt.Request) error {
 // It asks for the whole week and lets the model finish. finish_reason is the
 // thing to read: `length` means max_completion_tokens was the ceiling and the
 // number is a floor, not a measurement.
-func runReserve(ctx context.Context, req prompt.Request, efforts []string) error {
+func runReserve(ctx context.Context, req prompt.Request, efforts []string, compl int) error {
 	c, err := client()
 	if err != nil {
 		return err
@@ -212,9 +213,18 @@ func runReserve(ctx context.Context, req prompt.Request, efforts []string) error
 	// nothing. Ask for everything that is left instead, and say so: if the
 	// model finishes inside it the number is a measurement, and if it stops on
 	// `length` the number is a floor.
-	maxCompletion := tpmLimit - req.Tokens() - tokens.AdmissionOverhead
-	if maxCompletion > prompt.Agent1Reserve {
+	// The budgeted reserve is the DEFAULT, not the cap: measured 2026-09-07,
+	// both low and medium spend the whole 2,000 and stop on `length`, so the
+	// only way to turn a floor into a measurement is to ask for more than the
+	// budget and see where it actually stops. -completion does that, and the
+	// TPM gate is still the hard limit.
+	headroom := tpmLimit - req.Tokens() - tokens.AdmissionOverhead
+	maxCompletion := compl
+	if maxCompletion == 0 {
 		maxCompletion = prompt.Agent1Reserve
+	}
+	if maxCompletion > headroom {
+		maxCompletion = headroom
 	}
 	if maxCompletion < 1 {
 		return fmt.Errorf("the prompt alone is %d tokens, over the %d TPM gate: "+
