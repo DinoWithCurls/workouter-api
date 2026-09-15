@@ -26,8 +26,10 @@ package validate
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"workouter-api/internal/model"
@@ -113,9 +115,7 @@ type Hold struct {
 // a load wrongly raised on a joint that hurts costs more than that.
 func Plan(p model.Plan, target int, f Facts) []Finding {
 	var out []Finding
-	add := func(s Severity, check, where, msg string, args ...any) {
-		out = append(out, Finding{s, check, where, fmt.Sprintf(msg, args...)})
-	}
+	add := adder(&out)
 
 	week := target
 	switch {
@@ -143,8 +143,29 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 		add(Error, "week-shape", "week", "%s", msg)
 	}
 
+	out = append(out, days(p.Days, week, f)...)
+	sortFindings(out)
+	return out
+}
+
+// Days runs the checks that belong to days rather than to a whole week. It is
+// what a request deciding some of a week's days -- a pair, since 2026-09-15 --
+// is judged by before the next request is sent: the week-level checks (a week
+// number, 1..N numbering, the day count) cannot pass on part of a week.
+//
+// week is the week the days belong to; 0 applies every open issue.
+func Days(ds []model.PlanDay, week int, f Facts) []Finding {
+	out := days(ds, week, f)
+	sortFindings(out)
+	return out
+}
+
+func days(ds []model.PlanDay, week int, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+
 	seenDays := map[string]int{}
-	for di, d := range p.Days {
+	for di, d := range ds {
 		where := fmt.Sprintf("day %d", d.DayNumber)
 		if d.DayNumber <= 0 {
 			where = fmt.Sprintf("day[%d]", di)
@@ -205,28 +226,34 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 				}
 			}
 
-			// Empty is the error. "15", "20 min" and "10 each side" are all
-			// things his real weeks prescribe and all of them are legal: a
-			// fixed count is a fixed count, and a plank is measured in
-			// seconds. Whether a BAND is right for the slot's intent is §6's
-			// rep-band check, which code assigns and which cannot exist until
-			// the skeleton does -- asserting it here would be the rep-target
-			// bug reintroduced from the other side.
-			if strings.TrimSpace(e.TargetReps) == "" {
+			// "15", "8-10", "20 min", "45s" and "10 each side" are the shapes his
+			// real weeks prescribe, and all are legal: a fixed count is a fixed
+			// count, and a plank is measured in seconds. Empty is an error, and
+			// so is any other shape, because the app prefills the last number it
+			// finds -- "12-10-8", which a generated week wrote on 2026-09-15 to
+			// mean three sets, would prefill 8 on every one of them. Whether a
+			// BAND is right for the slot's intent is §6's rep-band check, which
+			// cannot exist until the skeleton does.
+			switch r := strings.TrimSpace(e.TargetReps); {
+			case r == "":
 				add(Error, "reps", at, "no targetReps")
+			case !repShape.MatchString(r):
+				add(Error, "reps", at, "targetReps %q is not a count, a range, a time or N each side; the app would read it as %s", r, lastNumber(r))
+			case downhill(r):
+				add(Error, "reps", at, "targetReps %q runs downhill; a range is low-high, and the app prefills the high end", r)
 			}
 			if e.TargetSets <= 0 {
 				add(Error, "sets", at, "targetSets is %d", e.TargetSets)
 			}
 
 			if e.TargetWeightKg == nil {
-				// Only a fault if the movement can be loaded at all AND has no
-				// unloaded rung. Cardio and timed work have no ladder; a plank
-				// and a bodyweight row have one that starts at zero, and "0
-				// means bodyweight alone" is what the basis says. Week 1 ends
-				// leg day with a 30-second plank at a null weight, and that is
-				// a correct prescription.
-				if loadable(e.PatternID, f) {
+				// Only a fault where no implement the slot could be on allows an
+				// absent load. Cardio and timed work have no ladder; a plank and
+				// a bodyweight row have one that starts at zero, and "0 means
+				// bodyweight alone" is what the basis says. Week 1 ends leg day
+				// with a 30-second plank at a null weight, and that is a correct
+				// prescription.
+				if nullIllegal(e, f) {
 					add(Error, "load", at, "no targetWeightKg")
 				}
 				continue
@@ -244,10 +271,19 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 		}
 	}
 
+	return out
+}
+
+func adder(out *[]Finding) func(s Severity, check, where, msg string, args ...any) {
+	return func(s Severity, check, where, msg string, args ...any) {
+		*out = append(*out, Finding{s, check, where, fmt.Sprintf(msg, args...)})
+	}
+}
+
+func sortFindings(out []Finding) {
 	sort.SliceStable(out, func(i, j int) bool {
 		return out[i].Severity == Error && out[j].Severity == Warn
 	})
-	return out
 }
 
 // Errors counts the findings that mean the week cannot be trained.
@@ -334,6 +370,33 @@ func dayNumbering(days []model.PlanDay) string {
 	return ""
 }
 
+// repShape is every targetReps shape his real weeks use, and nothing the app
+// would misread.
+var repShape = regexp.MustCompile(`^\d+(\s*-\s*\d+)?(\s*(s|sec|secs|seconds|min|mins|minutes)|\s+each side)?$`)
+
+var numbers = regexp.MustCompile(`\d+`)
+
+// lastNumber is what the app's parseTargetReps prefills from a targetReps.
+func lastNumber(r string) string {
+	ns := numbers.FindAllString(r, -1)
+	if len(ns) == 0 {
+		return "no number at all"
+	}
+	return ns[len(ns)-1]
+}
+
+// downhill reports a range written high-low, which the app would prefill at
+// its low end.
+func downhill(r string) bool {
+	ns := numbers.FindAllString(r, -1)
+	if len(ns) != 2 {
+		return false
+	}
+	lo, _ := strconv.Atoi(ns[0])
+	hi, _ := strconv.Atoi(ns[1])
+	return lo > hi
+}
+
 func onLadder(w float64, im model.Implement) bool {
 	for _, r := range im.Rungs {
 		if math.Abs(r-w) < 1e-9 {
@@ -350,27 +413,33 @@ func onLadder(w float64, im model.Implement) bool {
 	return false
 }
 
-// loadable says whether this movement has a ladder to be on.
+// nullIllegal says whether an absent load is wrong for this slot.
 //
-// A ladder with exactly one rung and no step beyond it is not a ladder: that
-// is `cardio`, whose rungs are [0] and whose basis reads "Not loaded. Measured
-// in time." An elliptical with a null weight is not a missing load, and week 4
-// -- known-good -- ends Saturday with exactly that.
-func loadable(id string, f Facts) bool {
-	for _, n := range f.MovementImplements[id] {
-		im, ok := f.Implements[n]
-		if !ok {
-			continue
-		}
-		if len(im.Rungs) <= 1 && im.BeyondStep == 0 {
-			continue // not a ladder at all
-		}
-		if hasRung(im, 0) {
-			continue // zero is a legal setting, so an absent load is one too
-		}
-		return true
+// It used to ask whether the MOVEMENT had any real ladder, which made a null
+// load an error on anything with a loaded option -- walking_lunge can take a
+// dumbbell, so a bodyweight lunge was refused, and a generated week hit exactly
+// that on 2026-09-15. The question is whether the slot could be on an implement
+// where no load is legal: the implement it names, when it names one this
+// movement can use, and otherwise any of the movement's own.
+//
+// A ladder with exactly one rung and no step beyond it is not a ladder: that is
+// `cardio`, whose rungs are [0] and whose basis reads "Not loaded. Measured in
+// time." An implement with a zero rung takes an absent load too.
+func nullIllegal(e model.PlanExercise, f Facts) bool {
+	names := f.MovementImplements[e.PatternID]
+	if e.Implement != "" && usable(e.PatternID, e.Implement, f) {
+		names = []string{e.Implement}
 	}
-	return false
+	if len(names) == 0 {
+		return false
+	}
+	for _, n := range names {
+		im, ok := f.Implements[n]
+		if !ok || (len(im.Rungs) <= 1 && im.BeyondStep == 0) || hasRung(im, 0) {
+			return false
+		}
+	}
+	return true
 }
 
 func hasRung(im model.Implement, w float64) bool {

@@ -137,3 +137,66 @@ func TestDaysAreNumberedTheWayTheAppImportsThem(t *testing.T) {
 		}
 	}
 }
+
+func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
+	f := gym()
+	f.Movements["walking_lunge"] = true
+	f.MovementImplements["walking_lunge"] = []string{"bodyweight", "dumbbell"}
+	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0, 2.5}, BeyondStep: 2.5}
+
+	cases := []struct {
+		name string
+		e    model.PlanExercise
+		want int
+	}{
+		// A generated week on 2026-09-15 was refused for exactly this.
+		{"bodyweight lunge, no implement named", model.PlanExercise{PatternID: "walking_lunge"}, 0},
+		{"bodyweight lunge, bodyweight named", model.PlanExercise{PatternID: "walking_lunge", Implement: "bodyweight"}, 0},
+		{"lunge on a dumbbell with no load", model.PlanExercise{PatternID: "walking_lunge", Implement: "dumbbell"}, 1},
+		{"pin-stack movement with no load", model.PlanExercise{PatternID: "lat_pulldown"}, 1},
+	}
+	for _, c := range cases {
+		if got := count(Plan(slot(7, c.e), 7, f), "load"); got != c.want {
+			t.Errorf("%s: %d load findings, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAPairIsJudgedWithoutTheWeekLevelChecks(t *testing.T) {
+	day := func(n int, e model.PlanExercise) model.PlanDay {
+		e.TargetSets, e.TargetReps = 3, "8-10"
+		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{e}}
+	}
+	pair := []model.PlanDay{
+		day(1, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30)}),
+		day(4, model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(200)}),
+	}
+	fs := Days(pair, 7, gym())
+	if n := count(fs, "week-shape"); n != 0 {
+		t.Errorf("days 1 and 4 are a legal pair, not a gapped week: %v", fs)
+	}
+	if n := count(fs, "pain-override"); n != 1 {
+		t.Errorf("the day checks still apply to a pair: %v", fs)
+	}
+}
+
+func TestRepsAreAShapeTheAppReadsTheWayTheyWereMeant(t *testing.T) {
+	cases := []struct {
+		reps string
+		want int
+	}{
+		{"15", 0}, {"8-10", 0}, {"8 - 10", 0}, {"20 min", 0}, {"45s", 0}, {"10 each side", 0},
+		{"", 1},
+		// A generated week wrote per-set schemes; the app would prefill 8 on every set.
+		{"12-10-8", 1},
+		{"10-8", 1},
+		{"to failure", 1},
+	}
+	for _, c := range cases {
+		e := model.PlanExercise{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: c.reps, TargetWeightKg: kgp(30)}
+		p := model.Plan{Week: 7, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{e}}}}
+		if got := count(Plan(p, 7, gym()), "reps"); got != c.want {
+			t.Errorf("targetReps %q: %d reps findings, want %d", c.reps, got, c.want)
+		}
+	}
+}
