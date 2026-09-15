@@ -74,7 +74,7 @@ func (s Source) BuildWeek(ctx context.Context, personID string, targetWeek int) 
 		{Name: "person", Text: strings.TrimSpace(personText)},
 		{Name: "library", Text: strings.TrimSpace(ProjectLibrary(lib, gym, excluded))},
 		{Name: "ladders", Text: strings.TrimSpace(Ladders(gym))},
-		{Name: "history", Text: strings.TrimSpace(History(hist, lib.ByID()))},
+		{Name: "history", Text: strings.TrimSpace(History(hist, lib.ByID(), gym.Movements))},
 		{Name: "task", Text: Task(targetWeek)},
 	}}
 
@@ -100,7 +100,16 @@ func (s Source) BuildWeek(ctx context.Context, personID string, targetWeek int) 
 //	           The flag earns its place in the store, where it is an index.
 //	rep_slope  NOT rendered. It is a fit over the reps, and the reps are on the
 //	           line. Sending both is sending the same fact twice.
-func History(byMovement map[string][]store.Digest, names map[string]model.Pattern) string {
+//	implement  RENDERED as @implement, only where it is not the movement's
+//	           first listed implement. The rules tell agent 1 to keep the
+//	           implement his history shows, and until 0005 no line showed one.
+//	           The first listed one is what the app falls back to when nothing
+//	           was recorded, so leaving it off costs no information and most
+//	           lines nothing.
+//
+// implementsOf is each movement's implements in the order MOVEMENTS lists
+// them.
+func History(byMovement map[string][]store.Digest, names map[string]model.Pattern, implementsOf map[string][]string) string {
 	ids := make([]string, 0, len(byMovement))
 	for id := range byMovement {
 		ids = append(ids, id)
@@ -113,7 +122,8 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 	// generation guessed at shapes nobody had given it. Facts belong in the
 	// block; the rules stay judgment.
 	b.WriteString("w5d2 = week 5 day 2 | xN = N exposures that week on one line | " +
-		"dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried\n")
+		"dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried | " +
+		"Nkg@x = lifted on implement x; no @ = on the first implement MOVEMENTS lists for it\n")
 	for _, id := range ids {
 		rows := byMovement[id]
 		name := id
@@ -127,7 +137,13 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			if g.Day != nil {
 				fmt.Fprintf(&b, "d%d", *g.Day)
 			}
-			fmt.Fprintf(&b, " %s %s", kg(g.CarriedLoadKg), repList(g.Reps))
+			fmt.Fprintf(&b, " %s", kg(g.CarriedLoadKg))
+			if g.Implement != nil {
+				if impls := implementsOf[id]; len(impls) == 0 || *g.Implement != impls[0] {
+					fmt.Fprintf(&b, "@%s", *g.Implement)
+				}
+			}
+			fmt.Fprintf(&b, " %s", repList(g.Reps))
 			if g.Exposures > 1 {
 				fmt.Fprintf(&b, " x%d", g.Exposures)
 			}

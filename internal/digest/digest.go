@@ -29,7 +29,11 @@ type Exposure struct {
 	// from what was carried: a target that was not met is a signal, and a
 	// target that was met exactly is noise.
 	Prescribed *float64
-	Skipped    bool
+	// Implement is what WeightKg was lifted on, as recorded: the log's
+	// implement, else the plan's, because the app shows the plan's until a
+	// different one is tapped. Empty when neither said.
+	Implement string
+	Skipped   bool
 }
 
 // Movement is every exposure to one movement, oldest first.
@@ -89,6 +93,10 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 					Reps:       reps(le.SetsLogged),
 					Difficulty: le.Difficulty,
 					Notes:      le.Notes,
+					Implement:  le.Implement,
+				}
+				if ex.Implement == "" {
+					ex.Implement = pe.Implement
 				}
 				if !sameLoad(ex.WeightKg, pe.TargetWeightKg) {
 					ex.Prescribed = pe.TargetWeightKg
@@ -103,7 +111,7 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 					get(id).Exposures = append(get(id).Exposures, Exposure{
 						Week: w, Day: pd.DayNumber,
 						WeightKg: carried(le.SetsLogged), Reps: reps(le.SetsLogged),
-						Difficulty: le.Difficulty, Notes: le.Notes,
+						Difficulty: le.Difficulty, Notes: le.Notes, Implement: le.Implement,
 					})
 				}
 			}

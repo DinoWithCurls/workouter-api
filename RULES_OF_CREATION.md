@@ -83,6 +83,7 @@ rung is a large jump — 2.5 to 5 doubles the weight — so where one step is mo
 than about a quarter of the current load, hold the weight, add reps or a set, and
 take the rung next week.
 
-Where a movement can be loaded more than one way, keep the way his history shows.
+Where a movement can be loaded more than one way, keep the implement his history
+lines show, and name it on the slot.
 Changing the implement changes what the number means and breaks the comparison
 rules 2 and 3 depend on.

@@ -19,6 +19,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -58,6 +59,14 @@ type counts struct {
 	// which is an outcome and not a difficulty. Stored as NULL here; the raw
 	// value is still in the document.
 	outcomeInDifficulty int
+	// withImplement counts rows that say what their load was lifted on.
+	// unknownImplements is names a week recorded that the store does not have;
+	// outgrown is movement@implement pairs recorded under an older library that
+	// today's no longer allows. Both are stored with no implement rather than
+	// failing the run.
+	withImplement     int
+	unknownImplements map[string]int
+	outgrown          map[string]int
 }
 
 func run(upTo int, reset, dryRun bool) error {
@@ -89,6 +98,10 @@ func run(upTo int, reset, dryRun bool) error {
 	if err != nil {
 		return err
 	}
+	gym, err := db.GymProfile(ctx)
+	if err != nil {
+		return err
+	}
 	fmt.Printf("read %d plans, %d logs, %d movements\n", len(plans), len(logs), len(known))
 
 	if reset && !dryRun {
@@ -98,7 +111,7 @@ func run(upTo int, reset, dryRun bool) error {
 		fmt.Println("reset: digests deleted")
 	}
 
-	c := counts{orphans: map[string]int{}}
+	c := counts{orphans: map[string]int{}, unknownImplements: map[string]int{}, outgrown: map[string]int{}}
 	movements := digest.Build(plans, logs, upTo)
 
 	for _, m := range movements {
@@ -185,12 +198,37 @@ func run(upTo int, reset, dryRun bool) error {
 				diff = ""
 			}
 
+			// The implement of the LAST exposure, because that is the exposure
+			// whose load the row carries -- an earlier session's implement would
+			// describe a different number.
+			//
+			// History is read in today's library, not the one the week was
+			// logged under. The library evolves -- on 2026-07-26 the Smith machine
+			// got its own implement, and week 3 still calls a Smith squat "barbell"
+			// -- and a line naming an implement the movement can no longer use
+			// would tell agent 1 to keep something the validator refuses. Weeks
+			// logged against the current library never hit this.
+			impl := last.Implement
+			if impl != "" {
+				if _, ok := gym.Implements[impl]; !ok {
+					c.unknownImplements[impl]++
+					impl = ""
+				} else if legal := gym.Movements[m.PatternID]; len(legal) > 0 && !slices.Contains(legal, impl) {
+					c.outgrown[fmt.Sprintf("w%d %s@%s", w, m.PatternID, impl)]++
+					impl = ""
+				}
+			}
+			if impl != "" {
+				c.withImplement++
+			}
+
 			day := last.Day
 			g := store.Digest{
 				Week:               w,
 				MovementID:         m.PatternID,
 				Day:                &day,
 				CarriedLoadKg:      last.WeightKg,
+				Implement:          nilIfEmpty(impl),
 				Reps:               last.Reps,
 				Difficulty:         nilIfEmpty(diff),
 				Note:               nilIfEmpty(note),
@@ -201,7 +239,8 @@ func run(upTo int, reset, dryRun bool) error {
 				PainSite:           nilIfEmpty(site),
 				RepSlope:           classify.Slope(last.Reps),
 				Exposures:          len(exs),
-				DigestVersion:      2,
+				// 3: rows carry the implement (0005).
+				DigestVersion: 3,
 			}
 			if !dryRun {
 				if err := db.PutDigest(ctx, g); err != nil {
@@ -265,6 +304,14 @@ func printReport(c counts, total int, dryRun bool) {
 	}
 	if c.skipped > 0 {
 		fmt.Printf("  %d prescribed exposures had nothing logged against them\n", c.skipped)
+	}
+	fmt.Printf("  %d of them say what their load was lifted on; the rest name none, and the\n", c.withImplement)
+	fmt.Println("    history block reads those as the movement's first listed implement, the app's fallback")
+	if len(c.unknownImplements) > 0 {
+		fmt.Printf("  implements the store does not have, stored as none: %v\n", c.unknownImplements)
+	}
+	if len(c.outgrown) > 0 {
+		fmt.Printf("  recorded under an older library, stored as none: %v\n", c.outgrown)
 	}
 
 	fmt.Println()

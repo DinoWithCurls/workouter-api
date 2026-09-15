@@ -104,6 +104,10 @@ type Digest struct {
 	RepSlope           *float64
 	Exposures          int
 	DigestVersion      int
+	// Implement is what CarriedLoadKg was lifted on, as recorded -- the log's,
+	// else the plan's. Nil when neither said, or when today's library no longer
+	// allows it for the movement (0005).
+	Implement *string
 }
 
 // PutDigest writes one row, replacing any previous distillation of the same
@@ -121,11 +125,12 @@ func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 		INSERT INTO week_digests (
 			week, movement_id, day, carried_load_kg, reps, difficulty, note,
 			prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
-			pain_site, rep_slope, exposures, digest_version, computed_at)
-		VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
+			pain_site, rep_slope, exposures, digest_version, implement, computed_at)
+		VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now())
 		ON CONFLICT (week, movement_id) DO UPDATE SET
 			day                  = EXCLUDED.day,
 			carried_load_kg      = EXCLUDED.carried_load_kg,
+			implement            = EXCLUDED.implement,
 			reps                 = EXCLUDED.reps,
 			difficulty           = EXCLUDED.difficulty,
 			note                 = EXCLUDED.note,
@@ -140,7 +145,7 @@ func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 			computed_at          = now()`,
 		g.Week, g.MovementID, g.Day, g.CarriedLoadKg, intArray(g.Reps),
 		g.Difficulty, g.Note, g.PrescribedWeightKg, g.PrescribedReps,
-		g.Dropped, g.PainFlag, g.PainSite, g.RepSlope, g.Exposures, g.DigestVersion)
+		g.Dropped, g.PainFlag, g.PainSite, g.RepSlope, g.Exposures, g.DigestVersion, g.Implement)
 	if err != nil {
 		return fmt.Errorf("week %d %s: %w", g.Week, g.MovementID, err)
 	}
@@ -280,7 +285,7 @@ func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[st
 	rows, err := d.Conn.Query(ctx, `
 		SELECT week, movement_id, day, carried_load_kg, reps, difficulty, note,
 		       prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
-		       pain_site, rep_slope, exposures, digest_version
+		       pain_site, rep_slope, exposures, digest_version, implement
 		  FROM (
 		    SELECT *, row_number() OVER (PARTITION BY movement_id ORDER BY week DESC) AS rn
 		      FROM week_digests
@@ -299,7 +304,7 @@ func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[st
 		if err := rows.Scan(&g.Week, &g.MovementID, &g.Day, &g.CarriedLoadKg, &g.Reps,
 			&g.Difficulty, &g.Note, &g.PrescribedWeightKg, &g.PrescribedReps,
 			&g.Dropped, &g.PainFlag, &g.PainSite, &g.RepSlope, &g.Exposures,
-			&g.DigestVersion); err != nil {
+			&g.DigestVersion, &g.Implement); err != nil {
 			return nil, err
 		}
 		out[g.MovementID] = append(out[g.MovementID], g)
