@@ -44,6 +44,15 @@ pain report.
 no pain, reps in range: resume normal progression. Without this one pain report
 parks a load forever, which is rule 1's ratchet arriving by another door.
 
+**What was taken out for pain comes back.** An exercise swapped out for pain never
+gets that clean exposure unless it is prescribed again. It is due back once no open
+issue covers that body part: at once if the issue has cleared, and after two weeks
+away if the pain was never written up as an issue. OUT FOR PAIN, in the task, lists
+the candidates, how long each has been away, and what its note said. It returns one rung below the last load he lifted without pain, or
+on the lightest rung if the history shows none, at most one returning exercise a
+session, and never first. That session is its clean exposure. Pain again and it is
+out again, and the two weeks start over.
+
 **The open issues are the same mechanism, reported by him instead of derived from
 the log.** Each carries what it is, what to do about it, and what clears it. The
 "do" line is an instruction for this week. The "clears when" line is the condition

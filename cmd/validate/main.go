@@ -29,6 +29,7 @@ import (
 
 	"workouter-api/internal/config"
 	"workouter-api/internal/model"
+	"workouter-api/internal/prompt"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
 )
@@ -66,23 +67,21 @@ func run(all bool, week int, file string) (int, error) {
 	defer conn.Close(ctx)
 	db := store.New(conn)
 
-	base, issues, err := buildFacts(ctx, db)
-	if err != nil {
-		return 0, err
-	}
 	plans, _, err := db.Weeks(ctx)
 	if err != nil {
 		return 0, err
 	}
 
-	// judge validates one plan as the plan for week `target`, with rule 4's
-	// ceilings taken as of that week.
+	// judge validates one plan as the plan for week `target`, against the facts
+	// the generator uses -- the same store read, as of that week -- so the two
+	// cannot judge a week differently.
+	src := prompt.Source{DB: db}
 	judge := func(label string, p model.Plan, target, shapeNotes int) (int, error) {
-		f, err := withHolds(ctx, db, base, issues, target)
+		c, err := src.Load(ctx, personID, target)
 		if err != nil {
 			return 0, err
 		}
-		return report(label, p, target, f, shapeNotes), nil
+		return report(label, p, target, c.Facts(), shapeNotes), nil
 	}
 
 	worst := 0
@@ -149,116 +148,6 @@ func report(label string, p model.Plan, target int, f validate.Facts, shapeNotes
 		fmt.Println()
 	}
 	return errs + shapeNotes
-}
-
-// openIssue is the part of an openIssues entry that rule 4's check reads.
-type openIssue struct {
-	Week       int      `json:"week"`
-	ObservedOn []string `json:"observedOn"`
-}
-
-// buildFacts reads everything the checks need that does not depend on which
-// week is being judged. Rule 4's ceilings do, and withHolds adds them per week.
-func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, []openIssue, error) {
-	var f validate.Facts
-
-	lib, err := db.Library(ctx)
-	if err != nil {
-		return f, nil, err
-	}
-	f.Movements = map[string]bool{}
-	for _, p := range lib.Patterns {
-		f.Movements[p.ID] = true
-	}
-
-	gym, err := db.GymProfile(ctx)
-	if err != nil {
-		return f, nil, err
-	}
-	f.Implements = gym.Implements
-	f.MovementImplements = gym.Movements
-
-	raw, err := db.Person(ctx, personID)
-	if err != nil {
-		return f, nil, err
-	}
-	var person struct {
-		Schedule struct {
-			DaysPerWeek   int `json:"daysPerWeek"`
-			SessionBudget struct {
-				Weekday  struct{ Exercises int } `json:"weekday"`
-				Saturday struct{ Exercises int } `json:"saturday"`
-			} `json:"sessionBudget"`
-		} `json:"schedule"`
-		Excluded []struct {
-			PatternID string `json:"patternId"`
-		} `json:"excludedMovements"`
-		Deferred struct {
-			PatternIDs []string `json:"patternIds"`
-		} `json:"deferredInPractice"`
-		OpenIssues []openIssue `json:"openIssues"`
-	}
-	if err := json.Unmarshal(raw, &person); err != nil {
-		return f, nil, fmt.Errorf("person: %w", err)
-	}
-
-	f.Days = person.Schedule.DaysPerWeek
-	f.ExercisesPerDay = map[int]int{}
-	for d := 1; d <= f.Days; d++ {
-		n := person.Schedule.SessionBudget.Weekday.Exercises
-		// Saturday is the last training day of the six and is the long one.
-		if d == f.Days {
-			n = person.Schedule.SessionBudget.Saturday.Exercises
-		}
-		if n > 0 {
-			f.ExercisesPerDay[d] = n
-		}
-	}
-
-	f.Excluded = map[string]bool{}
-	for _, e := range person.Excluded {
-		f.Excluded[e.PatternID] = true
-	}
-	f.NeverFirst = map[string]bool{}
-	for _, id := range person.Deferred.PatternIDs {
-		f.NeverFirst[id] = true
-	}
-	return f, person.OpenIssues, nil
-}
-
-// withHolds adds rule 4's ceilings as of the week being judged: for a movement
-// he reported an open issue on, the load is held at the last one he carried
-// BEFORE that week. A load from a later week is not a ceiling a plan for this
-// week could have seen. target 0 means the week is unknown, and the latest
-// load is used.
-//
-// `observedOn` and nothing wider -- it is explicitly not a risk list, and
-// inventing one from body parts is the mistake `classify.Site` already made.
-func withHolds(ctx context.Context, db *store.DB, base validate.Facts, issues []openIssue, target int) (validate.Facts, error) {
-	f := base
-	f.HeldAt = map[string]validate.Hold{}
-	if target == 1 {
-		return f, nil // nothing was carried before the first week
-	}
-	// History reads an upper bound of 0 or less as "no bound", which is what
-	// an unknown week wants.
-	hist, err := db.History(ctx, 1, target-1)
-	if err != nil {
-		return f, err
-	}
-	for _, is := range issues {
-		for _, id := range is.ObservedOn {
-			rows := hist[id]
-			if len(rows) == 0 {
-				continue
-			}
-			last := rows[len(rows)-1]
-			if last.CarriedLoadKg != nil {
-				f.HeldAt[id] = validate.Hold{LoadKg: *last.CarriedLoadKg, SinceWeek: is.Week}
-			}
-		}
-	}
-	return f, nil
 }
 
 // loadPlanFile reads a plan, and will also read a runs/*.json model reply so a

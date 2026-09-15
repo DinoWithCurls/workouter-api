@@ -1,7 +1,8 @@
 // Command budget assembles agent 1's request from the store and asserts the
 // token ledger against it, block by block.
 //
-//	go run ./cmd/budget                 assemble week N+1, print the report, assert
+//	go run ./cmd/budget                 assemble week N+1's pair requests, print, assert
+//	go run ./cmd/budget -unit week      the whole-week request pairs replaced on 2026-09-15
 //	go run ./cmd/budget -week 7         a specific week
 //	go run ./cmd/budget -out p.txt      write the assembled prompt out
 //	go run ./cmd/budget -meter          confirm the local count against Groq
@@ -51,17 +52,18 @@ func main() {
 		effort  = flag.String("effort", "low,medium", "reasoning efforts to measure, comma separated")
 		reserve = flag.Bool("reserve", false, "send the real agent 1 prompt and measure what reasoning costs")
 		compl   = flag.Int("completion", 0, "max_completion_tokens for -reserve; 0 means everything the TPM gate leaves")
+		unit    = flag.String("unit", "pair", "pair: one request per day type, the unit since 2026-09-15; week: all six days in one")
 	)
 	flag.Parse()
 
 	prompt.HistoryCap = *cap
-	if err := run(*rules, *week, *out, *meter, *reserve, *effort, *compl); err != nil {
+	if err := run(*rules, *week, *out, *unit, *meter, *reserve, *effort, *compl); err != nil {
 		fmt.Fprintln(os.Stderr, "budget:", err)
 		os.Exit(1)
 	}
 }
 
-func run(rulesPath string, week int, out string, meter, reserve bool, effort string, compl int) error {
+func run(rulesPath string, week int, out, unit string, meter, reserve bool, effort string, compl int) error {
 	_ = config.LoadEnvFile(".env")
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -103,19 +105,58 @@ func run(rulesPath string, week int, out string, meter, reserve bool, effort str
 	}
 
 	src := prompt.Source{Rules: rules, DB: db}
-	req, budgetErr := src.BuildWeek(ctx, personID, week)
+	c, err := src.Load(ctx, personID, week)
+	if err != nil {
+		return err
+	}
 
-	fmt.Printf("agent 1, week %d, history capped at %d weeks per movement\n", week, prompt.HistoryCap)
-	fmt.Printf("rules from %s (the `rules` table is still empty; Phase 4)\n\n", rulesPath)
-	fmt.Print(req.Report())
-	fmt.Printf("\nadmission = %d content + %d overhead + %d reserve = %d, against %d TPM\n",
-		req.Tokens(), tokens.AdmissionOverhead, prompt.Agent1Reserve, req.Admission(prompt.Agent1Reserve), tpmLimit)
+	// A week is generated as one request per day type since 2026-09-15. The
+	// whole week in one request finished 0 of 3 real calls: reasoning took what
+	// the gate left and no answer came back. -unit week shows that request.
+	type named struct {
+		label string
+		req   prompt.Request
+		err   error
+	}
+	var reqs []named
+	switch unit {
+	case "pair":
+		for _, days := range c.Pairs() {
+			r, e := c.Pair(days, nil)
+			reqs = append(reqs, named{fmt.Sprintf("days %v", days), r, e})
+		}
+	case "week":
+		r, e := c.Whole()
+		reqs = append(reqs, named{"whole week", r, e})
+	default:
+		return fmt.Errorf("-unit is pair or week, not %q", unit)
+	}
+	if len(reqs) == 0 {
+		return fmt.Errorf("the schedule has no training days")
+	}
+
+	fmt.Printf("agent 1, week %d, %s requests, history capped at %d weeks per movement\n", week, unit, prompt.HistoryCap)
+	fmt.Printf("rules from %s\n", rulesPath)
+	var budgetErr error
+	var text strings.Builder
+	for _, n := range reqs {
+		fmt.Printf("\n%s\n", n.label)
+		fmt.Print(n.req.Report())
+		left := tpmLimit - n.req.Tokens() - tokens.AdmissionOverhead
+		fmt.Printf("admission = %d content + %d overhead + %d reserve = %d, against %d TPM; the gate leaves %d for the whole completion\n",
+			n.req.Tokens(), tokens.AdmissionOverhead, prompt.Agent1Reserve, n.req.Admission(prompt.Agent1Reserve), tpmLimit, left)
+		if n.err != nil && budgetErr == nil {
+			budgetErr = fmt.Errorf("%s: %w", n.label, n.err)
+		}
+		fmt.Fprintf(&text, "===== %s =====\n%s\n", n.label, n.req.Text())
+	}
+	req := reqs[0].req
 
 	if out != "" {
-		if err := os.WriteFile(out, []byte(req.Text()), 0o644); err != nil {
+		if err := os.WriteFile(out, []byte(text.String()), 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("prompt written to %s\n", out)
+		fmt.Printf("prompts written to %s\n", out)
 	}
 
 	if meter {
