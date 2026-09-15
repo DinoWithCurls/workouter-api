@@ -1,232 +1,136 @@
-# Where this is, as of 2026-09-07 (end of third session)
+# Where this is, as of 2026-09-15 (end of fourth session)
 
 *Rewrite this file at the end of every session. It is the thing a new session
 reads to find out what is true right now, and a stale one is worse than none.*
 
+**Check the branch first: `git status -sb`.** The work is on `task/context-builder`.
+`main` is still the 2026-09-04 commit, and its STATE.md says nothing has ever run. On
+2026-09-07 an end-of-session push left the checkout on `main` for a week.
+
 ## In one line
 
-**Phase 4 is done and the budget passes. `go run ./cmd/budget` exits 0 for the
-first time in the project's life:** 5,318 content + 74 overhead + 2,000 reserve
-= **7,392 against the 8,000 gate.** `RULES_OF_CREATION.md` is 1,087 tokens
-against a 1,400 ceiling, written fresh, and `skill-v2/SKILL.md` is untouched.
+**Phase 5's generator exists: `go run ./cmd/generate` writes a week a pair of days at a
+time, validates each pair, and sends failures back to the model with the findings.** Pairs
+are the unit (push 1+4, pull 2+5, legs 3+6), measured against the whole week (0 of 3
+finished) and single days (twice the tokens).
 
-**And the thing that was supposed to become measurable did, and the answer is
-bad.** Agent 1's request is now *legal*. It is not *reliable*: the completion
-budget that the gate leaves is 2,608 tokens, a decided week costs ~1,192, and
-`reasoning_effort: low` has been observed spending 2,020 of the 2,608 before
-writing a character. Every run this session ended on `length`.
+**No whole week has yet passed the current validator end to end, and none is safe to
+train.** Three weeks passed the validator of the time; judged under the rep-shape check added
+afterwards they carry 10, 13 and 10 errors, all per-set rep schemes. The fourth run, under
+the stricter check, repaired its push pair from 11 errors to 0 and got its pull pair clean
+first time, then was stopped at session end. And every generated week put work the open
+knee-and-achilles issue names as aggravating into leg day, which no check can see yet.
+
+## First thing to do next session
+
+```sh
+open -a OrbStack   # if docker is not up
+go run ./cmd/generate
+```
+
+One real week (~17-22k tokens, ~4 min). It tests the last change nobody has run — the task
+now says `targetReps` is one target for every set — and is the first chance for a whole week
+to pass the current validator. Then read it against the open issues before anything else.
 
 ## The state of each phase
 
 | phase | what it is | state |
 |---|---|---|
-| 0 | three measurements — reasoning cost, cached tokens, strict json_schema | **RUN 2026-09-06.** Two of its three conclusions were retracted 09-07; a third figure (the reserve) is now known not to be a number at all |
-| 1 | git init, schema, migration | **DONE 2026-09-07.** 6 tables, 9 implements / 72 movements / 1 person / 11 weeks |
-| 2 | ingest — digests | **DONE 2026-09-07.** 87 digests, 8 dropped, 6 pain-flagged |
-| 3 | context builder with the §5 budget asserted per block | **DONE 2026-09-07.** `go run ./cmd/budget` |
-| 4 | `RULES_OF_CREATION.md` | **DONE 2026-09-07. 1,087 of 1,400, and the budget exits 0** |
-| 5 | generate a day, then a week — **the milestone** | **next, and it is now the only blocker.** The day is probably the unit, not the warm-up — see below |
-| 6 | validator as queries over the store | **BUILT 2026-09-07.** Calibrated against 6 real weeks |
+| 0-4 | measurements, store, ingest, context builder, `RULES_OF_CREATION.md` | done by 2026-09-07 |
+| 5 | generate a week | **generator built 2026-09-15**; not yet a clean whole week under the current validator. Agent 2 (prose) not built. No endpoint, no app button |
+| 6 | validator | extended 2026-09-15. **Calibration is weeks 4-6 clean** (his ruling: weeks 1-3 may be janky) |
 
-## The one command that matters
+## The commands
 
 ```sh
-go run ./cmd/budget            # assemble agent 1 from the store, assert, exit 1 if over
-go run ./cmd/validate -all     # calibration: every stored plan, weeks 3-6 must pass clean
-go run ./cmd/sections F.md     # per-section o200k_base cost of a markdown document
-go run ./cmd/budget -reserve -completion 2608   # what a real call actually spends
-go run ./cmd/budget -rules ../skill-v2/SKILL.md # measure the two rule documents against each other
+go run ./cmd/budget                 # week N+1's three pair requests, asserted; exits 1 if one is over
+go run ./cmd/budget -unit week      # the retired whole-week request, over its ceiling at ~5,600
+go run ./cmd/generate               # write week N+1 for real; exits 1 unless zero validator errors
+go run ./cmd/validate -all          # calibration; weeks 4-6 must pass clean, week 3 fails once
+go run ./cmd/validate -file runs/<ts>-generate-w7-plan.json -week 7
 ```
 
-Today's output, and it is the whole state of the system in one table:
+Pair budget at session end: **4,199 / 4,334 / 3,965** content, leaving **3,727 / 3,592 /
+3,961** for the completion; no pair has used more than ~1,650. Every command prints its own
+numbers — run it rather than quoting these.
 
-```
-block        bytes   tokens  ceiling    head
-rules         4572     1087     1400     77%
-person        2893      722      800     90%
-library       3927     1064     1300     81%
-ladders       1300      373      400     93%
-history       4945     1918     2100     91%
-task           555      151      500     30%
-TOTAL        18204     5318     5500     96%
-
-admission = 5318 content + 74 overhead + 2000 reserve = 7392, against 8000 TPM
-```
-
-## What changed on 2026-09-07 (third session)
-
-Full argument in `../workouter/docs/decisions.md` — three entries dated today,
-after the three from the second session.
-
-**`RULES_OF_CREATION.md` exists, at the repo root, and `cmd/budget` reads it.**
-1,087 tokens. Written fresh, and the writing proved that was right rather than
-merely cheaper: of `SKILL.md`'s eight sections, **five have no counterpart at
-all** — *Read before generating* is an act this reader cannot perform, *What may
-be prescribed* is the filtered library arriving as a guarantee, *Output* is a
-different output because agent 1 writes no prose, *Never* is `internal/validate`,
-*Workflow* is a counter. `## Progression` crossed, at 885 → 689, and it crossed
-as new text rather than as edits.
-
-**§11's per-section table was re-measured before anything was cut against it.**
-It was `bytes/4 × 1.177` and 15-21% high throughout. Real: Progression 885,
-Read-before-generating 372, Variety 295, Workflow 238, What-may-be-prescribed
-185, Output 157, Never 137, plus 116 of preamble nobody had listed.
-**`go run ./cmd/sections` now prints this**, so the next person runs a command
-instead of quoting a sentence.
-
-**Rule 5 was lost, not relocated, and that is a data gap.** *"Check
-`performedOrder` before calling anything a regression"* cannot be given to this
-reader: `performedOrder` is parsed into `model.LogExercise` and stored nowhere —
-no column, no digest field, no line of the history block. A rule whose evidence
-is absent from the prompt cannot be followed. Item 13 of *Open 2026-09-07*.
-
-**Two facts moved out of the rules and into the blocks**, which is where §11 says
-facts live:
-
-- **the output shape is in the `task` block** — one line of example JSON with all
-  five fields, after the first generated week reasoned *"Use schema unknown but
-  likely like…"* and emitted `targetSets: 0` on all thirty slots. 68 → 151.
-- **the history block carries a legend** — `w5d2`, `xN`, `dropped`, `(asked N)`
-  were compactions the reader had no way to decode, and decoding is not
-  judgment. 1,872 → 1,918.
-
-**Item 12 is ruled.** Two independent documents for two readers, allowed to
-diverge. `SKILL.md` is authoritative for the *judgment*; `RULES_OF_CREATION.md`
-is authoritative for *what agent 1 is told*. Re-derivation by hand was never
-available — three of `SKILL.md`'s sections have no legal image in the other
-document. What is owed instead: a change to `## Progression` is either carried
-across or recorded as one of three named divergence shapes. The register is the
-decisions entry, not the rules file, because that file is a prompt block and
-every line in it is paid for on every request.
-
-## The measurement that matters more than Phase 4 did
-
-Phase 4 was supposed to make the reserve measurable by leaving room for an
-answer. It did, and the answer replaced one wrong number with two.
-
-**`reasoning_effort: low` is not a bound.** Four calls, same model, same task:
-
-| prompt | max_completion | reasoning | content | finish |
-|---|---|---|---|---|
-| 6,484 (pre-Phase-4) | 1,439 | **103** | 255 | `stop` |
-| 5,305 | 2,000 | **1,852** | 138 | `length` |
-| 5,305 | 2,621 | **936** | 1,676 | `length` |
-| 5,318 | 2,608 | **2,020** | 579 | `length` |
-
-The variance at fixed difficulty is larger than the whole reserve. 2,000 is
-exceeded by a single sample, so there is no number to provision against.
-
-**`medium` is unusable on the free tier.** It spent 2,618 tokens thinking and had
-emitted nothing, against a completion budget that can never exceed 2,608 at this
-prompt size. That closes the question with a verdict rather than a number.
-
-**A decided week is 1,192 tokens, not 255.** Real week 6, 33 slots, reduced to
-agent 1's five fields: 1,192 minified, 1,898 pretty-printed. §4's "~255 tokens of
-decisions" was measured off a reply that had been *truncated* at 255. The task
-block now asks for compact JSON — 15 prompt tokens buying ~700 of completion —
-and the best run was still writing day 6 when it ran out.
-
-**So the lever is not the reserve and not the rules. It is asking for less per
-request.** Phase 5 already reads "generate a day, then a week"; this is the
-argument for the **day being the shipped unit rather than the rehearsal** — ~200
-tokens of output, a smaller thing to reason about, against a prompt assembled
-once. Deferred to Phase 5 rather than decided here, because it changes what agent
-1 *is*. Item 14 of *Open 2026-09-07*.
-
-## What to do first, in order
-
-**Phase 5 — the day as the unit.** Decide item 14 first, because everything else
-in the phase hangs off it. Then the skeleton: six days, slot count, slot intent
-and its rep band, ordering, candidates ranked by staleness. It lands in the
-`task` block, which costs 151 against a ceiling of 500 sized for the ~400 the
-skeleton will need. The first generated week wrote three identical pairs of days
-and no Saturday because nothing gave it a shape.
-
-**Then strict `json_schema`.** Its cost is the schema itself and is still
-unmeasured — do not assume it is the 27 tokens `json_object` costs. It removes
-the invented field names (`day` for `dayNumber`, `repRange` for `targetReps`)
-that the validator currently reports as findings.
-
-**Then the milestone: N samples, judged by `internal/validate` and by him.**
-
-Re-running anything from clean:
+From clean (the database is disposable; everything in it re-derives from the files):
 
 ```sh
 docker compose down -v && docker compose up -d
 go run ./cmd/dbmigrate && go run ./cmd/dbseed && go run ./cmd/dbingest
-go run ./cmd/budget
 ```
+
+## What changed on 2026-09-15
+
+Argued in full in `../workouter/docs/decisions.md`, three entries dated today. Open items in
+`../workouter/review_doc.md`, *Open 2026-09-15*.
+
+- **A code review of both repos** found the validator trusting what the model named (an
+  unknown implement switched the rung check off; a wrong one passed any load on its ladder),
+  rule 4 reading the week the reply claimed, day numbering the app refuses passing, a null
+  load refused on bodyweight options, per-set rep schemes passing. The task's output example
+  was his real week 6 day 1 slot. History never said what a load was lifted on (`0005`). All
+  fixed and tested; each was reproduced first.
+- **His rulings:** weeks 1-3 may be janky and the code follows the current library; the return
+  rule for exercises taken out for pain; pairs as the unit; zero validator errors required.
+- **Built:** `prompt.Context` (one store read per week → the pair requests and the validator's
+  facts, shared with `cmd/validate`); `internal/generate` (code fills single-implement
+  movements, `validate.Days` per pair, up to two repairs, cut-off replies asked again);
+  `cmd/generate` (writes the week to `runs/` in the app's Plan schema — rest times from his
+  own plans, a sentence on a returning exercise; generated plans parse through the app's zod
+  schema); the OUT FOR PAIN list in the task.
+- **The database was rebuilt from clean.** It had been migrated from a draft of `0001_init.sql`
+  edited after it was applied, so `dbmigrate` refused all new migrations. `0005` applied since.
+
+**Real calls, for the record:** `runs/20260915-191016-unitprobe-*` (week 0/3, pairs 6/6, days
+6/6 — the probe's code was a scratchpad experiment and is not in the repo) and
+`runs/20260915-2035*`, `-2037*`, `-2039*-generate-w7-*` (the three generated weeks). About 175k
+of the 200k free daily tokens were spent on 2026-09-15.
 
 ## What is not yet true
 
-- **The milestone is not answered.** No run has finished a week. Every call this
-  session stopped on `length`, and the one week that exists (2026-09-07, before
-  Phase 4) has a validator verdict of 34 errors and 3 warnings — evidence for §6,
-  not a verdict on the model.
-- **A legal request is not a reliable one.** Phase 4 bought admission. It did not
-  buy completion, and those are different claims.
-- **`prompt.Agent1Reserve` is still 2,000 and it is known not to be a bound.**
-  Left deliberately: cutting it makes the truncation worse and raising it is
-  illegal against the gate. The fix is item 14, not a different constant.
-- **Nothing has ever written to the `rules` table.** `cmd/budget` reads
-  `RULES_OF_CREATION.md` from disk, and `-rules` points anywhere, which is how
-  the two documents are measured against each other.
-- **Agent 2 does not exist**, and only one row of its ledger is now measured: the
-  decided week is 1,192. Note discipline (~550) and the agent 2 prompt (~2,000)
-  are still `bytes/4 × 1.177` — the retired ratio.
-- **`performedOrder` reaches no prompt**, so agent 1 can call a fourth-in-the-day
-  lift a regression and nothing contradicts it.
-- **The constraints screen still does not exist.** Two issues are holding his
-  loads, each with a written clearing condition, and the app shows neither. It is
-  the oldest live defect in the project and it is a product one.
-- `api.groq.com` is reachable from Claude Code on the Mac and **not** from the
-  Cowork device bridge. Every `go run` and every real call happens on the Mac.
-  Docker is OrbStack and may need `open -a OrbStack` before `docker compose up`.
+- **No whole week passes the current validator yet** — see the one-liner.
+- **Generated weeks are not safe.** Every one put knee- or ankle-loading work the open issue's
+  handling names into leg day; one raised a press inside the week under the shoulder issue.
+  `cmd/generate` prints a warning when it writes a plan.
+- **The return rule is not being followed.** No generated week brought
+  `lying_triceps_extension` back. The list moved from the history block into the task after
+  runs 1-2; no whole week has been generated since to show whether that helps.
+- **Agent 2 does not exist.** `coachNotes` is empty; notes carry only the return sentence.
+- **`SKILL.md` does not carry the return rule** — his edit; the paste-ready paragraph is in
+  `review_doc.md` *Open 2026-09-15* item 11.
+- **Asked for today, not built:** the constraints screen, adding or swapping an exercise in a
+  session, a Generate Plan button. The button needs an endpoint (on `prompt.Context`) and a
+  decision on how the phone reaches the API.
+- **Item 17 (is a week *good*?) is not built,** and `weeks`' key `(week, kind)` cannot hold a
+  generated plan beside a real one for the same week.
+- **`performedOrder` still reaches no prompt.**
+- **The app loses logged data in two ways today** — *Open 2026-09-15* items 1 and 2.
 
-## What is owed, and by whom
+## Decisions owed by him
 
-Settled today, in `../workouter/docs/decisions.md` (three entries): Phase 4 and
-the fresh rewrite; item 12's authority ruling; the reasoning-variance and
-decided-week measurements. `generation-design.md` §5 rows are corrected in place
-and §11 is marked done with the real per-section numbers.
+1. **Joint-load facts.** To make "nothing an open issue's handling names goes into the week"
+   a validator error the repair loop can fix: movements carry which loading patterns they
+   involve (deep knee flexion, open-chain knee extension, loaded ankle / off the toes,
+   pressing…), and an open issue carries which patterns aggravate it. The 2026-08-06
+   `kneeSensitive` ruling allows facts about movements and names per-person constraint data
+   as the replacement if the conversational model proves unworkable; the generated weeks say
+   it has. Touches his profile and his body, so his call.
+2. **How the phone reaches the API** for Generate Plan: the Mac on home Wi-Fi with a shared
+   token (free, data stays home — recommended), Tailscale, or a deployed server (costs money).
 
-Closed in `../workouter/review_doc.md`: **item 6** (medium reasoning — closed by
-verdict, there is no room for it) and **item 12** (document authority — ruled).
+## What to do, in order
 
-New today, items 13-15 of *Open 2026-09-07*: `performedOrder` is stored nowhere
-so rule 5 cannot be given; the day is probably the request unit; the reserve
-constant is not a bound and should not be re-measured again.
+1. The one real `cmd/generate` run above.
+2. With decision 1: the validator check and the repair loop close the safety gap.
+3. The app's two data-loss bugs.
+4. Add or swap an exercise (shape ruled 2026-08-06), the constraints screen, then the
+   Generate Plan endpoint and button — the button last, so an unsafe week is never one tap away.
 
-Items 1-3 stand and are unchanged — **the constraints screen is still the oldest
-live defect.** Items 4, 5, 7-11 stand. Still open from *2026-09-04*, all owed by
-the app: one outcome channel; the effective implement on export (107 of 122
-logged rows); day-level notes. Still parked: `issues` and everything in
-`generation-design.md` §9, until week 6 is trained.
+## Version control
 
-## Version control — this session is committed, and one commit is mislabelled
-
-Everything is on `task/context-builder`, off `5ef5e7b`; `main` is untouched.
-**Do not commit without asking him first**, and **no `Co-Authored-By:` and no
-`Claude-Session:` trailers** — ruled 2026-09-07.
-
-**One commit does not contain what its message says.** `cb54b78`, "§11: the
-filesystem was the problem, not the skill's advantage", is a documentation edit
-made from a parallel Cowork session that ran `git add -A` while this session was
-mid-Phase-4. It swept in `RULES_OF_CREATION.md` (then half-written),
-`cmd/sections`, and the first round of changes to `cmd/budget` and
-`internal/prompt/store.go`. **Nothing was lost or overwritten** — the files on
-disk stayed current and this session kept editing them — but Phase 4's work is
-split across a commit that claims to be about prose and the two that follow it.
-Not rewritten, because the history was live at the time. Fix it at cleanup or
-leave it; the record of what actually happened is this paragraph.
-
-The rest of Phase 4 is committed as its own commits: the compact-output
-instruction, `-completion` on `cmd/budget`, and the docs and this file. The four
-run files under `runs/` remain gitignored and uncommitted.
-
-Still deferred, both decidable now: whether to squash `0001`-`0004` into one
-`0001_init.sql`, and whether `runs/` stays gitignored while this file cites four
-of its files as the record for the numbers above.
-
-**A documents cleanup is coming, and it is his** — item 11 of *Open 2026-09-07*.
-**Propose, never delete**, and `decisions.md` entries are never deleted at all.
+`task/context-builder` carries seven commits from 2026-09-15 on top of `cd8972e`, this
+file's the last; nothing pushed. `../workouter` docs are on `docs/decisions-and-milestone-1`, not pushed. He
+authorized commits on 2026-09-15 when verified; confirm again in a new session. No
+`Co-Authored-By` or `Claude-Session` trailers, ruled 2026-09-07.
