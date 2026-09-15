@@ -26,6 +26,7 @@ package validate
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -74,7 +75,8 @@ type Facts struct {
 	// NeverFirst is deferredInPractice: fine mid-session, never leading.
 	NeverFirst map[string]bool
 	// HeldAt is the ceiling rule 4 imposes: the last load carried on a movement
-	// he reported an open issue on, and the week that issue was reported.
+	// he reported an open issue on, before the week being judged, and the week
+	// that issue was reported.
 	//
 	// The week is not decoration. Week 5's plan prescribed leg_press at 85
 	// against 80 carried, and the knee-and-achilles issue that would forbid
@@ -99,10 +101,32 @@ type Hold struct {
 }
 
 // Plan runs every check and returns findings ordered worst-first.
-func Plan(p model.Plan, f Facts) []Finding {
+//
+// target is the week the plan was asked for, and it comes from the caller, not
+// from the plan. The model echoes `week` back, and an echo that is missing or
+// wrong is a finding about the reply, not the week to judge it against. Rule 4
+// used to compare against p.Week, so a reply that left `week` out switched the
+// pain-override check off without a word.
+//
+// 0 means the caller does not know the week either. Then every open issue
+// applies: the check fails closed, because a load wrongly held costs a week and
+// a load wrongly raised on a joint that hurts costs more than that.
+func Plan(p model.Plan, target int, f Facts) []Finding {
 	var out []Finding
 	add := func(s Severity, check, where, msg string, args ...any) {
 		out = append(out, Finding{s, check, where, fmt.Sprintf(msg, args...)})
+	}
+
+	week := target
+	switch {
+	case p.Week <= 0 && target > 0:
+		add(Error, "week-shape", "week", "no week; it was asked for week %d", target)
+	case p.Week <= 0:
+		add(Error, "week-shape", "week", "no week, and the caller did not say which week was asked for")
+	case target > 0 && p.Week != target:
+		add(Error, "week-shape", "week", "says week %d; it was asked for week %d", p.Week, target)
+	case target <= 0:
+		week = p.Week
 	}
 
 	// A warning. Week 1 has five days because it was the first week back, and
@@ -112,10 +136,17 @@ func Plan(p model.Plan, f Facts) []Finding {
 		add(Warn, "week-shape", "week", "%d days, the schedule says %d", len(p.Days), f.Days)
 	}
 
+	// Numbered 1 to N, each once. The app's import refuses anything else
+	// (src/schema/index.ts), so a week that passed here and failed there would
+	// be judged legal and never reach the phone.
+	if msg := dayNumbering(p.Days); msg != "" {
+		add(Error, "week-shape", "week", "%s", msg)
+	}
+
 	seenDays := map[string]int{}
 	for di, d := range p.Days {
 		where := fmt.Sprintf("day %d", d.DayNumber)
-		if d.DayNumber == 0 {
+		if d.DayNumber <= 0 {
 			where = fmt.Sprintf("day[%d]", di)
 			add(Error, "week-shape", where, "no dayNumber")
 		}
@@ -161,6 +192,19 @@ func Plan(p model.Plan, f Facts) []Finding {
 				add(Warn, "never-first", at, "%s must not lead a session", e.PatternID)
 			}
 
+			// A named implement is checked before anything trusts it. Agent 1
+			// names one on every slot, and the rung check used to take the name
+			// at its word: one this gym does not have switched the check off,
+			// and a real but wrong one passed any load its own ladder had.
+			if e.Implement != "" && !usable(e.PatternID, e.Implement, f) {
+				if _, ok := f.Implements[e.Implement]; !ok {
+					add(Error, "implement", at, "%s is not an implement in this gym", e.Implement)
+				} else {
+					add(Error, "implement", at, "%s cannot be loaded on %s here, only on %s",
+						e.PatternID, e.Implement, strings.Join(f.MovementImplements[e.PatternID], "/"))
+				}
+			}
+
 			// Empty is the error. "15", "20 min" and "10 each side" are all
 			// things his real weeks prescribe and all of them are legal: a
 			// fixed count is a fixed count, and a plank is measured in
@@ -192,7 +236,7 @@ func Plan(p model.Plan, f Facts) []Finding {
 				add(Error, "rung", at, "%s at %s is not on a rung of %s",
 					e.PatternID, kg(w), impl)
 			}
-			if h, ok := f.HeldAt[e.PatternID]; ok && h.SinceWeek < p.Week && w > h.LoadKg+1e-9 {
+			if h, ok := f.HeldAt[e.PatternID]; ok && (week <= 0 || h.SinceWeek < week) && w > h.LoadKg+1e-9 {
 				add(Error, "pain-override", at,
 					"%s at %s is above the %s last carried, under an open issue reported in week %d",
 					e.PatternID, kg(w), kg(h.LoadKg), h.SinceWeek)
@@ -226,9 +270,15 @@ func Errors(fs []Finding) int {
 // ANY of them has that rung. When the app exports the effective implement, the
 // `e.Implement` branch below becomes the one that runs and the check gets
 // strictly sharper without changing shape.
+//
+// A named implement narrows the check only when this movement can be loaded on
+// it. Any other name is already an `implement` finding, and the load is then
+// judged against the movement's real ladders rather than against whichever
+// ladder the name points at -- which is how 7.5 on a pin-stack-only movement
+// used to pass, by calling itself a dumbbell.
 func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
 	names := f.MovementImplements[e.PatternID]
-	if e.Implement != "" {
+	if e.Implement != "" && usable(e.PatternID, e.Implement, f) {
 		names = []string{e.Implement}
 	}
 	if len(names) == 0 {
@@ -251,6 +301,37 @@ func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
 		return "", true
 	}
 	return strings.Join(tried, "/"), false
+}
+
+// usable says whether an implement exists in this gym and this movement can be
+// loaded on it. A movement the gym profile maps to nothing can take any
+// implement that exists: there is no list for it to be off.
+func usable(patternID, implement string, f Facts) bool {
+	if _, ok := f.Implements[implement]; !ok {
+		return false
+	}
+	legal := f.MovementImplements[patternID]
+	return len(legal) == 0 || slices.Contains(legal, implement)
+}
+
+// dayNumbering describes days that are not numbered 1 to N each once, or
+// returns "". A day with no number is reported where it sits, by the day loop,
+// and not a second time here.
+func dayNumbering(days []model.PlanDay) string {
+	nums := make([]int, 0, len(days))
+	for _, d := range days {
+		if d.DayNumber <= 0 {
+			return ""
+		}
+		nums = append(nums, d.DayNumber)
+	}
+	sort.Ints(nums)
+	for i, n := range nums {
+		if n != i+1 {
+			return fmt.Sprintf("days are numbered %v; the app imports only 1 to %d, each once", nums, len(nums))
+		}
+	}
+	return ""
 }
 
 func onLadder(w float64, im model.Implement) bool {

@@ -1,12 +1,17 @@
 // Command validate checks a week against the store.
 //
-//	go run ./cmd/validate -all          every stored plan — this is the calibration
-//	go run ./cmd/validate -week 4       one stored plan
-//	go run ./cmd/validate -file p.json  a plan file, or a runs/*.json reply
+//	go run ./cmd/validate -all                  every stored plan — this is the calibration
+//	go run ./cmd/validate -week 4               one stored plan
+//	go run ./cmd/validate -file p.json -week 7  a plan file, or a runs/*.json reply, asked for week 7
 //
 // **Run -all before trusting a single finding.** Ruled 2026-08-30: real week 4
 // is known-good, so a check that fails it is a wrong check, not a wrong week.
 // Six weeks he actually trained are in the store for exactly this purpose.
+//
+// With -file, -week is the week the reply was asked for, and the reply is judged
+// against it rather than against the week it claims. Leave -week off and the
+// claimed week is used; a reply that claims none is judged as though every open
+// issue applies.
 //
 // Exit code 1 if anything is an error; warnings do not fail.
 package main
@@ -33,7 +38,7 @@ const personID = "default"
 func main() {
 	var (
 		all  = flag.Bool("all", false, "validate every stored plan — the calibration run")
-		week = flag.Int("week", 0, "validate one stored plan")
+		week = flag.Int("week", 0, "the stored plan to validate; with -file, the week the file was asked for")
 		file = flag.String("file", "", "validate a plan file, or a runs/*.json model reply")
 	)
 	flag.Parse()
@@ -61,13 +66,23 @@ func run(all bool, week int, file string) (int, error) {
 	defer conn.Close(ctx)
 	db := store.New(conn)
 
-	facts, err := buildFacts(ctx, db)
+	base, issues, err := buildFacts(ctx, db)
 	if err != nil {
 		return 0, err
 	}
 	plans, _, err := db.Weeks(ctx)
 	if err != nil {
 		return 0, err
+	}
+
+	// judge validates one plan as the plan for week `target`, with rule 4's
+	// ceilings taken as of that week.
+	judge := func(label string, p model.Plan, target, shapeNotes int) (int, error) {
+		f, err := withHolds(ctx, db, base, issues, target)
+		if err != nil {
+			return 0, err
+		}
+		return report(label, p, target, f, shapeNotes), nil
 	}
 
 	worst := 0
@@ -80,13 +95,21 @@ func run(all bool, week int, file string) (int, error) {
 		for _, n := range notes {
 			fmt.Printf("  shape: %s\n", n)
 		}
-		worst = report(fmt.Sprintf("%s (week %d)", file, p.Week), p, facts, len(notes))
+		label := fmt.Sprintf("%s (asked for week %d)", file, week)
+		if week <= 0 {
+			label = fmt.Sprintf("%s (asked-for week not given)", file)
+		}
+		if worst, err = judge(label, p, week, len(notes)); err != nil {
+			return 0, err
+		}
 	case week > 0:
 		p, ok := plans[week]
 		if !ok {
 			return 0, fmt.Errorf("no plan for week %d in the store", week)
 		}
-		worst = report(fmt.Sprintf("stored week %d", week), p, facts, 0)
+		if worst, err = judge(fmt.Sprintf("stored week %d", week), p, week, 0); err != nil {
+			return 0, err
+		}
 	case all:
 		weeks := make([]int, 0, len(plans))
 		for w := range plans {
@@ -97,7 +120,11 @@ func run(all bool, week int, file string) (int, error) {
 		fmt.Println("A check that fails one of these is a wrong check, not a wrong week.")
 		fmt.Println()
 		for _, w := range weeks {
-			if n := report(fmt.Sprintf("stored week %d", w), plans[w], facts, 0); n > worst {
+			n, err := judge(fmt.Sprintf("stored week %d", w), plans[w], w, 0)
+			if err != nil {
+				return 0, err
+			}
+			if n > worst {
 				worst = n
 			}
 		}
@@ -111,8 +138,8 @@ func run(all bool, week int, file string) (int, error) {
 	return 0, nil
 }
 
-func report(label string, p model.Plan, f validate.Facts, shapeNotes int) int {
-	fs := validate.Plan(p, f)
+func report(label string, p model.Plan, target int, f validate.Facts, shapeNotes int) int {
+	fs := validate.Plan(p, target, f)
 	errs := validate.Errors(fs)
 	fmt.Printf("%-22s %d days  %2d errors  %2d warnings\n", label, len(p.Days), errs, len(fs)-errs)
 	for _, v := range fs {
@@ -124,12 +151,20 @@ func report(label string, p model.Plan, f validate.Facts, shapeNotes int) int {
 	return errs + shapeNotes
 }
 
-func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, error) {
+// openIssue is the part of an openIssues entry that rule 4's check reads.
+type openIssue struct {
+	Week       int      `json:"week"`
+	ObservedOn []string `json:"observedOn"`
+}
+
+// buildFacts reads everything the checks need that does not depend on which
+// week is being judged. Rule 4's ceilings do, and withHolds adds them per week.
+func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, []openIssue, error) {
 	var f validate.Facts
 
 	lib, err := db.Library(ctx)
 	if err != nil {
-		return f, err
+		return f, nil, err
 	}
 	f.Movements = map[string]bool{}
 	for _, p := range lib.Patterns {
@@ -138,14 +173,14 @@ func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, error) {
 
 	gym, err := db.GymProfile(ctx)
 	if err != nil {
-		return f, err
+		return f, nil, err
 	}
 	f.Implements = gym.Implements
 	f.MovementImplements = gym.Movements
 
 	raw, err := db.Person(ctx, personID)
 	if err != nil {
-		return f, err
+		return f, nil, err
 	}
 	var person struct {
 		Schedule struct {
@@ -161,13 +196,10 @@ func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, error) {
 		Deferred struct {
 			PatternIDs []string `json:"patternIds"`
 		} `json:"deferredInPractice"`
-		OpenIssues []struct {
-			Week       int      `json:"week"`
-			ObservedOn []string `json:"observedOn"`
-		} `json:"openIssues"`
+		OpenIssues []openIssue `json:"openIssues"`
 	}
 	if err := json.Unmarshal(raw, &person); err != nil {
-		return f, fmt.Errorf("person: %w", err)
+		return f, nil, fmt.Errorf("person: %w", err)
 	}
 
 	f.Days = person.Schedule.DaysPerWeek
@@ -191,17 +223,30 @@ func buildFacts(ctx context.Context, db *store.DB) (validate.Facts, error) {
 	for _, id := range person.Deferred.PatternIDs {
 		f.NeverFirst[id] = true
 	}
+	return f, person.OpenIssues, nil
+}
 
-	// Rule 4: for a movement he reported an open issue on, the load is held.
-	// `observedOn` and nothing wider -- it is explicitly not a risk list, and
-	// inventing one from body parts is the mistake `classify.Site` already
-	// made. The ceiling is the last load actually carried.
+// withHolds adds rule 4's ceilings as of the week being judged: for a movement
+// he reported an open issue on, the load is held at the last one he carried
+// BEFORE that week. A load from a later week is not a ceiling a plan for this
+// week could have seen. target 0 means the week is unknown, and the latest
+// load is used.
+//
+// `observedOn` and nothing wider -- it is explicitly not a risk list, and
+// inventing one from body parts is the mistake `classify.Site` already made.
+func withHolds(ctx context.Context, db *store.DB, base validate.Facts, issues []openIssue, target int) (validate.Facts, error) {
+	f := base
 	f.HeldAt = map[string]validate.Hold{}
-	hist, err := db.History(ctx, 1, 0)
+	if target == 1 {
+		return f, nil // nothing was carried before the first week
+	}
+	// History reads an upper bound of 0 or less as "no bound", which is what
+	// an unknown week wants.
+	hist, err := db.History(ctx, 1, target-1)
 	if err != nil {
 		return f, err
 	}
-	for _, is := range person.OpenIssues {
+	for _, is := range issues {
 		for _, id := range is.ObservedOn {
 			rows := hist[id]
 			if len(rows) == 0 {
