@@ -24,6 +24,7 @@
 /measure
 /budget
 /validate
+/generate
 
 # Backups of the environment file. .env is ignored above; a dated copy of it is
 # the same secret with a different name.
