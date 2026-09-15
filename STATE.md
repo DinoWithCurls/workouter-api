@@ -117,16 +117,43 @@ of the 200k free daily tokens were spent on 2026-09-15.
    `kneeSensitive` ruling allows facts about movements and names per-person constraint data
    as the replacement if the conversational model proves unworkable; the generated weeks say
    it has. Touches his profile and his body, so his call.
-2. **How the phone reaches the API** for Generate Plan: the Mac on home Wi-Fi with a shared
-   token (free, data stays home — recommended), Tailscale, or a deployed server (costs money).
+
+**Ruled at session end, 2026-09-15** (recorded in `decisions.md`):
+
+- **The app starts with its UI design language, before anything else**, then the two
+  data-loss bugs. No document for the update exists — neither the files nor past session
+  transcripts have one. The brief is `AGENTS.md` *How we work*: design is not settled, bring
+  real opinions (motion, hierarchy, what stops it looking generated), do not ask him to
+  specify. The current language is **Rack × Rung** (`workouter/README.md` *Design*,
+  `RELEASES.md` 2026-07-26); the retired *Tide* plan is in git at
+  `fe4303c^:docs/ui-redesign-plan.md`. Write the proposal as `workouter/docs/design-language.md`
+  for him to react to, then build.
+- **How the phone reaches the API:** the app runs on the **Android emulator** against the
+  local API first; once the app is fine the backend is **deployed to AWS EC2**; the emulator is
+  tested against that URL; only then is the app updated on the phone. Known before starting:
+  the Android SDK is set up but the emulator is **not installed** — he deleted it a few days
+  before 2026-09-15 and will re-add it (`~/Library/Android/sdk` has platform-tools and
+  platforms, no emulator or system image); the emulator reaches the
+  Mac's localhost at `10.0.2.2`; Android refuses cleartext `http` by default, so a dev build
+  must allow it; where Postgres lives on AWS and how it is backed up is open (2026-09-04 leaned
+  toward managed Postgres beside the binary, because the database will hold the only copy of
+  his history).
 
 ## What to do, in order
 
-1. The one real `cmd/generate` run above.
-2. With decision 1: the validator check and the repair loop close the safety gap.
+**His order for the next session: make the API solid, then plan the design language.**
+
+1. **The API, until it is solid.** The one real `cmd/generate` run above; a whole week passing
+   the current validator; with decision 1, the joint-load check so the repair loop closes the
+   safety gap; and the API items in `review_doc.md` *Open 2026-09-15* worth closing on the way
+   (the history legend, the old prompt builders, binding Postgres to localhost).
+2. **The design-language plan**, written as `workouter/docs/design-language.md` for him to react
+   to — before any other app work.
 3. The app's two data-loss bugs.
-4. Add or swap an exercise (shape ruled 2026-08-06), the constraints screen, then the
-   Generate Plan endpoint and button — the button last, so an unsafe week is never one tap away.
+4. Add or swap an exercise (shape ruled 2026-08-06) and the constraints screen.
+5. The Generate Plan endpoint on `prompt.Context` and the button: emulator against the local
+   API, then EC2, then the emulator against EC2, then the phone. The button stays last, so an
+   unsafe week is never one tap away.
 
 ## Version control
 
