@@ -186,19 +186,22 @@ func sameLoad(a, b *float64) bool {
 // Phase 4 added the output shape here rather than to `rules`: the first
 // generated week reasoned "Use schema unknown but likely like..." and emitted
 // targetSets: 0 on all thirty slots, so the shape is a real gap and it is a
-// fact, which is what this block is for. 138 tokens.
+// fact, which is what this block is for.
+//
+// The shape is placeholders, not an example. Until 2026-09-15 it was a filled-in
+// slot -- incline_chest_press, 3 x 8-10 at 7.5 on a dumbbell -- which is his
+// real week 6 day 1, on the movement under the live shoulder issue, at its held
+// load. A model that copied the example and a model that read the history
+// wrote the same slot, so "it held the pressing load" stopped being evidence of
+// reading anything. A placeholder cannot be copied into a legal week.
 //
 // The skeleton -- six days, slot count, slot intent and its rep band, ordering
 // -- is built by code and lands here at Phase 5 (§6), against a ceiling sized
 // for the ~400 it will cost.
 func Task(targetWeek int) string {
 	return fmt.Sprintf(`TASK
-Decide week %d. Reply with one JSON object and nothing else, in this shape:
-
-{"week":%d,"days":[{"dayNumber":1,"label":"Push","exercises":[
-  {"patternId":"incline_chest_press","targetSets":3,"targetReps":"8-10",
-   "targetWeightKg":7.5,"implement":"dumbbell"}]}]}
-
+Decide week %d. Reply with one JSON object and nothing else. Its shape, where every <...> is yours to fill:
+{"week":%d,"days":[{"dayNumber":<n>,"label":"<split day>","exercises":[{"patternId":"<id from MOVEMENTS>","targetSets":<n>,"targetReps":"<reps>","targetWeightKg":<rung or null>,"implement":"<one of that movement's implements>"}]}]}
 Every slot carries all five fields. targetWeightKg is null only where the
 movement has no ladder above. Emit it compact -- no line breaks, no spaces
 between tokens. Decisions only: no notes, no coachNotes, no prose. A second
