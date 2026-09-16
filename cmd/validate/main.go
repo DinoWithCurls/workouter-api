@@ -52,16 +52,42 @@ var calibration string
 
 const calibrationPath = "cmd/validate/calibration.txt"
 
+var (
+	maxSteps int
+	jsonOut  bool
+	jsonRows []jsonRow
+)
+
+type jsonRow struct {
+	Label    string             `json:"label"`
+	Week     int                `json:"week"`
+	Findings []validate.Finding `json:"findings"`
+}
+
 func main() {
 	var (
 		all  = flag.Bool("all", false, "validate every stored plan — the calibration run")
 		week = flag.Int("week", 0, "the stored plan to validate; with -file, the week the file was asked for")
 		file = flag.String("file", "", "validate a plan file, or a runs/*.json model reply")
 		pin  = flag.Bool("pin", false, "with -all: write what is found now to "+calibrationPath)
+		// For trying a change without editing code (the run-explorer playground).
+		steps  = flag.Int("max-steps", prompt.MaxSteps, "most ladder steps a load may climb in a week")
+		assist = flag.Float64("assist-share", validate.FirstAssistShare, "first-session assist floor, as a share of bodyweight")
+		asJSON = flag.Bool("json", false, "print findings as one JSON object instead of the report")
 	)
 	flag.Parse()
+	maxSteps, validate.FirstAssistShare, jsonOut = *steps, *assist, *asJSON
 
-	code, err := run(*all, *pin, *week, *file)
+	stdout := os.Stdout
+	if jsonOut {
+		os.Stdout, _ = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	}
+	code, err := run(*all, *pin && !jsonOut, *week, *file)
+	os.Stdout = stdout
+	if jsonOut && err == nil {
+		out, _ := json.Marshal(map[string]any{"results": jsonRows, "exit": code})
+		fmt.Println(string(out))
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "validate:", err)
 		os.Exit(1)
@@ -99,7 +125,9 @@ func run(all, pin bool, week int, file string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		n, keys := report(label, p, target, c.Facts(), shapeNotes)
+		f := c.Facts()
+		f.MaxSteps = maxSteps
+		n, keys := report(label, p, target, f, shapeNotes)
 		found = append(found, keys...)
 		return n, nil
 	}
@@ -159,6 +187,12 @@ func run(all, pin bool, week int, file string) (int, error) {
 
 func report(label string, p model.Plan, target int, f validate.Facts, shapeNotes int) (int, []string) {
 	fs := validate.Plan(p, target, f)
+	if jsonOut {
+		if fs == nil {
+			fs = []validate.Finding{}
+		}
+		jsonRows = append(jsonRows, jsonRow{label, target, fs})
+	}
 	var keys []string
 	for _, v := range fs {
 		if v.Severity == validate.Error {

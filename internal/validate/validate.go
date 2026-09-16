@@ -540,7 +540,8 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 // bodyweight, whatever allows 8-10 clean reps; he does 4-5 at 67.5. It is a
 // minimum, so more assist always passes. A share, not a kilogram figure, so it
 // holds for someone who is not him.
-const FirstAssistShare = 0.65
+// A var so a caller can try another value (cmd/validate -assist-share).
+var FirstAssistShare = 0.65
 
 func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 	var out []Finding
