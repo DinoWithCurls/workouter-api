@@ -192,6 +192,43 @@ func (c *Context) Label(day int) string {
 // Pair assembles the request for days of one type. decided is the days of this
 // week already decided, which the request carries so the rest of the week is
 // not decided blind.
+// WorstCase stands in for the days the other pairs will have decided by the
+// time this pair is asked: the latest stored week's days outside `days`. The
+// task block lists what other days use, so a pair measured with nothing decided
+// is measured small. On 2026-09-16 `budget` passed days 3/6 at 425 tokens and
+// the real request, last in the week, was refused at 504 after two pairs had
+// already been paid for.
+func (c *Context) WorstCase(days []int) []model.PlanDay {
+	best := 0
+	for w := range c.plans {
+		if w < c.target && w > best {
+			best = w
+		}
+	}
+	in := map[int]bool{}
+	for _, d := range days {
+		in[d] = true
+	}
+	var out []model.PlanDay
+	for _, d := range c.plans[best].Days {
+		if !in[d.DayNumber] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Preflight builds every pair at its worst case and returns the first budget
+// failure, so a week that cannot finish is refused before anything is spent.
+func (c *Context) Preflight() error {
+	for _, days := range c.Pairs() {
+		if _, err := c.Pair(days, c.WorstCase(days)); err != nil {
+			return fmt.Errorf("days %v, measured with the other days decided: %w", days, err)
+		}
+	}
+	return nil
+}
+
 func (c *Context) Pair(days []int, decided []model.PlanDay) (Request, error) {
 	if len(days) == 0 {
 		return Request{}, fmt.Errorf("pair: no days")

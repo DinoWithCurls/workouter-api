@@ -122,8 +122,10 @@ func run(rulesPath string, week int, out, unit string, meter, reserve bool, effo
 	switch unit {
 	case "pair":
 		for _, days := range c.Pairs() {
-			r, e := c.Pair(days, nil)
-			reqs = append(reqs, named{fmt.Sprintf("days %v", days), r, e})
+			// Measured with the other days decided, which is how the last
+			// pair of a real week is asked. See prompt.Context.WorstCase.
+			r, e := c.Pair(days, c.WorstCase(days))
+			reqs = append(reqs, named{fmt.Sprintf("days %v (others decided)", days), r, e})
 		}
 	case "week":
 		r, e := c.Whole()

@@ -118,7 +118,13 @@ var Ledger = []Ceiling{
 	{"library", 1, 1300, "new movements, slow; excluded ones are filtered out here"},
 	{"ladders", 1, 400, "new implements, rare — 75% of it is the basis clause"},
 	{"history", 1, 2100, "(movements ever logged) x cap — the cap bounds the row, not the block"},
-	{"task", 1, 500, "the output shape, plus the code-built skeleton at Phase 5"},
+	// Raised from 500 to 650 on 2026-09-16. The 500 was measured with no other
+	// day decided; a real week's later pairs also list what the decided days
+	// use, and days 3/6 was refused at 504 after two pairs had been paid for.
+	// Measured with the other days decided (the worst case, now what `budget`
+	// reports): 556 / 505 / 497, and TOTAL at most 4,811 of 5,500, so the gate
+	// still leaves ~3,100 for a completion that has never used more than ~1,650.
+	{"task", 1, 650, "the output shape, plus what the other days of the week already use"},
 }
 
 func ceilingFor(block string) (Ceiling, bool) {

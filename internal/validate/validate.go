@@ -562,13 +562,32 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			if real <= f.BodyweightKg/2+1e-9 {
 				continue
 			}
+			// Name the number that passes. On 2026-09-16 the repair loop was told
+			// only that 5kg was wrong, answered 10, then 5 again, and the week
+			// was lost after three calls.
 			add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 				"%s has never been logged and %s of assist leaves %s to lift, most of his %s; "+
-					"on this machine a BIGGER number is easier",
-				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg))
+					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more",
+				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg),
+				kg(firstRungAtLeast(f.BodyweightKg/2, im)))
 		}
 	}
 	return out
+}
+
+// firstRungAtLeast is the smallest number on im's ladder that is at least min.
+func firstRungAtLeast(min float64, im model.Implement) float64 {
+	top := 0.0
+	for _, r := range im.Rungs {
+		if r >= min-1e-9 {
+			return r
+		}
+		top = math.Max(top, r)
+	}
+	if im.BeyondStep <= 0 {
+		return min
+	}
+	return top + math.Ceil((min-top)/im.BeyondStep-1e-9)*im.BeyondStep
 }
 
 // stepSizes refuses a load that climbs more than MaxSteps rungs in one week.

@@ -178,7 +178,13 @@ work does not start until he says so.
 1. ~~Calibration~~ **done 2026-09-16.** Three false alarms fixed (history now keeps the
    week's top load and flags an outgrown implement, migration 0007; a lighter second slot
    beside a held one is not a reduction), and `-all` compares against 31 reviewed pins.
-2. **Regenerate week 7** against the two newest checks (~24k tokens; name the spend first).
+2. **Regenerate week 7: two failed runs on 2026-09-16, ~42k tokens, no week.** Run 1
+   (`runs/20260916-153601-*`) was refused on its last pair: `budget` measured pairs with
+   no other day decided, and the real task block was 504 > 500. Fixed: `budget` measures
+   the worst case, `generate` preflights before spending, task ceiling 650. Run 2
+   (`-153913-*`) failed days 2/5 on `first-load`: the repair was told 5kg of assist was
+   wrong but not what was right, and went 5 → 10 → 5. The message now names the passing
+   number (50kg). Not yet rerun: another ~24k tokens, ask first.
 3. **Agent 2**, the prose pass. Milestone 1 waits on this.
 4. **Decouple the store from one person** (ruled above): `person_id` on `weeks` and
    `week_digests`, a per-person gym, `personID` from the request rather than a const, and

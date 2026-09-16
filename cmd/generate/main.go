@@ -101,6 +101,10 @@ func run(week int, rulesPath, effort string, repairs int) error {
 		Log:  func(s string) { fmt.Println(s) },
 	}
 	fmt.Printf("week %d, %d pairs, reasoning_effort=%s, up to %d repairs a pair\n", week, len(c.Pairs()), effort, repairs)
+	// Refuse a week that cannot finish before paying for any of it.
+	if err := c.Preflight(); err != nil {
+		return fmt.Errorf("preflight, nothing spent: %w", err)
+	}
 
 	stamp := time.Now().Format("20060102-150405")
 	res, runErr := g.Run(ctx)
