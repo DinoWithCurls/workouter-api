@@ -101,6 +101,11 @@ type Facts struct {
 	// history, so there is no number to check against -- a first prescription is
 	// not a progression.
 	LastCarried map[string]Carried
+	// BodyweightKg is what he weighs, and it exists here for one reason: an
+	// assist stack is a counterweight, so the real load on it is bodyweight
+	// MINUS the number on the pin. 0 leaves inverted implements uncompared
+	// rather than compared backwards.
+	BodyweightKg float64
 	// StepCapPct is the largest increase allowed on one movement between weeks,
 	// as a percentage of the load already carried. 0 switches the check off.
 	//
@@ -408,10 +413,18 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 				add(Error, "rung", at, "%s at %s is not on a rung of %s",
 					e.PatternID, kg(w), impl)
 			}
-			if h, ok := f.HeldAt[e.PatternID]; ok && (week <= 0 || h.SinceWeek < week) && w > h.LoadKg+1e-9 {
-				add(Error, "pain-override", at,
-					"%s at %s is above the %s last carried, under an open issue reported in week %d",
-					e.PatternID, kg(w), kg(h.LoadKg), h.SinceWeek)
+			if h, ok := f.HeldAt[e.PatternID]; ok && (week <= 0 || h.SinceWeek < week) {
+				// On an assist stack a bigger number is a smaller load, so the
+				// ceiling runs the other way. review_doc item 4, and it was
+				// dormant only because he has never logged one of the three
+				// movements that use it.
+				now, ok1 := effective(w, e.Implement, e.PatternID, f)
+				ceil, ok2 := effective(h.LoadKg, "", e.PatternID, f)
+				if ok1 && ok2 && now > ceil+1e-9 {
+					add(Error, "pain-override", at,
+						"%s at %s is above the %s last carried, under an open issue reported in week %d",
+						e.PatternID, kg(now), kg(ceil), h.SinceWeek)
+				}
 			}
 		}
 	}
@@ -464,14 +477,18 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 			if !comparable(e, last, f) {
 				continue
 			}
-			w := *e.TargetWeightKg
-			pct := 100 * (w - last.LoadKg) / last.LoadKg
+			now, ok1 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
+			was, ok2 := effective(last.LoadKg, last.Implement, e.PatternID, f)
+			if !ok1 || !ok2 || was <= 0 {
+				continue
+			}
+			pct := 100 * (now - was) / was
 			if pct <= f.StepCapPct+1e-9 {
 				continue
 			}
 			add(Error, "step-size", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 				"%s %s -> %s is +%.0f%%, over the %.0f%% cap; hold the load and raise the reps instead",
-				e.PatternID, kg(last.LoadKg), kg(w), pct, f.StepCapPct)
+				e.PatternID, kg(was), kg(now), pct, f.StepCapPct)
 		}
 	}
 	return out
@@ -563,7 +580,12 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					// resting under his own weight.
 					continue
 				}
-				w := *e.TargetWeightKg
+				w, okNow := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
+				lastEff, okWas := effective(last, lastC.Implement, e.PatternID, f)
+				if !okNow || !okWas {
+					continue
+				}
+				last = lastEff
 				switch c.Level {
 				case LevelHold:
 					if _, dup := f.HeldAt[e.PatternID]; dup {
@@ -622,7 +644,10 @@ func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 			if e.TargetWeightKg == nil {
 				continue
 			}
-			w := *e.TargetWeightKg
+			w, ok0 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
+			if !ok0 {
+				continue
+			}
 			prev, ok := first[e.PatternID]
 			if !ok {
 				first[e.PatternID] = seen{d.DayNumber, w, ei + 1}
@@ -652,6 +677,55 @@ func comparable(e model.PlanExercise, last Carried, f Facts) bool {
 		return true
 	}
 	return e.Implement != "" && last.Implement != "" && e.Implement == last.Implement
+}
+
+// effective turns a prescribed or logged number into the load it actually
+// represents, which for an assist stack is not the number at all.
+//
+// The gym profile has said so since it was written -- `inverted: true`, basis
+// "Counterweight that makes the movement EASIER. It goes DOWN as you get
+// stronger. This is not a load: the real load is bodyweight minus this number."
+// Every load comparison added on 2026-09-16 ignored it and was therefore
+// backwards on the three movements that use it: the step cap would flag 20 -> 25
+// assist, which is getting EASIER, and wave through 30 -> 20, which is a 16%
+// jump in real load. `light` was the worst of them -- under a pain issue it
+// would have demanded LESS assistance, which is the movement getting harder.
+//
+// Converting here rather than branching inside four checks is the whole point:
+// there is one place that knows the stack is a counterweight, and every check
+// downstream compares two numbers that mean the same thing.
+//
+// Deliberately NOT generalised to bodyweight-relative loads. A dumbbell calf
+// raise is really bodyweight plus the dumbbell, and a push-up is some fraction
+// of bodyweight that nobody here can name; going down that road means inventing
+// numbers. The assist stack is different because the profile states the
+// arithmetic exactly. ok is false when the conversion is needed and cannot be
+// made, and a comparison that cannot be made is skipped, never guessed.
+func effective(load float64, implement, patternID string, f Facts) (float64, bool) {
+	im, name := resolveImplement(implement, patternID, f)
+	if name == "" || !im.Inverted {
+		return load, true
+	}
+	if f.BodyweightKg <= 0 {
+		return 0, false
+	}
+	return f.BodyweightKg - load, true
+}
+
+// resolveImplement is the ladder a slot is on: the one it names, or the only one
+// the movement has. A movement with several and no name is genuinely unknown.
+func resolveImplement(implement, patternID string, f Facts) (model.Implement, string) {
+	if implement != "" {
+		if im, ok := f.Implements[implement]; ok {
+			return im, implement
+		}
+	}
+	if names := f.MovementImplements[patternID]; len(names) == 1 {
+		if im, ok := f.Implements[names[0]]; ok {
+			return im, names[0]
+		}
+	}
+	return model.Implement{}, ""
 }
 
 func adder(out *[]Finding) func(s Severity, check, where, msg string, args ...any) {

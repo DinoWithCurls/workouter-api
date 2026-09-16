@@ -437,3 +437,96 @@ func TestAStepIsCappedAsAPercentageOfTheLoadCarried(t *testing.T) {
 		t.Errorf("single-ladder movement, history ladder unknown: %d findings, want 1", got)
 	}
 }
+
+func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
+	// review_doc item 4, generalised: the assist stack is a counterweight, so a
+	// bigger number is a SMALLER load. Every comparison added on 2026-09-16 was
+	// backwards on it, and his history cannot catch a regression here because he
+	// has never logged one of the three movements that use it.
+	f := gym()
+	f.HeldAt = nil
+	f.BodyweightKg = 91
+	f.StepCapPct = 10
+	f.Movements["assisted_pullup"] = true
+	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
+	f.Implements["assist_stack"] = model.Implement{
+		Rungs: []float64{5}, BeyondStep: 5, Inverted: true,
+	}
+	// 30kg of assist at 91kg bodyweight is 61kg of real load.
+	f.LastCarried = map[string]Carried{"assisted_pullup": {LoadKg: 30, Implement: "assist_stack"}}
+
+	at := func(assist float64) model.Plan {
+		return slot(7, model.PlanExercise{
+			PatternID: "assisted_pullup", TargetWeightKg: kgp(assist), Implement: "assist_stack",
+		})
+	}
+
+	// MORE assist is less work. The step cap must not fire.
+	if got := count(Plan(at(35), 7, f), "step-size"); got != 0 {
+		t.Errorf("35kg assist (easier than 30): %d step-size findings, want 0", got)
+	}
+	// LESS assist is more work: 30 -> 20 takes the real load 61 -> 71, +16%.
+	if got := count(Plan(at(20), 7, f), "step-size"); got != 1 {
+		t.Errorf("20kg assist (61kg -> 71kg of real load, +16%%): %d findings, want 1", got)
+	}
+	// And just inside the cap: 30 -> 25 is 61 -> 66, +8%.
+	if got := count(Plan(at(25), 7, f), "step-size"); got != 0 {
+		t.Errorf("25kg assist (+8%%, inside the cap): %d findings, want 0", got)
+	}
+
+	// A hold holds the real load, so it is LESS assist that breaks it.
+	f.Constraints = []Constraint{{
+		ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7,
+	}}
+	if got := count(Plan(at(20), 7, f), "constraint"); got != 1 {
+		t.Errorf("less assist under a hold: %d findings, want 1", got)
+	}
+	if got := count(Plan(at(35), 7, f), "constraint"); got != 0 {
+		t.Errorf("more assist under a hold: %d findings, want 0", got)
+	}
+
+	// `light` asks for an easier session, which on this machine means MORE
+	// assistance. Getting this backwards would have made a pain issue demand
+	// the movement get harder.
+	f.Constraints = []Constraint{{
+		ID: "shoulder", Level: LevelLight, FromWeek: 6,
+		Movements: map[string]bool{"assisted_pullup": true},
+	}}
+	if got := count(Plan(at(35), 7, f), "constraint"); got != 0 {
+		t.Errorf("more assist under `light`: %d findings, want 0", got)
+	}
+	if got := count(Plan(at(20), 7, f), "constraint"); got != 1 {
+		t.Errorf("less assist under `light`: %d findings, want 1", got)
+	}
+
+	// With no bodyweight known the conversion cannot be made, and a comparison
+	// that cannot be made is skipped rather than made backwards.
+	f.BodyweightKg = 0
+	f.Constraints = nil
+	if got := count(Plan(at(20), 7, f), "step-size"); got != 0 {
+		t.Errorf("no bodyweight known: %d step-size findings, want 0", got)
+	}
+}
+
+func TestAMidWeekRiseOnTheAssistStackIsLessAssistNotMore(t *testing.T) {
+	f := gym()
+	f.HeldAt, f.BodyweightKg = nil, 91
+	f.Movements["assisted_pullup"] = true
+	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
+	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+
+	day := func(n int, assist float64) model.PlanDay {
+		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{{
+			PatternID: "assisted_pullup", TargetSets: 3, TargetReps: "8-10",
+			TargetWeightKg: kgp(assist), Implement: "assist_stack",
+		}}}
+	}
+	harder := model.Plan{Week: 7, Days: []model.PlanDay{day(2, 30), day(5, 20)}}
+	if got := count(Plan(harder, 7, f), "mid-week-rise"); got != 1 {
+		t.Errorf("assist cut 30 -> 20 inside the week: %d findings, want 1", got)
+	}
+	easier := model.Plan{Week: 7, Days: []model.PlanDay{day(2, 30), day(5, 35)}}
+	if got := count(Plan(easier, 7, f), "mid-week-rise"); got != 0 {
+		t.Errorf("assist raised 30 -> 35 inside the week: %d findings, want 0", got)
+	}
+}

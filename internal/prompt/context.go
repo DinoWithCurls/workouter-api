@@ -42,6 +42,7 @@ type Context struct {
 	neverFirst map[string]bool
 	issues     []openIssue
 	holds      []hold
+	bodyweight float64
 	hist       map[string][]store.Digest
 	plans      map[int]model.Plan
 
@@ -106,6 +107,9 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 		} `json:"deferredInPractice"`
 		OpenIssues []openIssue `json:"openIssues"`
 		Holds      []hold      `json:"holds"`
+		Body       struct {
+			WeightKg float64 `json:"weightKg"`
+		} `json:"body"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("person: %w", err)
@@ -131,6 +135,11 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	}
 	c.issues = p.OpenIssues
 	c.holds = p.Holds
+	// Only the assist stack needs it: its number is a counterweight, so the real
+	// load is bodyweight minus the pin. A single figure in the profile, because
+	// `bodyweight_log` was deferred until the app calls setWeekMeta even once,
+	// and it never has -- so this drifts as he does, and nothing will notice.
+	c.bodyweight = p.Body.WeightKg
 
 	c.hist = map[string][]store.Digest{}
 	if targetWeek != 1 {
@@ -439,6 +448,7 @@ func (c *Context) Facts() validate.Facts {
 	f.Constraints = c.Constraints()
 	f.LastCarried = c.lastCarried()
 	f.StepCapPct = StepCapPct
+	f.BodyweightKg = c.bodyweight
 	return f
 }
 
