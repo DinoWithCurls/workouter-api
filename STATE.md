@@ -9,39 +9,46 @@ reads to find out what is true right now, and a stale one is worse than none.*
 
 ## In one line
 
-**A whole week passed the validator end to end for the first time, and then the checks that
-were missing showed it was not safe.** `go run ./cmd/generate` wrote week 7 in three asks,
-no repairs, 0 errors, 0 warnings. Read by hand against his open issues it put two new
-deep-knee-flexion movements into leg day, raised a calf raise above what he last carried
-under an achilles issue, and raised five loads between day 3 and day 6. Under the checks
-added since, that same file scores **28 errors**.
+**The day's shape, and it repeated four times: a week passes every check there is, and then
+the check that was missing shows what it was hiding.** Week 7 was generated clean at 11:25,
+scored 28 errors by 13:00, regenerated clean at 13:50, and scores 5 against the two checks
+added at 15:00. That is not thrash — each round caught something real — but a clean run
+means "nothing we have thought to check", never "safe".
 
-**Constraints are now resolved to movements server-side and checked.** Joint-load labels on
-40 of 72 movements, three levels (`block` only when he says block, `light`, `hold`), a
-`holds` entry he can set, no mid-week rises, and a warning when a hold is carried out by
-deleting the movement.
+**What the validator now enforces**, all added 2026-09-16 and all tested:
 
-**Progression now has a step size, and an A/B decided it before the rules changed.** Same
-data, two readers, only the Progression section differing: 1 of 33 loads outside the cap
-against 11, and 3 validator errors against 13. Those rules are in `RULES_OF_CREATION.md`
-and — on his ruling this session — in `skill-v2/SKILL.md` and the installed skill.
+| check | what it refuses |
+|---|---|
+| `constraint` | a movement an open issue or a hold covers, at `block` / `light` / `hold` |
+| `step-size` | an increase over 10% of the load carried |
+| `reduction` | a load going DOWN with no constraint, no pain and no "hard" behind it |
+| `first-load` | a first prescription at the hard end of a counterweighted machine |
+| `mid-week-rise` | a load rising between two days of one week |
+| `held-not-dropped` | (warn) a hold carried out by deleting the movement |
+
+**Constraints are resolved to movements server-side.** Joint-load labels on 40 of 72
+movements, three levels he ruled (`block` only on his word), and a `holds` entry he can
+set. His live hold is `hold-all-2026-09-16`, scope everything, level hold.
+
+**Progression has a step size, and an A/B decided it before the rules moved.** Two readers,
+identical data, only the Progression section differing: 1 of 33 loads outside the cap
+against 11, 3 validator errors against 13. In `RULES_OF_CREATION.md` and — he lifted the
+standing rule against editing it — in `skill-v2/SKILL.md` and the installed skill.
+
+**The repair loop is what makes the checks worth having.** Legs came back with five
+knee-loading movements he has never logged; one repair of ~800 tokens fixed it. Every
+generated week since this began made that mistake and only a human reading it ever caught
+it before.
 
 ## First thing to do next session
 
-**Do not generate week 7 for real. He is still training week 6** (sick, running long, first
-PPL done, log not shared). Until week 6 is logged the store's last-carried loads are week
-5's, which is correct but means a generated week 7 is anchored a week back.
+**Do not ask him for the week 6 log. He is still training it** — sick, running long, first
+PPL done and deliberately not shared. He asked not to be chased about it. Until it lands
+the store's last-carried loads are week 5's, which is correct.
 
-Ask him for the week 6 log first. Then:
-
-```sh
-open -a OrbStack
-go run ./cmd/dbingest      # once week 6's log exists
-go run ./cmd/generate
-```
-
-**The UI design language proposal was not written this session** — his stated part 2. It is
-still owed: `workouter/docs/design-language.md`, before any app code.
+Nothing is blocked on it. Pick up at "What to do, in order" below; his own steer at the end
+of this session was **the app's data-loss bugs**, because they can eat logged sets while he
+is training right now, and the API is at the point where more work on it is polish.
 
 ## The state of each phase
 
@@ -101,29 +108,43 @@ of the 200k free daily tokens were spent on 2026-09-15.
 
 ## What is not yet true
 
-- **No whole week passes the current validator yet** — see the one-liner.
-- **Generated weeks are not safe.** Every one put knee- or ankle-loading work the open issue's
-  handling names into leg day; one raised a press inside the week under the shoulder issue.
-  `cmd/generate` prints a warning when it writes a plan.
-- **The return rule is not being followed.** No generated week brought
-  `lying_triceps_extension` back. The list moved from the history block into the task after
-  runs 1-2; no whole week has been generated since to show whether that helps.
-- **Agent 2 does not exist.** `coachNotes` is empty; notes carry only the return sentence.
-- **`SKILL.md` does not carry the return rule** — his edit; the paste-ready paragraph is in
-  `review_doc.md` *Open 2026-09-15* item 11.
-- **Asked for today, not built:** the constraints screen, adding or swapping an exercise in a
-  session, a Generate Plan button. The button needs an endpoint (on `prompt.Context`) and a
-  decision on how the phone reaches the API.
-- **Item 17 (is a week *good*?) is not built,** and `weeks`' key `(week, kind)` cannot hold a
-  generated plan beside a real one for the same week.
+- **Agent 2 does not exist.** Every generated week has an empty `coachNotes` and 33 empty
+  `notes`; his own week 6 carries an explanation on all 33 slots. **This is what blocks
+  milestone 1**, not the decisions — the question is whether the model writes a week as good
+  as his, and his includes the prose. The comparison cannot be run against a week with the
+  explanations stripped out.
+- **There is no endpoint and no button.** `cmd/server` was DELETED on 2026-09-16: its
+  `/v1/generate` was live and wired to the retired builder — no budget, no validator, no
+  constraints, no holds — so a button pointed at it would have shipped an unsafe week. The
+  replacement is built on `prompt.Context` when the button is.
+- **The latest generated week has 5 errors** (`runs/20260916-135001-generate-w7-plan.json`):
+  four `reduction` and one `first-load`, both checks written after it was generated. It has
+  not been regenerated; that costs ~24k tokens and he wants the spend named first.
+- **"Is the week GOOD?" is unbuilt and unanswerable today.** Nothing measures quality, and
+  `weeks`' key `(week, kind)` cannot hold a generated plan beside a real one. Deferred on
+  purpose: changing a primary key to enable a comparison that needs agent 2 first is work in
+  the wrong order.
+- **`SKILL.md` still does not carry the return rule** (`review_doc.md` item 11). It was
+  blocked on it being his file to edit; **he lifted that on 2026-09-16**, so it is now just a
+  paste nobody has done.
 - **`performedOrder` still reaches no prompt.**
-- **The app loses logged data in two ways today** — *Open 2026-09-15* items 1 and 2.
+- **The app loses logged data in two ways** — *Open 2026-09-15* items 1 and 2 — and can log a
+  weight the rack does not have (item 3). **His steer at the end of this session: do these
+  first.** He is training week 6 right now, importing and logging, and this is the only thing
+  on any list that can destroy his data today.
+- **`design-language.md` is not written.** His stated part 2 for the 2026-09-16 session,
+  never reached. Still owed before any other app work — except the data-loss bugs, which he
+  moved ahead of it.
+- **The emulator is not installed.** Android SDK is set up; he will re-add it.
 
 ## Decisions owed by him
 
-1. **The week 6 log.** He is still training it — sick, running long, first PPL done and not
-   shared. Everything the store calls "last carried" is week 5 until it lands, so a week 7
-   generated now is anchored a week back. Ask before generating.
+1. **Are Smith squats and loaded calf raises `block` rather than `light`?** He named both as
+   the things that could bring the knee and achilles back, and the latest generated week puts
+   a Smith squat and TWO calf raises in day 6 — all lighter than he last carried, so `light`
+   is satisfied and the checks pass them. Standing and seated calf raises are different
+   muscles (gastrocnemius vs soleus) but one shared achilles tendon, so it is dose, not
+   redundancy. His call; the levels are one word each in his profile.
 2. **Where his profile lives, and whether it goes into a repo.** Two hand-kept copies, no
    sync, no version control, one live medical report. See `decisions.md` 2026-09-16.
 
@@ -153,17 +174,28 @@ and built.
 
 ## What to do, in order
 
-**His order for the next session: make the API solid, then plan the design language.**
+**Reordered by him at the end of 2026-09-16.** The API was made solid first, as he asked;
+the design language then lost its place to the data-loss bugs, because he is training and
+logging right now and those bugs can destroy what he logs.
 
-1. **The API, until it is solid.** The one real `cmd/generate` run above; a whole week passing
-   the current validator; with decision 1, the joint-load check so the repair loop closes the
-   safety gap; and the API items in `review_doc.md` *Open 2026-09-15* worth closing on the way
-   (the history legend, the old prompt builders, binding Postgres to localhost).
-2. **The design-language plan**, written as `workouter/docs/design-language.md` for him to react
-   to — before any other app work.
-3. The app's two data-loss bugs.
-4. Add or swap an exercise (shape ruled 2026-08-06) and the constraints screen.
-5. The Generate Plan endpoint on `prompt.Context` and the button: emulator against the local
+1. **The app's data-loss bugs** — `review_doc.md` items 1, 2 and 3. Re-importing a week can
+   delete logged sets while the screen says they are kept; a note is only saved on blur, so
+   locking the phone loses it; a weight the rack does not have can still be logged.
+2. **`design-language.md`** — the proposal, written for him to react to, before any other app
+   work. Untouched so far. The brief is `AGENTS.md` *How we work*: bring real opinions on
+   motion and hierarchy, do not ask him to specify.
+3. **Cheap API leftovers**, any time: paste the return rule into `SKILL.md` (item 11, now
+   unblocked); fix the history legend's description of `dropped` (item 5); regenerate week 7
+   against the two newest checks (~24k tokens, name the spend first).
+4. **Agent 2.** The prose pass. This is what milestone 1 is actually waiting on — a week with
+   no notes cannot be compared against his, which carry one on every slot. Open question
+   worth measuring rather than arguing: whether it needs its own call at all, or whether
+   agent 1 has the completion room to emit notes alongside the numbers. It has never used
+   more than ~1,900 of ~3,300.
+5. **Add or swap an exercise** (shape ruled 2026-08-06) and **the constraints screen** — the
+   one that shows what is holding his loads and what is out for pain. `clearsWhen` and his
+   `holds` entry exist in the data and nothing surfaces them.
+6. **The Generate Plan endpoint and button**, on `prompt.Context`: emulator against the local
    API, then EC2, then the emulator against EC2, then the phone. The button stays last, so an
    unsafe week is never one tap away.
 
