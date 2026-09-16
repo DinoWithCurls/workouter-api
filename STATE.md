@@ -42,13 +42,11 @@ it before.
 
 ## First thing to do next session
 
-**Do not ask him for the week 6 log. He is still training it** — sick, running long, first
-PPL done and deliberately not shared. He asked not to be chased about it. Until it lands
-the store's last-carried loads are week 5's, which is correct.
+**Make generation repeatable (TRACKER B13), his ruling at the end of 2026-09-16.** Two
+week-7 runs on the same inputs failed in two different ways. No more runs until that's
+designed. Read `../TRACKER.md` first: it is the running list and log.
 
-Nothing is blocked on it. Pick up at "What to do, in order" below; his own steer at the end
-of this session was **the app's data-loss bugs**, because they can eat logged sets while he
-is training right now, and the API is at the point where more work on it is polish.
+**Do not ask him for the week 6 log.** He is still training it and asked not to be chased.
 
 ## The state of each phase
 
@@ -184,7 +182,7 @@ work does not start until he says so.
    the worst case, `generate` preflights before spending, task ceiling 650. Run 2
    (`-153913-*`) failed days 2/5 on `first-load`: the repair was told 5kg of assist was
    wrong but not what was right, and went 5 → 10 → 5. The message now names the passing
-   number (50kg). Not yet rerun: another ~24k tokens, ask first.
+   number (50kg). Not rerun: he stopped runs until B13 is designed.
 3. **Agent 2**, the prose pass. Milestone 1 waits on this.
 4. **Decouple the store from one person** (ruled above): `person_id` on `weeks` and
    `week_digests`, a per-person gym, `personID` from the request rather than a const, and
