@@ -609,9 +609,14 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	if got := count(Plan(at(5), 7, f), "first-load"); got != 1 {
 		t.Errorf("5kg of assist (86kg to lift): %d first-load findings, want 1", got)
 	}
-	// 50kg of assist leaves 41kg, under half his bodyweight: a real first go.
-	if got := count(Plan(at(50), 7, f), "first-load"); got != 0 {
-		t.Errorf("50kg of assist (41kg to lift): %d findings, want 0", got)
+	// His ruling: around 60kg at 91kg. 50 is under the floor, 60 and 67.5 pass.
+	if got := count(Plan(at(50), 7, f), "first-load"); got != 1 {
+		t.Errorf("50kg of assist, under the 65%% floor: %d findings, want 1", got)
+	}
+	for _, a := range []float64{60, 67.5} {
+		if got := count(Plan(at(a), 7, f), "first-load"); got != 0 {
+			t.Errorf("%vkg of assist: %d findings, want 0", a, got)
+		}
 	}
 	// Once it has been logged it is no longer a first prescription, and the
 	// ordinary comparison checks take over.

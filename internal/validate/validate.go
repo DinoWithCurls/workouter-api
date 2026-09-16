@@ -535,11 +535,13 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 // the same day; the finding-load rule was not, and a first prescription has no
 // history to compare against, so nothing caught it.
 //
-// The 50% threshold is a chosen number and should be read as one. The guidance
-// for these machines is to pick an assistance that allows 4-6 strict reps and to
-// reduce it every 2-3 weeks; none of that is computable from the store. What IS
-// defensible is that a first exposure on a machine whose entire purpose is to
-// remove bodyweight should actually remove some.
+// The floor is FirstAssistShare of bodyweight, ruled by him on 2026-09-16:
+// "around 60kg" at 91kg. Published guidance starts assistance at 50-80% of
+// bodyweight, whatever allows 8-10 clean reps; he does 4-5 at 67.5. It is a
+// minimum, so more assist always passes. A share, not a kilogram figure, so it
+// holds for someone who is not him.
+const FirstAssistShare = 0.65
+
 func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
@@ -559,17 +561,18 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 				continue
 			}
 			real := f.BodyweightKg - *e.TargetWeightKg
-			if real <= f.BodyweightKg/2+1e-9 {
+			floor := f.BodyweightKg * FirstAssistShare
+			if *e.TargetWeightKg >= floor-1e-9 {
 				continue
 			}
 			// Name the number that passes. On 2026-09-16 the repair loop was told
 			// only that 5kg was wrong, answered 10, then 5 again, and the week
 			// was lost after three calls.
 			add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s has never been logged and %s of assist leaves %s to lift, most of his %s; "+
+				"%s has never been logged and %s of assist leaves %s to lift, too much of his %s for a first session; "+
 					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more",
 				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg),
-				kg(firstRungAtLeast(f.BodyweightKg/2, im)))
+				kg(firstRungAtLeast(floor, im)))
 		}
 	}
 	return out
