@@ -15,6 +15,17 @@ type Pattern struct {
 	SpotIt  string   `json:"spotIt,omitempty"`
 	Youtube string   `json:"youtube,omitempty"`
 	Cues    []string `json:"cues,omitempty"`
+	// LoadPatterns is what this movement asks of a joint -- deep_knee_flexion,
+	// loaded_ankle, horizontal_press and six others. It is what lets an open
+	// issue whose handling says "avoid deep loaded knee flexion" become a check
+	// instead of a sentence the model resolves by judgement, which it resolved
+	// wrongly in every week generated before 2026-09-16. 40 of 72 movements
+	// carry at least one.
+	//
+	// Not sent to the model. A constraint is resolved server-side into the
+	// movements it names, and the resolved list is what reaches the prompt: a
+	// label the model has to apply itself is the same hope in a new shape (§6).
+	LoadPatterns []string `json:"loadPatterns,omitempty"`
 }
 
 type Library struct {

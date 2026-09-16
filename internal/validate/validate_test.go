@@ -200,3 +200,178 @@ func TestRepsAreAShapeTheAppReadsTheWayTheyWereMeant(t *testing.T) {
 		}
 	}
 }
+
+// --- constraints, added 2026-09-16 -----------------------------------------
+//
+// These pin the two holes the first working version of the constraint check
+// had, both found by running it rather than by reading it: a hold dated to the
+// week he set it judged nothing in that week, and a movement with no history
+// was waved through by a constraint that had no number to compare it against.
+
+func constrained() Facts {
+	f := gym()
+	f.Movements["step_up"] = true
+	f.Movements["seated_calf_raise"] = true
+	f.MovementImplements["step_up"] = []string{"bodyweight", "dumbbell"}
+	f.MovementImplements["seated_calf_raise"] = []string{"plate_loaded"}
+	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0}}
+	f.LastCarried = map[string]float64{
+		"lat_pulldown": 30, "leg_press": 80, "seated_calf_raise": 25,
+	}
+	// leg_press already carries rule 4's own ceiling in gym(); the knee
+	// constraint covers it too, and the two must not both report it.
+	f.HeldAt = map[string]Hold{"leg_press": {LoadKg: 80, SinceWeek: 5}}
+	return f
+}
+
+func knee(level string) Constraint {
+	return Constraint{
+		ID:        "knee-and-achilles-2026-08",
+		Level:     level,
+		Movements: map[string]bool{"leg_press": true, "step_up": true, "seated_calf_raise": true},
+		FromWeek:  6,
+	}
+}
+
+func TestAHoldAppliesInTheWeekItWasSet(t *testing.T) {
+	// The bug: FromWeek was compared the way rule 4's ceilings are, which are
+	// deliberately exclusive because a plan predates the pain it is judged by.
+	// A hold is the opposite -- he says it ABOUT the week being written -- so an
+	// exclusive comparison switched it off in the only week he cared about.
+	all := Constraint{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}
+	f := constrained()
+	f.Constraints = []Constraint{all}
+
+	over := slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"})
+	if got := count(Plan(over, 7, f), "constraint"); got != 1 {
+		t.Errorf("week 7 under a hold set in week 7: %d findings, want 1", got)
+	}
+	// And it still must not judge the week before it was set.
+	if got := count(Plan(slot(6, over.Days[0].Exercises[0]), 6, f), "constraint"); got != 0 {
+		t.Errorf("week 6 under a hold set in week 7: %d findings, want 0", got)
+	}
+	at := slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"})
+	if got := count(Plan(at, 7, f), "constraint"); got != 0 {
+		t.Errorf("holding at the load last carried: %d findings, want 0", got)
+	}
+}
+
+func TestAnIssueDoesNotJudgeThePlanWrittenBeforeItWasReported(t *testing.T) {
+	f := constrained()
+	f.Constraints = []Constraint{knee(LevelLight)} // reported week 5, FromWeek 6
+	f.HeldAt = nil
+	e := model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"}
+	if got := count(Plan(slot(5, e), 5, f), "constraint"); got != 0 {
+		t.Errorf("week 5, issue reported in week 5: %d findings, want 0", got)
+	}
+	if got := count(Plan(slot(6, e), 6, f), "constraint"); got != 1 {
+		t.Errorf("week 6, issue reported in week 5: %d findings, want 1", got)
+	}
+}
+
+func TestANewMovementIsRefusedByAConstraintThatHasNoHistoryForIt(t *testing.T) {
+	// step_up has never been logged, so "lighter than last carried" has no
+	// number. The first version skipped it, which is how bulgarian_split_squat
+	// and step_up -- both new, both deep knee flexion -- passed into week 7's
+	// leg day untouched while the knee issue was open.
+	f := constrained()
+	f.Constraints = []Constraint{knee(LevelLight)}
+	e := model.PlanExercise{PatternID: "step_up", TargetWeightKg: nil, Implement: "bodyweight"}
+	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 1 {
+		t.Errorf("a new movement under a knee constraint: %d findings, want 1", got)
+	}
+	// A blanket hold on LOADS is not a ban on new movements: he asked for no
+	// increases, not for nothing to change.
+	f.Constraints = []Constraint{{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}}
+	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 0 {
+		t.Errorf("a new movement under a blanket load hold: %d findings, want 0", got)
+	}
+}
+
+func TestLightMeansLighterAndHoldMeansNoHigher(t *testing.T) {
+	f := constrained()
+	f.HeldAt = nil
+	cases := []struct {
+		level string
+		load  float64
+		want  int
+	}{
+		{LevelLight, 25, 1}, // the same as last carried is not lighter
+		{LevelLight, 20, 0},
+		{LevelHold, 25, 0}, // the same as last carried is exactly the hold
+		{LevelHold, 30, 1},
+		{LevelBlock, 20, 1}, // block refuses it at any load
+	}
+	for _, c := range cases {
+		f.Constraints = []Constraint{knee(c.level)}
+		e := model.PlanExercise{PatternID: "seated_calf_raise", TargetWeightKg: kgp(c.load), Implement: "plate_loaded"}
+		if got := count(Plan(slot(7, e), 7, f), "constraint"); got != c.want {
+			t.Errorf("%s at %v: %d findings, want %d", c.level, c.load, got, c.want)
+		}
+	}
+}
+
+func TestRuleFoursCeilingIsNotAlsoReportedAsAConstraint(t *testing.T) {
+	f := constrained()
+	f.Constraints = []Constraint{knee(LevelHold)}
+	e := model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(85), Implement: "plate_loaded"}
+	fs := Plan(slot(7, e), 7, f)
+	if got := count(fs, "pain-override"); got != 1 {
+		t.Errorf("%d pain-override findings, want 1: %v", got, fs)
+	}
+	if got := count(fs, "constraint"); got != 0 {
+		t.Errorf("%d constraint findings on a movement rule 4 already holds, want 0", got)
+	}
+}
+
+func TestALoadDoesNotRiseBetweenTwoDaysOfOneWeek(t *testing.T) {
+	f := constrained()
+	day := func(n int, load float64) model.PlanDay {
+		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{{
+			PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "8-10",
+			TargetWeightKg: kgp(load), Implement: "pin_stack",
+		}}}
+	}
+	rises := model.Plan{Week: 7, Days: []model.PlanDay{day(1, 30), day(2, 35)}}
+	if got := count(Plan(rises, 7, f), "mid-week-rise"); got != 1 {
+		t.Errorf("a load rising from day 1 to day 2: %d findings, want 1", got)
+	}
+	// Held across the week is his own weeks' shape: week 6 put hip_abduction
+	// on days 3 and 6 at 45 both times.
+	same := model.Plan{Week: 7, Days: []model.PlanDay{day(1, 30), day(2, 30)}}
+	if got := count(Plan(same, 7, f), "mid-week-rise"); got != 0 {
+		t.Errorf("the same load twice: %d findings, want 0", got)
+	}
+	// Reported on the later day whichever order the reply lists them in.
+	backwards := model.Plan{Week: 7, Days: []model.PlanDay{day(2, 35), day(1, 30)}}
+	fs := Plan(backwards, 7, f)
+	if got := count(fs, "mid-week-rise"); got != 1 {
+		t.Errorf("days listed out of order: %d findings, want 1: %v", got, fs)
+	}
+	if len(fs) > 0 && fs[0].Where != "day 2 slot 1" {
+		t.Errorf("reported at %q, want the later day", fs[0].Where)
+	}
+}
+
+func TestAHoldDoesNotRemoveTheMovementItHolds(t *testing.T) {
+	// Week 7 contained no overhead press on either push day, under an issue
+	// that says do not INCREASE pressing. Holding by deleting is rule 1's
+	// downward ratchet wearing a caution's clothes.
+	f := constrained()
+	f.Constraints = []Constraint{{
+		ID: "front-shoulder", Level: LevelHold, FromWeek: 6,
+		Movements: map[string]bool{"lat_pulldown": true},
+	}}
+	absent := model.Plan{Week: 7, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{{
+		PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10",
+		TargetWeightKg: kgp(80), Implement: "plate_loaded",
+	}}}}}
+	if got := count(Plan(absent, 7, f), "held-not-dropped"); got != 1 {
+		t.Errorf("a held movement missing from the week: %d findings, want 1", got)
+	}
+	// Never trained: there is no habit to have dropped.
+	f.LastCarried = map[string]float64{"leg_press": 80}
+	if got := count(Plan(absent, 7, f), "held-not-dropped"); got != 0 {
+		t.Errorf("a held movement he has never logged: %d findings, want 0", got)
+	}
+}

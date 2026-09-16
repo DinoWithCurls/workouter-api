@@ -210,7 +210,41 @@ func (d *DB) Library(ctx context.Context) (model.Library, error) {
 		}
 		lib.Patterns = append(lib.Patterns, p)
 	}
-	return lib, rows.Err()
+	if err := rows.Err(); err != nil {
+		return lib, err
+	}
+
+	// Load patterns come from their own table and are attached here rather than
+	// joined above: the join would repeat a movement's row once per label, and
+	// nine movements carry two. Two queries and a map is the cheaper shape at 72
+	// rows and the clearer one at any size.
+	lp, err := d.loadPatterns(ctx)
+	if err != nil {
+		return lib, err
+	}
+	for i := range lib.Patterns {
+		lib.Patterns[i].LoadPatterns = lp[lib.Patterns[i].ID]
+	}
+	return lib, nil
+}
+
+// loadPatterns is what each movement asks of a joint, by movement id.
+func (d *DB) loadPatterns(ctx context.Context) (map[string][]string, error) {
+	rows, err := d.Conn.Query(ctx,
+		`SELECT movement_id, pattern FROM movement_load_patterns ORDER BY movement_id, pattern`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, pattern string
+		if err := rows.Scan(&id, &pattern); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], pattern)
+	}
+	return out, rows.Err()
 }
 
 // GymProfile reassembles the two halves of the gym: the ladders, and which

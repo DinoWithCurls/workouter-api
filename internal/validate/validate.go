@@ -92,6 +92,75 @@ type Facts struct {
 	ExercisesPerDay map[int]int
 	// Days is how many days the week should have.
 	Days int
+	// Constraints is what he or an open issue has limited, already resolved to
+	// movements by the caller. See Constraint.
+	Constraints []Constraint
+	// LastCarried is the load each movement was last logged at before the week
+	// being judged. It is what `hold` holds at and what `light` must come in
+	// under. A movement absent from it has no history, so neither level has a
+	// number to check against and both pass -- a first prescription is not a
+	// progression.
+	LastCarried map[string]float64
+}
+
+// Constraint is one limit on what may be prescribed, from an open issue's
+// handling or from something he asked for directly.
+//
+// # Why the movements are resolved before they get here
+//
+// The knee-and-achilles handling says to avoid "deep loaded knee flexion" and
+// then, in as many words, *resolve those against the movements yourself --
+// there is no list*. Six weeks of generated plans resolved it wrongly: goblet
+// squats, hack squats, lunges, step-ups and loaded calf raises, six or seven a
+// week, in the leg day of a man whose knee cap hurts. The labels now exist
+// (movement_load_patterns) and the caller turns a label into a set of movement
+// ids, so neither this package nor the model ever resolves one. A check is a
+// guarantee; a label the reader must apply is an instruction, and §6 says which
+// of those two we are allowed to rely on.
+//
+// # Why there are three levels and not one
+//
+// Ruled by him on 2026-09-16, and it is the difference between a constraint and
+// a ratchet. `block` is the only one that removes a movement, and it is used
+// only when he says the word block. `light` keeps prescribing it, lower.
+// `hold` keeps prescribing it at the same load -- which is what his shoulder
+// entry has always said and what week 7 got wrong by dropping overhead pressing
+// out of the week entirely. Holding by deleting is rule 1's downward ratchet
+// wearing a caution's clothes.
+type Constraint struct {
+	// ID is the issue or hold this came from, quoted in the finding.
+	ID string
+	// Level is "block", "light" or "hold".
+	Level string
+	// Movements is what it applies to. Empty with All false constrains nothing.
+	Movements map[string]bool
+	// All is scope "everything": every movement, whatever it loads.
+	All bool
+	// FromWeek is the first week this constraint judges, INCLUSIVE, and the
+	// caller does the arithmetic because the two sources date differently.
+	//
+	// An issue reported in week 5 must not judge week 5's plan: the plan was
+	// written before the pain was reported, and marking it wrong is marking it
+	// wrong for failing to see the future -- the exact finding the 2026-09-15
+	// calibration run produced. So an issue's FromWeek is its week PLUS ONE.
+	//
+	// A hold he states today for week 7 must judge week 7, or it does nothing at
+	// all in the only week he asked about. So a hold's FromWeek is its week.
+	// The first version of this field was one comparison for both and silently
+	// switched his hold off in the week he set it.
+	FromWeek int
+}
+
+// Levels, named so a typo is a compile error rather than a check that silently
+// never fires.
+const (
+	LevelBlock = "block"
+	LevelLight = "light"
+	LevelHold  = "hold"
+)
+
+func (c Constraint) applies(patternID string) bool {
+	return c.All || c.Movements[patternID]
 }
 
 // Hold is one movement's rule-4 ceiling and when it started applying.
@@ -144,7 +213,59 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 	}
 
 	out = append(out, days(p.Days, week, f)...)
+	out = append(out, heldNotDropped(p.Days, f)...)
 	sortFindings(out)
+	return out
+}
+
+// heldNotDropped catches a hold carried out by deletion.
+//
+// "Do not increase pressing" is not "stop pressing", and week 7's generated plan
+// read it as the second: no overhead press on either push day, the first week of
+// seven with none. He named it himself -- *"I did shoulder press once and then
+// never again. That is not correct and expected behaviour."* A held movement that
+// vanishes is rule 1's downward ratchet, arriving through a caution.
+//
+// A warning, not an error, and only at week level. Which movement covers a
+// pattern is a choice, and a week that swaps one press for another is fine; a
+// week with no press at all is the thing worth saying out loud. Blocking on it
+// would be the validator deciding the plan, which is §6's line.
+func heldNotDropped(ds []model.PlanDay, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+
+	prescribed := map[string]bool{}
+	for _, d := range ds {
+		for _, e := range d.Exercises {
+			prescribed[e.PatternID] = true
+		}
+	}
+	for _, c := range f.Constraints {
+		if c.Level != LevelHold || c.All || len(c.Movements) == 0 {
+			continue
+		}
+		var trained, found int
+		for id := range c.Movements {
+			if _, ok := f.LastCarried[id]; ok {
+				trained++
+			}
+			if prescribed[id] {
+				found++
+			}
+		}
+		// Nothing he has ever trained: there is no habit to have dropped.
+		if trained == 0 || found > 0 {
+			continue
+		}
+		ids := make([]string, 0, len(c.Movements))
+		for id := range c.Movements {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		add(Warn, "held-not-dropped", "week",
+			"%s holds these, it does not remove them, and none appears this week: %s",
+			c.ID, strings.Join(ids, ", "))
+	}
 	return out
 }
 
@@ -271,6 +392,146 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 		}
 	}
 
+	out = append(out, constraints(ds, week, f)...)
+	out = append(out, midWeekIncreases(ds, f)...)
+	return out
+}
+
+// constraints checks every slot against what he or an open issue has limited.
+//
+// A movement already covered by rule 4's own ceiling (`HeldAt`, from an issue's
+// `observedOn`) is not checked again at `hold`: the two would fire on the same
+// slot for the same reason and say it twice, and the older message names the
+// movement he actually reported it on.
+func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+
+	for _, d := range ds {
+		for ei, e := range d.Exercises {
+			at := fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1)
+			for _, c := range f.Constraints {
+				if !c.applies(e.PatternID) {
+					continue
+				}
+				// FromWeek is inclusive and already carries the difference
+				// between an issue and a hold. An unknown week fails closed.
+				if week > 0 && c.FromWeek > week {
+					continue
+				}
+				if c.Level == LevelBlock {
+					add(Error, "constraint", at,
+						"%s is blocked while %s is open", e.PatternID, c.ID)
+					continue
+				}
+				last, known := f.LastCarried[e.PatternID]
+				if !known {
+					// No history, and this is the hole the first version of this
+					// check left wide open. "Lighter than last carried" is
+					// undefined for a movement never logged, so a NEW movement
+					// carrying a constrained pattern passed silently -- and in
+					// week 7 that was bulgarian_split_squat and step_up, two of
+					// the three things wrong with leg day, both brand new, both
+					// deep knee flexion, both waved through.
+					//
+					// A constraint that lets in anything it has no history for is
+					// not a constraint. While a joint is being held or eased, a
+					// movement that loads it and has never been tried is the one
+					// thing there is no evidence for at any weight.
+					//
+					// Not applied to an `All` constraint: a blanket hold on
+					// loads is about loads, and refusing every new movement in
+					// the week would turn "add no weight" into "change nothing",
+					// which is a different instruction than the one he gave.
+					if !c.All {
+						add(Error, "constraint", at,
+							"%s is new — no logged history — and loads what %s covers; not the week to introduce it",
+							e.PatternID, c.ID)
+					}
+					continue
+				}
+				if e.TargetWeightKg == nil {
+					// He has logged it, and this week it carries no load at all.
+					// Nothing to hold and nothing to lighten -- a bodyweight
+					// slot is what "prefer a gentler variant" asks for, not a
+					// violation of it. Checked AFTER the no-history branch on
+					// purpose: a movement that is both new and unloaded is still
+					// new, and a bodyweight step-up bends the knee he is
+					// resting under his own weight.
+					continue
+				}
+				w := *e.TargetWeightKg
+				switch c.Level {
+				case LevelHold:
+					if _, dup := f.HeldAt[e.PatternID]; dup {
+						continue
+					}
+					if w > last+1e-9 {
+						add(Error, "constraint", at,
+							"%s at %s is above the %s last carried; %s holds it",
+							e.PatternID, kg(w), kg(last), c.ID)
+					}
+				case LevelLight:
+					if w >= last-1e-9 {
+						add(Error, "constraint", at,
+							"%s at %s is not lighter than the %s last carried; %s asks for lighter",
+							e.PatternID, kg(w), kg(last), c.ID)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// midWeekIncreases finds a movement prescribed twice in one week at a higher
+// load the second time.
+//
+// His own weeks never do it: week 6 put hip_abduction on day 3 and day 6 at 45
+// both times, and seated_leg_curl at 60 both times. Week 7's generated plan made
+// day 6 a copy of day 3 with a rung added to all five movements -- two increases
+// in seven days, decided before he had lifted either of them. Ruled an error by
+// him on 2026-09-16: a load goes up between weeks, on evidence, not inside one.
+//
+// Checked on whatever days it is given, which is a pair during generation and
+// the whole week at the end. A pair holds days 3 and 6, so leg day's version of
+// this is caught where it can still be repaired.
+func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+
+	type seen struct {
+		day  int
+		load float64
+		slot int
+	}
+	first := map[string]seen{}
+	// Day order, not slice order: a reply may list day 6 before day 3.
+	order := make([]int, len(ds))
+	for i := range ds {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return ds[order[i]].DayNumber < ds[order[j]].DayNumber })
+
+	for _, di := range order {
+		d := ds[di]
+		for ei, e := range d.Exercises {
+			if e.TargetWeightKg == nil {
+				continue
+			}
+			w := *e.TargetWeightKg
+			prev, ok := first[e.PatternID]
+			if !ok {
+				first[e.PatternID] = seen{d.DayNumber, w, ei + 1}
+				continue
+			}
+			if w > prev.load+1e-9 {
+				add(Error, "mid-week-rise", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
+					"%s is %s here and %s on day %d; a load rises between weeks, not inside one",
+					e.PatternID, kg(w), kg(prev.load), prev.day)
+			}
+		}
+	}
 	return out
 }
 

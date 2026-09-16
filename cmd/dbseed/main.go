@@ -65,10 +65,11 @@ func main() {
 // because the useful question is "what did the whole migration do", and that
 // answer is unreadable interleaved with three hundred insert lines.
 type report struct {
-	implements int
-	movements  int
-	weeks      int
-	skipped    int
+	implements   int
+	movements    int
+	loadPatterns int
+	weeks        int
+	skipped      int
 
 	// orphans counts references to a patternId that is not in the library,
 	// per kind ("plan" or "log"). These rows are stored inside the document
@@ -191,6 +192,25 @@ func run(root string, reset, dryRun bool) error {
 		rep.movements += int(tag.RowsAffected())
 	}
 
+	// --- load patterns. A separate table and a separate loop because
+	// `movements` is DO NOTHING on conflict: a label added to the library after
+	// a movement's row exists would never land if it were a column on it. Here
+	// a new label is a new row, which inserts on a re-run without touching what
+	// is already there. That is the same append-only shape, and it is the
+	// reason review_doc item 6 does not bite this data.
+	for _, p := range lib.Patterns {
+		for _, lp := range p.LoadPatterns {
+			tag, err := conn.Exec(ctx, `
+				INSERT INTO movement_load_patterns (movement_id, pattern)
+				VALUES ($1, $2)
+				ON CONFLICT (movement_id, pattern) DO NOTHING`, p.ID, lp)
+			if err != nil {
+				return fmt.Errorf("movement %s load pattern %s: %w", p.ID, lp, err)
+			}
+			rep.loadPatterns += int(tag.RowsAffected())
+		}
+	}
+
 	// --- the person. Not append-only, and the only upsert here: the profile
 	// is a living document and re-seeding it is how an edit lands.
 	if _, err := conn.Exec(ctx, `
@@ -278,7 +298,7 @@ func inspect(lib model.Library, plans map[int]model.Plan, logs map[int]model.Log
 // requireSchema fails with the command to run rather than with a missing-table
 // error from three inserts later.
 func requireSchema(ctx context.Context, conn *pgx.Conn) error {
-	want := []string{"implements", "movements", "person", "weeks", "week_digests", "rules"}
+	want := []string{"implements", "movements", "movement_load_patterns", "person", "weeks", "week_digests", "rules"}
 	var missing []string
 	for _, t := range want {
 		var exists bool
@@ -303,8 +323,8 @@ func printReport(r report, dryRun bool) {
 		head = "would seed"
 	}
 	fmt.Println()
-	fmt.Printf("%s: %d implements, %d movements, 1 person, %d weeks\n",
-		head, r.implements, r.movements, r.weeks)
+	fmt.Printf("%s: %d implements, %d movements (%d load patterns), 1 person, %d weeks\n",
+		head, r.implements, r.movements, r.loadPatterns, r.weeks)
 	if r.skipped > 0 {
 		fmt.Printf("  %d weeks already present, left alone (use -reset to reload)\n", r.skipped)
 	}

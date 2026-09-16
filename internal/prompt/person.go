@@ -44,6 +44,7 @@ func Person(raw []byte) (string, error) {
 	drop := map[string]string{
 		"note":            "the file's own docstring, addressed to whoever edits it",
 		"openIssuesNote":  "how to WRITE an openIssues entry. The generator never writes one",
+		"holdsNote":       "how to WRITE a hold, and who may set `block`. Addressed to the editor",
 		"inventoryStatus": "probe policy — code counts probes (§6)",
 		"ruledOutEquipment": "unreachable by construction: an implement not in the store " +
 			"cannot be prescribed, so 'do not suggest' is a rule with nothing to bind to",
@@ -53,6 +54,7 @@ func Person(raw []byte) (string, error) {
 	known := map[string]bool{
 		"body": true, "goals": true, "schedule": true, "availability": true,
 		"openIssues": true, "retiredIssues": true, "deferredInPractice": true,
+		"holds": true,
 	}
 	var unknown []string
 	for k := range top {
@@ -105,6 +107,13 @@ func Person(raw []byte) (string, error) {
 			PatternIDs []string `json:"patternIds"`
 			Handling   string   `json:"handling"`
 		} `json:"deferredInPractice"`
+		Holds []struct {
+			ID    string `json:"id"`
+			Said  string `json:"said"`
+			Level string `json:"level"`
+			Scope string `json:"scope"`
+			Text  string `json:"text"`
+		} `json:"holds"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return "", fmt.Errorf("person: %w", err)
@@ -121,6 +130,23 @@ func Person(raw []byte) (string, error) {
 	}
 	if p.Availability.AwayUntil != "" {
 		fmt.Fprintf(&b, "Away until %s. A gap in the calendar is not a training signal.\n", p.Availability.AwayUntil)
+	}
+
+	// What he has ASKED for, above the issues, because it outranks them: an
+	// issue is evidence the model weighs, a hold is an instruction it follows.
+	// One line each -- the resolved movements go in the task block, filtered to
+	// the day type, where they cost a fraction of what they cost here.
+	if len(p.Holds) > 0 {
+		b.WriteString("\nHE HAS ASKED FOR — his instruction, not an inference. Follow it.\n")
+		for _, h := range p.Holds {
+			verb := map[string]string{
+				"hold":  "keep prescribing these, add no weight",
+				"light": "keep prescribing these, one rung lighter",
+				"block": "do not prescribe these at all",
+			}[h.Level]
+			fmt.Fprintf(&b, "- %s (said %s, %s): %s — %s\n",
+				h.ID, h.Said, h.Scope, oneLine(h.Text), verb)
+		}
 	}
 
 	// The openIssues entries are the reason this block exists at all. `text`,

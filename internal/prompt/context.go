@@ -41,6 +41,7 @@ type Context struct {
 	excluded   map[string]bool
 	neverFirst map[string]bool
 	issues     []openIssue
+	holds      []hold
 	hist       map[string][]store.Digest
 	plans      map[int]model.Plan
 
@@ -51,8 +52,23 @@ type Context struct {
 }
 
 type openIssue struct {
-	Week       int      `json:"week"`
-	ObservedOn []string `json:"observedOn"`
+	ID           string   `json:"id"`
+	Week         int      `json:"week"`
+	ObservedOn   []string `json:"observedOn"`
+	LoadPatterns []string `json:"loadPatterns"`
+	Level        string   `json:"level"`
+}
+
+// hold is something he asked for, as opposed to something an injury imposes.
+// `scope` is "everything" or "patterns"; `level` is his word and the code never
+// escalates it -- see validate.Constraint.
+type hold struct {
+	ID           string   `json:"id"`
+	Week         int      `json:"week"`
+	Scope        string   `json:"scope"`
+	Level        string   `json:"level"`
+	LoadPatterns []string `json:"loadPatterns"`
+	Movements    []string `json:"movements"`
 }
 
 // Load reads the week. targetWeek 0 means the week is not known, and the latest
@@ -89,6 +105,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 			PatternIDs []string `json:"patternIds"`
 		} `json:"deferredInPractice"`
 		OpenIssues []openIssue `json:"openIssues"`
+		Holds      []hold      `json:"holds"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("person: %w", err)
@@ -113,6 +130,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 		c.neverFirst[id] = true
 	}
 	c.issues = p.OpenIssues
+	c.holds = p.Holds
 
 	c.hist = map[string][]store.Digest{}
 	if targetWeek != 1 {
@@ -178,7 +196,7 @@ func (c *Context) Pair(days []int, decided []model.PlanDay) (Request, error) {
 		}
 	}
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[days[0]]])
-	req := c.request(lib, gym, hist, c.pairTask(days, decided, c.outForPain(hist, ids)))
+	req := c.request(lib, gym, hist, c.pairTask(days, decided, c.outForPain(hist, ids), ids))
 	return req, req.Check()
 }
 
@@ -277,7 +295,7 @@ pass writes those and it must not be able to change a number.`
 // block where it started: in the first two generated weeks of 2026-09-15 the model
 // brought back nothing on it, with lying_triceps_extension due back and no open
 // issue anywhere near a wrist.
-func (c *Context) pairTask(days []int, decided []model.PlanDay, parked []Parked) string {
+func (c *Context) pairTask(days []int, decided []model.PlanDay, parked []Parked, ids map[string]bool) string {
 	var b strings.Builder
 	b.WriteString("TASK\n")
 	label := c.Label(days[0])
@@ -296,6 +314,7 @@ func (c *Context) pairTask(days []int, decided []model.PlanDay, parked []Parked)
 			strings.Join(nums, " and "), c.target, label, strings.Join(parts, ", "))
 	}
 	b.WriteString(weekState(c.split, days, decided))
+	b.WriteString(c.constraintText(ids))
 	b.WriteString(OutForPainText(parked))
 	b.WriteString("Reply with one JSON object and nothing else. Its shape, where every <...> is yours to fill:\n")
 	shapes := make([]string, len(days))
@@ -305,6 +324,56 @@ func (c *Context) pairTask(days []int, decided []model.PlanDay, parked []Parked)
 	fmt.Fprintf(&b, `{"days":[%s]}`+"\n", strings.Join(shapes, ","))
 	b.WriteString(taskTail)
 	return b.String()
+}
+
+// constraintText is the resolved form of every live constraint, narrowed to the
+// movements this request could actually prescribe.
+//
+// It sits in the task and not in the person block for the same reason the
+// library does: a push request has no use for the fourteen movements a knee
+// issue rules out on leg day, and the person block is at 722 of its 800 tokens
+// with no room to carry them. Filtered, it costs a line or two.
+//
+// The list is the point. The knee entry's handling has always said "deep loaded
+// knee flexion", and six weeks of plans show that a reader asked to resolve that
+// itself resolves it wrongly. Naming the movements makes it a fact rather than a
+// judgement -- and the validator checks the same resolved list, so the model
+// cannot be marked wrong for a reading nobody gave it.
+func (c *Context) constraintText(ids map[string]bool) string {
+	var lines []string
+	for _, cs := range c.Constraints() {
+		if c.target > 0 && cs.FromWeek > c.target {
+			continue
+		}
+		verb := map[string]string{
+			validate.LevelHold:  "do not go above what HISTORY shows for",
+			validate.LevelLight: "prescribe LIGHTER than history shows for",
+			validate.LevelBlock: "do not prescribe at all",
+		}[cs.Level]
+		if verb == "" {
+			continue
+		}
+		if cs.All {
+			lines = append(lines, fmt.Sprintf("- %s: %s any movement.", cs.ID, verb))
+			continue
+		}
+		var named []string
+		for id := range cs.Movements {
+			if ids == nil || ids[id] {
+				named = append(named, id)
+			}
+		}
+		if len(named) == 0 {
+			continue
+		}
+		sort.Strings(named)
+		lines = append(lines, fmt.Sprintf("- %s: %s %s.", cs.ID, verb, strings.Join(named, ", ")))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "CONSTRAINTS — already resolved to movements; do not re-interpret them.\n" +
+		strings.Join(lines, "\n") + "\n"
 }
 
 // weekState is what a request needs from the days already decided this week:
@@ -367,7 +436,91 @@ func (c *Context) Facts() validate.Facts {
 			}
 		}
 	}
+	f.Constraints = c.Constraints()
+	f.LastCarried = c.lastCarried()
 	return f
+}
+
+// Constraints resolves what he asked for and what his open issues impose into
+// sets of movement ids, so validate never has to resolve a label and the model
+// is never asked to.
+//
+// An issue with no `loadPatterns` contributes nothing here and is still covered
+// by HeldAt: adding labels to an entry sharpens it, and leaving them off leaves
+// it exactly where it was. That is what lets the labels arrive one issue at a
+// time.
+func (c *Context) Constraints() []validate.Constraint {
+	byPattern := map[string][]string{}
+	for _, p := range c.lib.Patterns {
+		for _, lp := range p.LoadPatterns {
+			byPattern[lp] = append(byPattern[lp], p.ID)
+		}
+	}
+	resolve := func(patterns, movements []string) map[string]bool {
+		out := map[string]bool{}
+		for _, lp := range patterns {
+			for _, id := range byPattern[lp] {
+				out[id] = true
+			}
+		}
+		for _, id := range movements {
+			out[id] = true
+		}
+		return out
+	}
+
+	var out []validate.Constraint
+	for _, h := range c.holds {
+		lv := strings.ToLower(strings.TrimSpace(h.Level))
+		if lv == "" {
+			continue
+		}
+		// A hold applies from the week he set it, inclusive: he said it about
+		// this week.
+		cs := validate.Constraint{ID: h.ID, Level: lv, FromWeek: h.Week}
+		if strings.EqualFold(h.Scope, "everything") {
+			cs.All = true
+		} else {
+			cs.Movements = resolve(h.LoadPatterns, h.Movements)
+			if len(cs.Movements) == 0 {
+				continue
+			}
+		}
+		out = append(out, cs)
+	}
+	for _, is := range c.issues {
+		lv := strings.ToLower(strings.TrimSpace(is.Level))
+		if lv == "" || len(is.LoadPatterns) == 0 {
+			continue
+		}
+		ms := resolve(is.LoadPatterns, nil)
+		if len(ms) == 0 {
+			continue
+		}
+		// An issue applies from the week AFTER it was reported: the plan for the
+		// week it was reported in was written before the pain existed.
+		out = append(out, validate.Constraint{
+			ID: is.ID, Level: lv, Movements: ms, FromWeek: is.Week + 1,
+		})
+	}
+	return out
+}
+
+// lastCarried is the load each movement was last logged at before the target
+// week. It is the number a hold holds at and the one a lighter load must come in
+// under. Read from the same history the prompt carries, so the model and the
+// check are looking at the same figure.
+func (c *Context) lastCarried() map[string]float64 {
+	out := map[string]float64{}
+	for id, rows := range c.hist {
+		for i := len(rows) - 1; i >= 0; i-- {
+			if rows[i].CarriedLoadKg != nil {
+				out[id] = *rows[i].CarriedLoadKg
+				break
+			}
+		}
+	}
+	return out
 }
 
 // Returning is the movements OUT FOR PAIN lists for the target week, across the
