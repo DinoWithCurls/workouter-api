@@ -447,7 +447,7 @@ func (c *Context) Facts() validate.Facts {
 	}
 	f.Constraints = c.Constraints()
 	f.LastCarried = c.lastCarried()
-	f.StepCapPct = StepCapPct
+	f.MaxSteps = MaxSteps
 	f.BodyweightKg = c.bodyweight
 	return f
 }
@@ -546,10 +546,10 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 	return out
 }
 
-// StepCapPct is the largest single-week increase, as a percentage of the load
-// carried. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to
-// be read together: the rules tell the model, this tells the repair loop.
-const StepCapPct = 10
+// MaxSteps is the most rungs a load may climb in one week, on its implement's
+// ladder. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to be
+// read together: the rules tell the model, this tells the repair loop.
+const MaxSteps = 1
 
 // Returning is the movements OUT FOR PAIN lists for the target week, across the
 // whole library. The renderer marks a returning exercise's note from it.

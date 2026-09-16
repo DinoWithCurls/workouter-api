@@ -384,17 +384,20 @@ func TestAHoldDoesNotRemoveTheMovementItHolds(t *testing.T) {
 	}
 }
 
-func TestAStepIsCappedAsAPercentageOfTheLoadCarried(t *testing.T) {
-	// The rule existed as prose in RULES_OF_CREATION.md for an afternoon with
-	// nothing enforcing it, which by this package's own opening paragraph makes
-	// it a hope. These are the four cases his own history raises.
+func TestALoadClimbsAtMostOneStepOnItsOwnLadder(t *testing.T) {
+	// Ruled 2026-09-16, replacing a 10% cap that refused the smallest possible
+	// step on every light load: 25 -> 30 on a pin stack is +20% and is also the
+	// only way that machine goes up. The limit is counted in rungs.
 	f := constrained()
 	f.HeldAt, f.Constraints = nil, nil
-	f.StepCapPct = 10
+	f.MaxSteps = 1
+	f.Movements["hammer_curl"] = true
+	f.MovementImplements["hammer_curl"] = []string{"dumbbell"}
 	f.LastCarried = map[string]Carried{
-		"lat_pulldown":      {LoadKg: 30, Implement: "pin_stack"},
-		"leg_press":         {LoadKg: 75, Implement: "plate_loaded"},
+		"lat_pulldown":      {LoadKg: 25, Implement: "pin_stack"},
+		"leg_press":         {LoadKg: 70, Implement: "plate_loaded"},
 		"seated_calf_raise": {LoadKg: 20, Implement: "plate_loaded"},
+		"hammer_curl":       {LoadKg: 5, Implement: "dumbbell"},
 	}
 	cases := []struct {
 		name      string
@@ -403,11 +406,14 @@ func TestAStepIsCappedAsAPercentageOfTheLoadCarried(t *testing.T) {
 		implement string
 		want      int
 	}{
-		{"hip-abduction-shaped, +16.7%", "lat_pulldown", 35, "pin_stack", 1},
-		{"calf-raise-shaped, +25%", "seated_calf_raise", 25, "plate_loaded", 1},
-		{"leg press, +6.7%", "leg_press", 80, "plate_loaded", 0},
-		{"held", "lat_pulldown", 30, "pin_stack", 0},
-		{"reduced", "lat_pulldown", 25, "pin_stack", 0},
+		{"pin stack 25 -> 30, one step (+20%)", "lat_pulldown", 30, "pin_stack", 0},
+		{"pin stack 25 -> 35, two steps", "lat_pulldown", 35, "pin_stack", 1},
+		{"calf raise 20 -> 25, one step (+25%)", "seated_calf_raise", 25, "plate_loaded", 0},
+		{"leg press 70 -> 80, two steps", "leg_press", 80, "plate_loaded", 1},
+		{"dumbbell 5 -> 7.5, one step (+50%)", "hammer_curl", 7.5, "dumbbell", 0},
+		{"dumbbell 5 -> 10, two steps", "hammer_curl", 10, "dumbbell", 1},
+		{"held", "lat_pulldown", 25, "pin_stack", 0},
+		{"reduced", "lat_pulldown", 20, "pin_stack", 0},
 	}
 	for _, c := range cases {
 		e := model.PlanExercise{PatternID: c.pattern, TargetWeightKg: kgp(c.load), Implement: c.implement}
@@ -415,6 +421,19 @@ func TestAStepIsCappedAsAPercentageOfTheLoadCarried(t *testing.T) {
 			t.Errorf("%s: %d step-size findings, want %d", c.name, got, c.want)
 		}
 	}
+	// The odd 3kg pair is a real rung, so 2.5 -> 5 passes it and is two steps.
+	f.LastCarried["hammer_curl"] = Carried{LoadKg: 2.5, Implement: "dumbbell"}
+	curl := model.PlanExercise{PatternID: "hammer_curl", TargetWeightKg: kgp(5), Implement: "dumbbell"}
+	if got := count(Plan(slot(7, curl), 7, f), "step-size"); got != 1 {
+		t.Errorf("dumbbell 2.5 -> 5 across the 3kg pair: %d findings, want 1", got)
+	}
+	// Above the top rung the ladder continues in beyondStep: 20 -> 25 is one.
+	f.LastCarried["hammer_curl"] = Carried{LoadKg: 20, Implement: "dumbbell"}
+	curl.TargetWeightKg = kgp(25)
+	if got := count(Plan(slot(7, curl), 7, f), "step-size"); got != 0 {
+		t.Errorf("dumbbell 20 -> 25, beyond the listed rungs: %d findings, want 0", got)
+	}
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack"}
 
 	// A movement with more than one ladder, where the two sides disagree: not
 	// comparable, so skipped rather than reported as a +167% rise. This is the
@@ -446,7 +465,7 @@ func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 	f := gym()
 	f.HeldAt = nil
 	f.BodyweightKg = 91
-	f.StepCapPct = 10
+	f.MaxSteps = 1
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.Implements["assist_stack"] = model.Implement{
@@ -461,17 +480,17 @@ func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 		})
 	}
 
-	// MORE assist is less work. The step cap must not fire.
+	// MORE assist is less work. The step limit must not fire.
 	if got := count(Plan(at(35), 7, f), "step-size"); got != 0 {
 		t.Errorf("35kg assist (easier than 30): %d step-size findings, want 0", got)
 	}
-	// LESS assist is more work: 30 -> 20 takes the real load 61 -> 71, +16%.
+	// LESS assist is more work, counted down the stack: 30 -> 20 is two steps.
 	if got := count(Plan(at(20), 7, f), "step-size"); got != 1 {
-		t.Errorf("20kg assist (61kg -> 71kg of real load, +16%%): %d findings, want 1", got)
+		t.Errorf("20kg assist (two steps harder): %d findings, want 1", got)
 	}
-	// And just inside the cap: 30 -> 25 is 61 -> 66, +8%.
+	// And 30 -> 25 is one.
 	if got := count(Plan(at(25), 7, f), "step-size"); got != 0 {
-		t.Errorf("25kg assist (+8%%, inside the cap): %d findings, want 0", got)
+		t.Errorf("25kg assist (one step harder): %d findings, want 0", got)
 	}
 
 	// A hold holds the real load, so it is LESS assist that breaks it.
@@ -499,12 +518,11 @@ func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 		t.Errorf("less assist under `light`: %d findings, want 1", got)
 	}
 
-	// With no bodyweight known the conversion cannot be made, and a comparison
-	// that cannot be made is skipped rather than made backwards.
+	// Steps are counted on the stack itself, so no bodyweight is needed.
 	f.BodyweightKg = 0
 	f.Constraints = nil
-	if got := count(Plan(at(20), 7, f), "step-size"); got != 0 {
-		t.Errorf("no bodyweight known: %d step-size findings, want 0", got)
+	if got := count(Plan(at(20), 7, f), "step-size"); got != 1 {
+		t.Errorf("no bodyweight known: %d step-size findings, want 1", got)
 	}
 }
 

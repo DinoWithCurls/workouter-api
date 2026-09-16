@@ -13,19 +13,19 @@ The log steers progression and must never be able to ratchet him downward. Every
 way a person avoids work — fear, a skipped set, an unrated exercise — reads as
 missing data, and missing data must not read as "reduce".
 
-**1. Default is forward, and the step is a percentage.** Absent a positive reason
-to hold, progress. Missing data means "no reason to hold", not "stand still". A
-movement with no difficulty, no note, or no line for last week carries its arc
-forward unchanged. A session he did not train is not evidence about his body.
+**1. Default is forward, and a load climbs one step at a time.** Absent a
+positive reason to hold, progress. Missing data means "no reason to hold", not
+"stand still". A movement with no difficulty, no note, or no line for last week
+carries its arc forward unchanged. A session he did not train is not evidence
+about his body.
 
-A step is at most **10% of the load he carries for a compound lift, 5% for
-isolation and small machines** — take the largest rung that fits. A rung is an
-absolute step, so its size depends on what it is added to: 5kg is 6% on an 80kg
-leg press and 25% on a 20kg calf raise.
+A load goes up by at most **one step on its own implement's ladder** per week —
+never two, never a skipped rung. The ladders are in the gym block: pin stacks
+move only in 5kg, plate-loaded and Smith in 5kg total, dumbbells in 2.5.
 
-**2. When the smallest rung exceeds the cap, add REPS, not weight.** The normal
-case on small machines, not a workaround: hold the load, raise the rep target,
-and take the rung only once the reps are beaten.
+**2. A step is taken only once it is earned; until then, add REPS.** One step is
+a large jump on a light load — 5kg on a 25kg pin stack, 2.5kg on a 5kg dumbbell.
+Hold the load, raise the rep target, and take the step once the reps are beaten.
 
 **3. Reps are the primary evidence, and the trigger is BEATING the target.** Reps
 land in the log as a by-product of training at all, so they are the honest

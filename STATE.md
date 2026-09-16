@@ -20,7 +20,7 @@ means "nothing we have thought to check", never "safe".
 | check | what it refuses |
 |---|---|
 | `constraint` | a movement an open issue or a hold covers, at `block` / `light` / `hold` |
-| `step-size` | an increase over 10% of the load carried |
+| `step-size` | a load climbing more than one step on its implement's ladder (was a 10% cap until late 2026-09-16) |
 | `reduction` | a load going DOWN with no constraint, no pain and no "hard" behind it |
 | `first-load` | a first prescription at the hard end of a counterweighted machine |
 | `mid-week-rise` | a load rising between two days of one week |
@@ -64,7 +64,7 @@ is training right now, and the API is at the point where more work on it is poli
 go run ./cmd/budget                 # week N+1's three pair requests, asserted; exits 1 if one is over
 go run ./cmd/budget -unit week      # the retired whole-week request, over its ceiling at ~5,600
 go run ./cmd/generate               # write week N+1 for real; exits 1 unless zero validator errors
-go run ./cmd/validate -all          # calibration; weeks 4-6 must pass clean, week 3 fails once
+go run ./cmd/validate -all          # calibration; currently fails every week, see "What to do" item 1
 go run ./cmd/validate -file runs/<ts>-generate-w7-plan.json -week 7
 ```
 
@@ -139,14 +139,9 @@ of the 200k free daily tokens were spent on 2026-09-15.
 
 ## Decisions owed by him
 
-1. **Are Smith squats and loaded calf raises `block` rather than `light`?** He named both as
-   the things that could bring the knee and achilles back, and the latest generated week puts
-   a Smith squat and TWO calf raises in day 6 — all lighter than he last carried, so `light`
-   is satisfied and the checks pass them. Standing and seated calf raises are different
-   muscles (gastrocnemius vs soleus) but one shared achilles tendon, so it is dose, not
-   redundancy. His call; the levels are one word each in his profile.
-2. **Where his profile lives, and whether it goes into a repo.** Two hand-kept copies, no
-   sync, no version control, one live medical report. See `decisions.md` 2026-09-16.
+None open. *Closed 2026-09-16, end of session:* Smith squats and calf raises stay `light`;
+the profile moves into the database and the finished product has no `user-profile.json`
+(`decisions.md`, last entry).
 
 *Closed 2026-09-16:* joint-load facts — ruled (`light` by default, `block` only on his word)
 and built.
@@ -174,30 +169,30 @@ and built.
 
 ## What to do, in order
 
-**Reordered by him at the end of 2026-09-16.** The API was made solid first, as he asked;
-the design language then lost its place to the data-loss bugs, because he is training and
-logging right now and those bugs can destroy what he logs.
+**Reordered by him, 2026-09-16 (late): the backend is finished first, then the app.** App
+work does not start until he says so.
 
-1. **The app's data-loss bugs** — `review_doc.md` items 1, 2 and 3. Re-importing a week can
-   delete logged sets while the screen says they are kept; a note is only saved on blur, so
-   locking the phone loses it; a weight the rack does not have can still be logged.
-2. **`design-language.md`** — the proposal, written for him to react to, before any other app
-   work. Untouched so far. The brief is `AGENTS.md` *How we work*: bring real opinions on
-   motion and hierarchy, do not ask him to specify.
-3. **Cheap API leftovers**, any time: paste the return rule into `SKILL.md` (item 11, now
-   unblocked); fix the history legend's description of `dropped` (item 5); regenerate week 7
-   against the two newest checks (~24k tokens, name the spend first).
-4. **Agent 2.** The prose pass. This is what milestone 1 is actually waiting on — a week with
-   no notes cannot be compared against his, which carry one on every slot. Open question
-   worth measuring rather than arguing: whether it needs its own call at all, or whether
-   agent 1 has the completion room to emit notes alongside the numbers. It has never used
-   more than ~1,900 of ~3,300.
-5. **Add or swap an exercise** (shape ruled 2026-08-06) and **the constraints screen** — the
-   one that shows what is holding his loads and what is out for pain. `clearsWhen` and his
-   `holds` entry exist in the data and nothing surfaces them.
-6. **The Generate Plan endpoint and button**, on `prompt.Context`: emulator against the local
-   API, then EC2, then the emulator against EC2, then the phone. The button stays last, so an
-   unsafe week is never one tap away.
+**Backend, to be sure of it:**
+
+1. **Calibration means nothing right now.** `go run ./cmd/validate -all` prints "a check that
+   fails one of these is a wrong check" and then fails all six real weeks (weeks 4-6: 34
+   step-size, 2 mid-week-rise, 4 constraint), all of them ruled his own mistakes. As a gate it
+   always exits 1, so it cannot catch a regression. Pin the expected findings per week and
+   exit 0 only when they match.
+2. **Regenerate week 7** against the two newest checks (~24k tokens; name the spend first).
+3. **Agent 2**, the prose pass. Milestone 1 waits on this.
+4. **Decouple the store from one person** (ruled above): `person_id` on `weeks` and
+   `week_digests`, a per-person gym, `personID` from the request rather than a const, and
+   the profile given a schema: what a user must provide, what is optional, and what is derived.
+5. **The Generate endpoint** on `prompt.Context`, person-keyed from the start.
+6. Cheap leftovers: return rule into `SKILL.md` (item 11), the `dropped` legend (item 5).
+
+**App, afterwards, in his order:** (1) data-loss bugs (`review_doc.md` items 1-3; they
+can eat sets he is logging now, so this is the one to watch); (2) UI revamp: motion, flow,
+and whether native Kotlin beats React Native (`design-language.md` is part of this);
+(3) a profile page for his issues and his stats; (4) the Generate button, which completes
+the backend connection (emulator, then EC2, then phone); (5) adding extra exercises to a
+day's log; (6) more to come.
 
 ## Version control
 

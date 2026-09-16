@@ -106,17 +106,15 @@ type Facts struct {
 	// MINUS the number on the pin. 0 leaves inverted implements uncompared
 	// rather than compared backwards.
 	BodyweightKg float64
-	// StepCapPct is the largest increase allowed on one movement between weeks,
-	// as a percentage of the load already carried. 0 switches the check off.
+	// MaxSteps is the most rungs a load may climb between weeks, counted on the
+	// ladder of the implement it is on. 0 switches the check off.
 	//
-	// Ten percent, flat, and deliberately NOT the two-tier 10/5 split the rules
-	// describe. The tier needs a compound/isolation fact about every movement,
-	// which is data nobody has written, and a flat 10 already returns the right
-	// answer on every case his history raises: hip_abduction +12.5% refused,
-	// calf raise +25% refused, the dumbbell press +50% that preceded the
-	// shoulder flare refused, leg_press +6.7% allowed. The finer tier can wait
-	// until a week goes wrong in a way 10% would have let through.
-	StepCapPct float64
+	// Ruled by him on 2026-09-16, replacing a 10% cap. A percentage cannot be met
+	// by the smallest step on a light load -- 5kg is +20% on a 25kg pin stack,
+	// 2.5kg is +50% on a 5kg dumbbell -- so it froze every light load forever,
+	// and the rules' own escape ("add reps, then take the rung") was invisible
+	// to the check. A step count is the thing the gym can actually make.
+	MaxSteps int
 }
 
 // Carried is a load and the ladder it was on.
@@ -546,23 +544,21 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 	return out
 }
 
-// stepSizes refuses an increase larger than the cap, as a percentage of what he
-// is already carrying.
+// stepSizes refuses a load that climbs more than MaxSteps rungs in one week.
 //
-// This is the finding of 2026-09-16 and it existed for an afternoon as prose in
-// RULES_OF_CREATION.md and nothing else -- which, by this package's own opening
-// paragraph, made it a hope rather than a guarantee. A rule the repair loop
-// cannot see is a rule the repair loop cannot fix.
+// A step is counted on the implement's own ladder (`gym-profile.json`), never as
+// a percentage: pin stacks move only in 5kg, dumbbells in 2.5 with one odd 3,
+// plate-loaded and Smith in 5kg total. The percentage cap of the morning of
+// 2026-09-16 refused the smallest possible step on every load under 50kg, and
+// he caught it. Whether the step is EARNED -- reps beaten, rule 3 -- is the
+// model's judgement and not checked here.
 //
-// A rung is an ABSOLUTE step: 5kg on the pin stacks, 2.5kg on the dumbbells. Its
-// real size is whatever fraction it is of the load underneath it, and the rules
-// said "advance one rung" with no notion of that. Measured across his weeks 1-5,
-// almost every increase landed outside 2-10%: +25%, +33%, +50%, +67%. The +50%
-// on a dumbbell press is the week his shoulder flared.
+// On an assist stack the ladder is read backwards: a smaller number is the
+// heavier set, so the steps are counted downward.
 func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
-	if f.StepCapPct <= 0 {
+	if f.MaxSteps <= 0 {
 		return nil
 	}
 	for _, d := range ds {
@@ -571,38 +567,63 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 				continue
 			}
 			last, known := f.LastCarried[e.PatternID]
-			if !known || last.LoadKg <= 0 {
+			if !known {
 				continue
 			}
-			// Two ladders are not comparable, and this is narrower than it
-			// first looks. Skipping whenever the history's implement is unknown
-			// would switch the check off almost everywhere -- 99 of 122 logged
-			// rows never recorded one. But a movement this gym can load only ONE
-			// way has no ambiguity to resolve: an unrecorded implement on
-			// lat_pulldown can only have been the pin stack.
-			//
-			// So the comparison is skipped only where the movement has more than
-			// one ladder AND the two sides cannot be confirmed to match. That is
-			// the overhead_triceps_extension case -- 7.5 on a dumbbell against 20
-			// on a pin stack, +167% and not an increase at all.
+			// Two ladders are not comparable -- the overhead_triceps_extension
+			// case, 7.5 on a dumbbell against 20 on a pin stack. Only a
+			// movement with more than one ladder AND unconfirmed sides is
+			// skipped; an unrecorded implement on a one-ladder movement is not
+			// ambiguous, and 99 of 122 logged rows never recorded one.
 			if !comparable(e, last, f) {
 				continue
 			}
-			now, ok1 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
-			was, ok2 := effective(last.LoadKg, last.Implement, e.PatternID, f)
-			if !ok1 || !ok2 || was <= 0 {
+			im, name := resolveImplement(e.Implement, e.PatternID, f)
+			if name == "" {
 				continue
 			}
-			pct := 100 * (now - was) / was
-			if pct <= f.StepCapPct+1e-9 {
+			was, now := last.LoadKg, *e.TargetWeightKg
+			if im.Inverted {
+				was, now = now, was
+			}
+			n := stepsBetween(was, now, im)
+			if n <= f.MaxSteps {
 				continue
 			}
 			add(Error, "step-size", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s %s -> %s is +%.0f%%, over the %.0f%% cap; hold the load and raise the reps instead",
-				e.PatternID, kg(was), kg(now), pct, f.StepCapPct)
+				"%s %s -> %s climbs %d steps on the %s ladder; the most in one week is %d. Take one step, or hold the load and raise the reps",
+				e.PatternID, kg(last.LoadKg), kg(*e.TargetWeightKg), n, name, f.MaxSteps)
 		}
 	}
 	return out
+}
+
+// stepsBetween counts the rungs of im strictly above lo and at or below hi. A
+// load that is not itself on the ladder still counts the rungs it passes.
+func stepsBetween(lo, hi float64, im model.Implement) int {
+	const eps = 1e-9
+	if hi <= lo+eps || len(im.Rungs) == 0 {
+		return 0
+	}
+	n := 0
+	top := math.Inf(-1)
+	for _, r := range im.Rungs {
+		if r > lo+eps && r <= hi+eps {
+			n++
+		}
+		top = math.Max(top, r)
+	}
+	if hi > top+eps {
+		if im.BeyondStep <= 0 {
+			return n + 1
+		}
+		for v := top + im.BeyondStep; v <= hi+eps; v += im.BeyondStep {
+			if v > lo+eps {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // constraints checks every slot against what he or an open issue has limited.
