@@ -46,6 +46,15 @@ it before.
 week-7 runs on the same inputs failed in two different ways. No more runs until that's
 designed. Read `../TRACKER.md` first: it is the running list and log.
 
+**Start from the playground:** `python3 ../run-explorer/playground.py`, then
+http://localhost:8765 (or "playground" in `../.claude/launch.json`). It runs the real
+`cmd/budget` and `cmd/validate` on edited rules and check settings, and estimates what
+moving each decision (exercises, order, equipment, sets, reps, load) from the model to
+code would do. First reading: loads in code halves the week's expected tokens (42.7k →
+21.5k), drops 1,155 rules tokens and the ladders block, and removes the errors in 4 of the 9
+wrong answers. `../run-explorer/index.html` replays today's 11 real calls; the 15:36 and
+15:39 Push asks had identical inputs and share 2 of 10 exercises.
+
 **Do not ask him for the week 6 log.** He is still training it and asked not to be chased.
 
 ## The state of each phase
@@ -63,6 +72,7 @@ go run ./cmd/budget                 # week N+1's three pair requests, asserted; 
 go run ./cmd/budget -unit week      # the retired whole-week request, over its ceiling at ~5,600
 go run ./cmd/generate               # write week N+1 for real; exits 1 unless zero validator errors
 go run ./cmd/validate -all          # calibration: exits 0 only if the errors match cmd/validate/calibration.txt (31, each with a reason)
+go run ./cmd/validate -file f.json -week 7 -max-steps 2 -assist-share 0.6 -json   # try a setting
 go run ./cmd/validate -all -pin     # re-pin after reviewing a NEW or GONE line; give every new pin a reason
 go run ./cmd/validate -file runs/<ts>-generate-w7-plan.json -week 7
 ```
