@@ -1,4 +1,4 @@
-# Where this is, as of 2026-09-15 (end of fourth session)
+# Where this is, as of 2026-09-16 (end of fifth session)
 
 *Rewrite this file at the end of every session. It is the thing a new session
 reads to find out what is true right now, and a stale one is worse than none.*
@@ -9,36 +9,47 @@ reads to find out what is true right now, and a stale one is worse than none.*
 
 ## In one line
 
-**Phase 5's generator exists: `go run ./cmd/generate` writes a week a pair of days at a
-time, validates each pair, and sends failures back to the model with the findings.** Pairs
-are the unit (push 1+4, pull 2+5, legs 3+6), measured against the whole week (0 of 3
-finished) and single days (twice the tokens).
+**A whole week passed the validator end to end for the first time, and then the checks that
+were missing showed it was not safe.** `go run ./cmd/generate` wrote week 7 in three asks,
+no repairs, 0 errors, 0 warnings. Read by hand against his open issues it put two new
+deep-knee-flexion movements into leg day, raised a calf raise above what he last carried
+under an achilles issue, and raised five loads between day 3 and day 6. Under the checks
+added since, that same file scores **28 errors**.
 
-**No whole week has yet passed the current validator end to end, and none is safe to
-train.** Three weeks passed the validator of the time; judged under the rep-shape check added
-afterwards they carry 10, 13 and 10 errors, all per-set rep schemes. The fourth run, under
-the stricter check, repaired its push pair from 11 errors to 0 and got its pull pair clean
-first time, then was stopped at session end. And every generated week put work the open
-knee-and-achilles issue names as aggravating into leg day, which no check can see yet.
+**Constraints are now resolved to movements server-side and checked.** Joint-load labels on
+40 of 72 movements, three levels (`block` only when he says block, `light`, `hold`), a
+`holds` entry he can set, no mid-week rises, and a warning when a hold is carried out by
+deleting the movement.
+
+**Progression now has a step size, and an A/B decided it before the rules changed.** Same
+data, two readers, only the Progression section differing: 1 of 33 loads outside the cap
+against 11, and 3 validator errors against 13. Those rules are in `RULES_OF_CREATION.md`
+and — on his ruling this session — in `skill-v2/SKILL.md` and the installed skill.
 
 ## First thing to do next session
 
+**Do not generate week 7 for real. He is still training week 6** (sick, running long, first
+PPL done, log not shared). Until week 6 is logged the store's last-carried loads are week
+5's, which is correct but means a generated week 7 is anchored a week back.
+
+Ask him for the week 6 log first. Then:
+
 ```sh
-open -a OrbStack   # if docker is not up
+open -a OrbStack
+go run ./cmd/dbingest      # once week 6's log exists
 go run ./cmd/generate
 ```
 
-One real week (~17-22k tokens, ~4 min). It tests the last change nobody has run — the task
-now says `targetReps` is one target for every set — and is the first chance for a whole week
-to pass the current validator. Then read it against the open issues before anything else.
+**The UI design language proposal was not written this session** — his stated part 2. It is
+still owed: `workouter/docs/design-language.md`, before any app code.
 
 ## The state of each phase
 
 | phase | what it is | state |
 |---|---|---|
 | 0-4 | measurements, store, ingest, context builder, `RULES_OF_CREATION.md` | done by 2026-09-07 |
-| 5 | generate a week | **generator built 2026-09-15**; not yet a clean whole week under the current validator. Agent 2 (prose) not built. No endpoint, no app button |
-| 6 | validator | extended 2026-09-15. **Calibration is weeks 4-6 clean** (his ruling: weeks 1-3 may be janky) |
+| 5 | generate a week | generator built 2026-09-15; **first clean whole week 2026-09-16**, then shown unsafe by the checks added the same day. Agent 2 (prose) not built. No endpoint, no app button |
+| 6 | validator | constraints, step dating, mid-week rises, held-not-dropped added 2026-09-16. **Calibration is no longer "weeks 4-6 clean"** — weeks 4 and 5 raise leg press mid-week and week 6 works a knee issue, and he has ruled those his own mistakes. The baseline is weeks he would repeat |
 
 ## The commands
 
@@ -110,13 +121,17 @@ of the 200k free daily tokens were spent on 2026-09-15.
 
 ## Decisions owed by him
 
-1. **Joint-load facts.** To make "nothing an open issue's handling names goes into the week"
-   a validator error the repair loop can fix: movements carry which loading patterns they
-   involve (deep knee flexion, open-chain knee extension, loaded ankle / off the toes,
-   pressing…), and an open issue carries which patterns aggravate it. The 2026-08-06
-   `kneeSensitive` ruling allows facts about movements and names per-person constraint data
-   as the replacement if the conversational model proves unworkable; the generated weeks say
-   it has. Touches his profile and his body, so his call.
+1. **The week 6 log.** He is still training it — sick, running long, first PPL done and not
+   shared. Everything the store calls "last carried" is week 5 until it lands, so a week 7
+   generated now is anchored a week back. Ask before generating.
+2. **The week 3 `smith_machine_squat` row.** Recorded as 5kg because only the plates were
+   counted; the note says the bar was 20kg, so the real load was 25 and week 3 → week 4 is
+   25 → 25, not the +400% it reads as. Correcting it means editing his log. His data.
+3. **Where his profile lives, and whether it goes into a repo.** Two hand-kept copies, no
+   sync, no version control, one live medical report. See `decisions.md` 2026-09-16.
+
+*Closed 2026-09-16:* joint-load facts — ruled (`light` by default, `block` only on his word)
+and built.
 
 **Ruled at session end, 2026-09-15** (recorded in `decisions.md`):
 
