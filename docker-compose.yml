@@ -29,7 +29,11 @@ services:
       # the kind of difference that shows up as a flaky test three months on.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     ports:
-      - "5433:5432"
+      # Bound to the loopback, not to every interface. Docker publishes to
+      # 0.0.0.0 by default and the macOS firewall lets OrbStack through, so
+      # "5433:5432" put the only copy of six weeks of training history on every
+      # network this laptop joins. The host prefix is the whole fix.
+      - "127.0.0.1:5433:5432"
     volumes:
       - workouter-pgdata:/var/lib/postgresql/data
     healthcheck:

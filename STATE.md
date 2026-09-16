@@ -124,10 +124,7 @@ of the 200k free daily tokens were spent on 2026-09-15.
 1. **The week 6 log.** He is still training it — sick, running long, first PPL done and not
    shared. Everything the store calls "last carried" is week 5 until it lands, so a week 7
    generated now is anchored a week back. Ask before generating.
-2. **The week 3 `smith_machine_squat` row.** Recorded as 5kg because only the plates were
-   counted; the note says the bar was 20kg, so the real load was 25 and week 3 → week 4 is
-   25 → 25, not the +400% it reads as. Correcting it means editing his log. His data.
-3. **Where his profile lives, and whether it goes into a repo.** Two hand-kept copies, no
+2. **Where his profile lives, and whether it goes into a repo.** Two hand-kept copies, no
    sync, no version control, one live medical report. See `decisions.md` 2026-09-16.
 
 *Closed 2026-09-16:* joint-load facts — ruled (`light` by default, `block` only on his word)
