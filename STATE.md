@@ -64,7 +64,8 @@ is training right now, and the API is at the point where more work on it is poli
 go run ./cmd/budget                 # week N+1's three pair requests, asserted; exits 1 if one is over
 go run ./cmd/budget -unit week      # the retired whole-week request, over its ceiling at ~5,600
 go run ./cmd/generate               # write week N+1 for real; exits 1 unless zero validator errors
-go run ./cmd/validate -all          # calibration; currently fails every week, see "What to do" item 1
+go run ./cmd/validate -all          # calibration: exits 0 only if the errors match cmd/validate/calibration.txt (31, each with a reason)
+go run ./cmd/validate -all -pin     # re-pin after reviewing a NEW or GONE line; give every new pin a reason
 go run ./cmd/validate -file runs/<ts>-generate-w7-plan.json -week 7
 ```
 
@@ -174,11 +175,9 @@ work does not start until he says so.
 
 **Backend, to be sure of it:**
 
-1. **Calibration means nothing right now.** `go run ./cmd/validate -all` prints "a check that
-   fails one of these is a wrong check" and then fails all six real weeks (weeks 4-6: 34
-   step-size, 2 mid-week-rise, 4 constraint), all of them ruled his own mistakes. As a gate it
-   always exits 1, so it cannot catch a regression. Pin the expected findings per week and
-   exit 0 only when they match.
+1. ~~Calibration~~ **done 2026-09-16.** Three false alarms fixed (history now keeps the
+   week's top load and flags an outgrown implement, migration 0007; a lighter second slot
+   beside a held one is not a reduction), and `-all` compares against 31 reviewed pins.
 2. **Regenerate week 7** against the two newest checks (~24k tokens; name the spend first).
 3. **Agent 2**, the prose pass. Milestone 1 waits on this.
 4. **Decouple the store from one person** (ruled above): `person_id` on `weeks` and

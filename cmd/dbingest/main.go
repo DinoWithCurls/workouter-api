@@ -209,6 +209,7 @@ func run(upTo int, reset, dryRun bool) error {
 			// would tell agent 1 to keep something the validator refuses. Weeks
 			// logged against the current library never hit this.
 			impl := last.Implement
+			outgrown := false
 			if impl != "" {
 				if _, ok := gym.Implements[impl]; !ok {
 					c.unknownImplements[impl]++
@@ -216,6 +217,7 @@ func run(upTo int, reset, dryRun bool) error {
 				} else if legal := gym.Movements[m.PatternID]; len(legal) > 0 && !slices.Contains(legal, impl) {
 					c.outgrown[fmt.Sprintf("w%d %s@%s", w, m.PatternID, impl)]++
 					impl = ""
+					outgrown = true
 				}
 			}
 			if impl != "" {
@@ -229,6 +231,8 @@ func run(upTo int, reset, dryRun bool) error {
 				Day:                &day,
 				CarriedLoadKg:      last.WeightKg,
 				Implement:          nilIfEmpty(impl),
+				TopLoadKg:          topLoad(exs, last.Implement),
+				ImplementOutgrown:  outgrown,
 				Reps:               last.Reps,
 				Difficulty:         nilIfEmpty(diff),
 				Note:               nilIfEmpty(note),
@@ -369,4 +373,21 @@ func nilIfEmpty(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// topLoad is the heaviest load carried in a week's exposures on the implement
+// the last one was lifted on. A heavy day and a light day of one movement are
+// both real; a step is measured from the heavy one (0007).
+func topLoad(exs []digest.Exposure, implement string) *float64 {
+	var top *float64
+	for _, e := range exs {
+		if e.WeightKg == nil || e.Implement != implement {
+			continue
+		}
+		if top == nil || *e.WeightKg > *top {
+			w := *e.WeightKg
+			top = &w
+		}
+	}
+	return top
 }

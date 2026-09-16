@@ -527,8 +527,13 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 		for i := len(rows) - 1; i >= 0; i-- {
 			if rows[i].CarriedLoadKg != nil {
 				c := validate.Carried{
-					LoadKg: *rows[i].CarriedLoadKg,
-					Pain:   rows[i].PainFlag,
+					LoadKg:   *rows[i].CarriedLoadKg,
+					TopKg:    *rows[i].CarriedLoadKg,
+					Pain:     rows[i].PainFlag,
+					Outgrown: rows[i].ImplementOutgrown,
+				}
+				if t := rows[i].TopLoadKg; t != nil && *t > c.TopKg {
+					c.TopKg = *t
 				}
 				if rows[i].Difficulty != nil {
 					c.Difficulty = *rows[i].Difficulty

@@ -627,3 +627,53 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 		t.Errorf("a first prescription on a normal ladder: %d findings, want 0", got)
 	}
 }
+
+func TestCalibrationFalseAlarmsOf20260916(t *testing.T) {
+	f := constrained()
+	f.HeldAt, f.Constraints = nil, nil
+	f.MaxSteps = 1
+
+	// Week 3 lat pulldown: 30 on the heavy day, 20 on the light day, and the
+	// row describes the light one. 35 is one step from the top, not three.
+	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 20, TopKg: 30}}
+	e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
+	if got := count(Plan(slot(4, e), 4, f), "step-size"); got != 0 {
+		t.Errorf("one step above the week's top: %d step-size findings, want 0", got)
+	}
+	e.TargetWeightKg = kgp(40)
+	if got := count(Plan(slot(4, e), 4, f), "step-size"); got != 1 {
+		t.Errorf("two steps above the week's top: %d step-size findings, want 1", got)
+	}
+
+	// Week 3 Smith squat, logged on an implement the library has since taken
+	// away from it: the number's basis is unknown, so nothing is compared.
+	f.Movements["smith_machine_squat"] = true
+	f.MovementImplements["smith_machine_squat"] = []string{"smith_bar"}
+	f.Implements["smith_bar"] = model.Implement{Rungs: []float64{0, 5}, BeyondStep: 5}
+	f.LastCarried = map[string]Carried{"smith_machine_squat": {LoadKg: 5, Outgrown: true}}
+	sq := model.PlanExercise{PatternID: "smith_machine_squat", TargetWeightKg: kgp(25), Implement: "smith_bar"}
+	if got := count(Plan(slot(4, sq), 4, f), "step-size"); got != 0 {
+		t.Errorf("history on an outgrown implement: %d step-size findings, want 0", got)
+	}
+
+	// Week 5 triceps pushdown: held at 30 on day 1, a lighter second slot on
+	// day 4. The movement did not come down.
+	f.Movements["triceps_pushdown"] = true
+	f.MovementImplements["triceps_pushdown"] = []string{"pin_stack"}
+	f.LastCarried = map[string]Carried{"triceps_pushdown": {LoadKg: 30}}
+	push := func(w float64) model.PlanExercise {
+		return model.PlanExercise{PatternID: "triceps_pushdown", TargetWeightKg: kgp(w), Implement: "pin_stack",
+			TargetSets: 3, TargetReps: "10-12"}
+	}
+	week := model.Plan{Week: 5, Days: []model.PlanDay{
+		{DayNumber: 1, Exercises: []model.PlanExercise{push(30)}},
+		{DayNumber: 4, Exercises: []model.PlanExercise{push(25)}},
+	}}
+	if got := count(Plan(week, 5, f), "reduction"); got != 0 {
+		t.Errorf("a lighter second slot beside a held one: %d reduction findings, want 0", got)
+	}
+	week.Days[0].Exercises[0] = push(25)
+	if got := count(Plan(week, 5, f), "reduction"); got != 2 {
+		t.Errorf("both slots lighter: %d reduction findings, want 2", got)
+	}
+}

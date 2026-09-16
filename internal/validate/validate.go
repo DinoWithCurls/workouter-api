@@ -128,6 +128,13 @@ type Facts struct {
 type Carried struct {
 	LoadKg    float64
 	Implement string
+	// TopKg is the heaviest load of that last week, on the same implement.
+	// LoadKg is the last session's, which on a heavy/light split is the light
+	// one. A step is counted from TopKg. Zero means "same as LoadKg".
+	TopKg float64
+	// Outgrown says the history named an implement the library no longer
+	// allows, so the number's basis is unknown and no load is compared to it.
+	Outgrown bool
 	// Pain and Difficulty are the two things that justify a load going DOWN.
 	// Without them a reduction cannot be told apart from a drift, and rule 1
 	// exists precisely because drift is what a missing signal looks like.
@@ -453,6 +460,12 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 // constraint covering the movement (`light` asks for lighter, and that is the
 // whole point of it), pain on the last exposure, or a last exposure he called
 // hard. Anything else is the ratchet.
+//
+// A lighter SECOND slot is not a reduction when another slot of the same
+// movement in the week still carries the load: that is a heavy day and a light
+// day, and the movement as a whole has not come down. Week 5 kept triceps
+// pushdown at 30 on day 1 and added a lighter one on day 4 in place of an
+// extension that hurt his wrists; the check called it a drop.
 func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
@@ -473,6 +486,20 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 		}
 	}
 
+	heaviest := map[string]float64{}
+	for _, d := range ds {
+		for _, e := range d.Exercises {
+			if e.TargetWeightKg == nil {
+				continue
+			}
+			if w, ok := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f); ok {
+				if cur, seen := heaviest[e.PatternID]; !seen || w > cur {
+					heaviest[e.PatternID] = w
+				}
+			}
+		}
+	}
+
 	for _, d := range ds {
 		for ei, e := range d.Exercises {
 			if e.TargetWeightKg == nil || covered[e.PatternID] {
@@ -487,7 +514,7 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 			}
 			now, ok1 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
 			was, ok2 := effective(last.LoadKg, last.Implement, e.PatternID, f)
-			if !ok1 || !ok2 || now >= was-1e-9 {
+			if !ok1 || !ok2 || now >= was-1e-9 || heaviest[e.PatternID] >= was-1e-9 {
 				continue
 			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
@@ -582,7 +609,11 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 			if name == "" {
 				continue
 			}
-			was, now := last.LoadKg, *e.TargetWeightKg
+			base := last.LoadKg
+			if !im.Inverted && last.TopKg > base {
+				base = last.TopKg
+			}
+			was, now := base, *e.TargetWeightKg
 			if im.Inverted {
 				was, now = now, was
 			}
@@ -592,7 +623,7 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 			}
 			add(Error, "step-size", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 				"%s %s -> %s climbs %d steps on the %s ladder; the most in one week is %d. Take one step, or hold the load and raise the reps",
-				e.PatternID, kg(last.LoadKg), kg(*e.TargetWeightKg), n, name, f.MaxSteps)
+				e.PatternID, kg(base), kg(*e.TargetWeightKg), n, name, f.MaxSteps)
 		}
 	}
 	return out
@@ -805,6 +836,9 @@ func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 // the pin stack. So only a multi-ladder movement whose two sides cannot be
 // confirmed to match is skipped.
 func comparable(e model.PlanExercise, last Carried, f Facts) bool {
+	if last.Outgrown {
+		return false
+	}
 	if len(f.MovementImplements[e.PatternID]) <= 1 {
 		return true
 	}
