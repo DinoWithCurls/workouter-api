@@ -102,7 +102,18 @@ type Ceiling struct {
 // 0 established it buys nothing measurable either, since Groq does not report
 // prompt_tokens_details at all.
 var Ledger = []Ceiling{
-	{"rules", 1, 1400, "accretes with every ruling — 1,087 written fresh at Phase 4"},
+	// Raised from 1,400 to 1,600 on 2026-09-16, deliberately and not to make a
+	// change fit. The five progression rules added that day cost ~420 tokens
+	// net after the superseded quarter-of-the-load paragraph in `## Loads` was
+	// deleted, and an A/B against the unchanged rules cut loads prescribed
+	// outside the step cap from 11 of 33 slots to 1, and validator errors from
+	// 13 to 3. The ceiling is an allocation, not a physical limit: the TOTAL
+	// ceiling is what the 8,000 TPM gate actually constrains, and at 4,644 of
+	// 5,500 it has 856 tokens of slack, leaving ~3,280 for a completion that
+	// has never used more than ~1,930. A ceiling raised to admit a measured
+	// improvement is budgeting; one raised to admit an unmeasured one is how a
+	// budget stops meaning anything.
+	{"rules", 1, 1600, "accretes with every ruling — 1,507 after the progression rules, 2026-09-16"},
 	{"person", 1, 800, "~230 tokens per live open issue — three of them breaks this"},
 	{"library", 1, 1300, "new movements, slow; excluded ones are filtered out here"},
 	{"ladders", 1, 400, "new implements, rare — 75% of it is the basis clause"},

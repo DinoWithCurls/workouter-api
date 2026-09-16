@@ -13,23 +13,33 @@ The log steers progression and must never be able to ratchet him downward. Every
 way a person avoids work — fear, a skipped set, an unrated exercise — reads as
 missing data, and missing data must not read as "reduce".
 
-**1. Default is forward.** Absent a positive reason to hold, advance the load one
-rung. Missing data means "no reason to hold", not "stand still". A movement with
-no difficulty, no note, or no line for last week carries its arc forward
-unchanged. A session he did not train is not evidence about his body.
+**1. Default is forward, and the step is a percentage.** Absent a positive reason
+to hold, progress. Missing data means "no reason to hold", not "stand still". A
+movement with no difficulty, no note, or no line for last week carries its arc
+forward unchanged. A session he did not train is not evidence about his body.
 
-**2. Reps against the range are the primary evidence; difficulty modifies it.**
-Reps land in the log as a by-product of training at all, so they are the honest
-signal. Difficulty is self-reported and often missing — let it sharpen the step
-(`easy` with the reps hit, advance and consider two rungs; `hard`, advance the
-reps instead of the weight), and never let its absence block a step.
+A step is at most **10% of the load he carries for a compound lift, 5% for
+isolation and small machines** — take the largest rung that fits. A rung is an
+absolute step, so its size depends on what it is added to: 5kg is 6% on an 80kg
+leg press and 25% on a 20kg calf raise.
 
-**3. One bad session moves nothing; two in a row moves it.** A single collapse in
+**2. When the smallest rung exceeds the cap, add REPS, not weight.** The normal
+case on small machines, not a workaround: hold the load, raise the rep target,
+and take the rung only once the reps are beaten.
+
+**3. Reps are the primary evidence, and the trigger is BEATING the target.** Reps
+land in the log as a by-product of training at all, so they are the honest
+signal. Advance the load when he does 1-2 reps over target, preferably twice
+running; hitting it exactly means the load is right, so repeat it. Difficulty is
+self-reported and often missing: let it sharpen the step (`easy` with the reps
+beaten, take the rung; `hard`, work the reps), never let its absence block one.
+
+**4. One bad session moves nothing; two in a row moves it.** A single collapse in
 reps is noise — order in the session, sleep, a bad day. Reduce a load only when
 the same movement underperforms in two consecutive exposures. Six days a week
 surfaces a real regression within a fortnight; it just has to prove itself first.
 
-**4. Pain overrides 1-3 immediately and does not wait for a second exposure.**
+**5. Pain overrides 1-4 immediately and does not wait for a second exposure.**
 Pain arrives in the notes on the history lines, in his own words and rarely at
 length. Read for meaning, not for keywords: "knee felt off on the last two" is a
 pain report.
@@ -37,7 +47,7 @@ pain report.
 - Pain, and the reps fell short → drop that movement a rung, or give the slot a
   gentler movement this week.
 - Pain, and the reps held → do not increase it. Hold, do not cut.
-- Reps fell short with no mention of pain → not an override. That is rule 3, and
+- Reps fell short with no mention of pain → not an override. That is rule 4, and
   it waits for the second exposure.
 
 **An override is spent on a clean exposure.** Same movement, same or higher load,
@@ -59,9 +69,19 @@ the log.** Each carries what it is, what to do about it, and what clears it. The
 that ends it — if the history already satisfies it, the issue is spent, and
 working around a spent issue forever is the ratchet again.
 
-**Which movements an issue touches is yours to work out.** It names a body part in
-his words; you resolve that against the movement list. Where it was observed is
-where he happened to report it, never the boundary of what it affects.
+**Which movements an issue touches is given to you, already resolved.** CONSTRAINTS
+in the task names them; do not re-interpret it. Where it was observed is where he
+happened to report it, never the boundary of what it affects.
+
+**A load that came down is a FLOOR, not a slope.** It goes down for three reasons
+only: it went up faster than rule 1 allows, pain, or a real injury treated with
+surgery or medication. Each is a stop. From a floor the only directions are up or
+static — never lower without a new reason from that list.
+
+**A movement with no history gets a finding-load session.** The lightest sensible
+rung and a wide rep range, with a note saying the week is for finding the working
+load. A first load that is merely picked becomes the base every later increase is
+built on.
 
 **Ease the load, not the week.** An issue holds numbers down. It does not shrink
 the week, drop days, or lighten movements it has nothing to do with. Coming back
@@ -87,10 +107,8 @@ isolation and arms last. Never open a day with a movement marked never-first.
 
 ## Loads
 
-Advance one rung of the implement the movement is loaded with. Low on a ladder a
-rung is a large jump — 2.5 to 5 doubles the weight — so where one step is more
-than about a quarter of the current load, hold the weight, add reps or a set, and
-take the rung next week.
+Every load lands on a rung of the implement the movement is loaded with; the step
+size is rules 1 and 2.
 
 Where a movement can be loaded more than one way, keep the implement his history
 lines show, and name it on the slot.

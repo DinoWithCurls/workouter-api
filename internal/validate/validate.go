@@ -439,11 +439,25 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					// movement that loads it and has never been tried is the one
 					// thing there is no evidence for at any weight.
 					//
-					// Not applied to an `All` constraint: a blanket hold on
-					// loads is about loads, and refusing every new movement in
-					// the week would turn "add no weight" into "change nothing",
-					// which is a different instruction than the one he gave.
-					if !c.All {
+					// Only `light` and `block` refuse a new movement, and the
+					// A/B run on 2026-09-16 is why. Arm A brought an overhead
+					// press back specifically to stop the shoulder hold being
+					// carried out by deletion -- the thing heldNotDropped exists
+					// to catch -- and this check refused it for being new. Two
+					// rules written the same day, pulling opposite ways on the
+					// same slot.
+					//
+					// `hold` means do not increase the load. A movement with no
+					// history has no load to increase, so it violates nothing;
+					// refusing it makes the hold un-satisfiable, because every
+					// way of keeping the pattern in the week is either an
+					// increase or a new movement. `light` and `block` are about
+					// the joint rather than the number, and there a movement
+					// never tried is the one thing no evidence covers.
+					//
+					// Not applied to `All` either: a blanket hold on loads would
+					// turn "add no weight" into "change nothing".
+					if !c.All && c.Level != LevelHold {
 						add(Error, "constraint", at,
 							"%s is new — no logged history — and loads what %s covers; not the week to introduce it",
 							e.PatternID, c.ID)

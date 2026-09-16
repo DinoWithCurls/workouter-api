@@ -286,6 +286,14 @@ func TestANewMovementIsRefusedByAConstraintThatHasNoHistoryForIt(t *testing.T) {
 	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 0 {
 		t.Errorf("a new movement under a blanket load hold: %d findings, want 0", got)
 	}
+	// Nor is a pattern-scoped hold. Refusing a new movement under `hold` makes
+	// the hold un-satisfiable: heldNotDropped demands the pattern stays in the
+	// week, and every way of keeping it is either a load increase or a movement
+	// with no history. The A/B run hit exactly this on shoulder_press_machine.
+	f.Constraints = []Constraint{knee(LevelHold)}
+	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 0 {
+		t.Errorf("a new movement under a pattern hold: %d findings, want 0", got)
+	}
 }
 
 func TestLightMeansLighterAndHoldMeansNoHigher(t *testing.T) {
