@@ -438,6 +438,7 @@ func (c *Context) Facts() validate.Facts {
 	}
 	f.Constraints = c.Constraints()
 	f.LastCarried = c.lastCarried()
+	f.StepCapPct = StepCapPct
 	return f
 }
 
@@ -510,18 +511,29 @@ func (c *Context) Constraints() []validate.Constraint {
 // week. It is the number a hold holds at and the one a lighter load must come in
 // under. Read from the same history the prompt carries, so the model and the
 // check are looking at the same figure.
-func (c *Context) lastCarried() map[string]float64 {
-	out := map[string]float64{}
+func (c *Context) lastCarried() map[string]validate.Carried {
+	out := map[string]validate.Carried{}
 	for id, rows := range c.hist {
 		for i := len(rows) - 1; i >= 0; i-- {
 			if rows[i].CarriedLoadKg != nil {
-				out[id] = *rows[i].CarriedLoadKg
+				c := validate.Carried{LoadKg: *rows[i].CarriedLoadKg}
+				// Null on 99 of 122 rows: the app has never sent it. An unknown
+				// ladder means the comparison is skipped, not assumed.
+				if rows[i].Implement != nil {
+					c.Implement = *rows[i].Implement
+				}
+				out[id] = c
 				break
 			}
 		}
 	}
 	return out
 }
+
+// StepCapPct is the largest single-week increase, as a percentage of the load
+// carried. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to
+// be read together: the rules tell the model, this tells the repair loop.
+const StepCapPct = 10
 
 // Returning is the movements OUT FOR PAIN lists for the target week, across the
 // whole library. The renderer marks a returning exercise's note from it.

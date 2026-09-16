@@ -95,12 +95,36 @@ type Facts struct {
 	// Constraints is what he or an open issue has limited, already resolved to
 	// movements by the caller. See Constraint.
 	Constraints []Constraint
-	// LastCarried is the load each movement was last logged at before the week
-	// being judged. It is what `hold` holds at and what `light` must come in
-	// under. A movement absent from it has no history, so neither level has a
-	// number to check against and both pass -- a first prescription is not a
-	// progression.
-	LastCarried map[string]float64
+	// LastCarried is what each movement was last logged at before the week being
+	// judged. It is what `hold` holds at, what `light` must come in under, and
+	// what the step cap is a percentage OF. A movement absent from it has no
+	// history, so there is no number to check against -- a first prescription is
+	// not a progression.
+	LastCarried map[string]Carried
+	// StepCapPct is the largest increase allowed on one movement between weeks,
+	// as a percentage of the load already carried. 0 switches the check off.
+	//
+	// Ten percent, flat, and deliberately NOT the two-tier 10/5 split the rules
+	// describe. The tier needs a compound/isolation fact about every movement,
+	// which is data nobody has written, and a flat 10 already returns the right
+	// answer on every case his history raises: hip_abduction +12.5% refused,
+	// calf raise +25% refused, the dumbbell press +50% that preceded the
+	// shoulder flare refused, leg_press +6.7% allowed. The finer tier can wait
+	// until a week goes wrong in a way 10% would have let through.
+	StepCapPct float64
+}
+
+// Carried is a load and the ladder it was on.
+//
+// The implement is here because a percentage across two ladders is not a
+// percentage: overhead_triceps_extension at 7.5 on a dumbbell against 20 on a
+// pin stack reads as +167% and is not an increase at all, it is a different
+// setup. Both arms of the 2026-09-16 A/B tripped exactly that. Where either side
+// does not say which implement it was -- 107 of 122 logged rows do not -- the
+// comparison is skipped rather than guessed.
+type Carried struct {
+	LoadKg    float64
+	Implement string
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's
@@ -394,6 +418,62 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 
 	out = append(out, constraints(ds, week, f)...)
 	out = append(out, midWeekIncreases(ds, f)...)
+	out = append(out, stepSizes(ds, f)...)
+	return out
+}
+
+// stepSizes refuses an increase larger than the cap, as a percentage of what he
+// is already carrying.
+//
+// This is the finding of 2026-09-16 and it existed for an afternoon as prose in
+// RULES_OF_CREATION.md and nothing else -- which, by this package's own opening
+// paragraph, made it a hope rather than a guarantee. A rule the repair loop
+// cannot see is a rule the repair loop cannot fix.
+//
+// A rung is an ABSOLUTE step: 5kg on the pin stacks, 2.5kg on the dumbbells. Its
+// real size is whatever fraction it is of the load underneath it, and the rules
+// said "advance one rung" with no notion of that. Measured across his weeks 1-5,
+// almost every increase landed outside 2-10%: +25%, +33%, +50%, +67%. The +50%
+// on a dumbbell press is the week his shoulder flared.
+func stepSizes(ds []model.PlanDay, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+	if f.StepCapPct <= 0 {
+		return nil
+	}
+	for _, d := range ds {
+		for ei, e := range d.Exercises {
+			if e.TargetWeightKg == nil {
+				continue
+			}
+			last, known := f.LastCarried[e.PatternID]
+			if !known || last.LoadKg <= 0 {
+				continue
+			}
+			// Two ladders are not comparable, and this is narrower than it
+			// first looks. Skipping whenever the history's implement is unknown
+			// would switch the check off almost everywhere -- 99 of 122 logged
+			// rows never recorded one. But a movement this gym can load only ONE
+			// way has no ambiguity to resolve: an unrecorded implement on
+			// lat_pulldown can only have been the pin stack.
+			//
+			// So the comparison is skipped only where the movement has more than
+			// one ladder AND the two sides cannot be confirmed to match. That is
+			// the overhead_triceps_extension case -- 7.5 on a dumbbell against 20
+			// on a pin stack, +167% and not an increase at all.
+			if !comparable(e, last, f) {
+				continue
+			}
+			w := *e.TargetWeightKg
+			pct := 100 * (w - last.LoadKg) / last.LoadKg
+			if pct <= f.StepCapPct+1e-9 {
+				continue
+			}
+			add(Error, "step-size", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
+				"%s %s -> %s is +%.0f%%, over the %.0f%% cap; hold the load and raise the reps instead",
+				e.PatternID, kg(last.LoadKg), kg(w), pct, f.StepCapPct)
+		}
+	}
 	return out
 }
 
@@ -424,7 +504,8 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 						"%s is blocked while %s is open", e.PatternID, c.ID)
 					continue
 				}
-				last, known := f.LastCarried[e.PatternID]
+				lastC, known := f.LastCarried[e.PatternID]
+				last := lastC.LoadKg
 				if !known {
 					// No history, and this is the hole the first version of this
 					// check left wide open. "Lighter than last carried" is
@@ -462,6 +543,14 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 							"%s is new — no logged history — and loads what %s covers; not the week to introduce it",
 							e.PatternID, c.ID)
 					}
+					continue
+				}
+				if !comparable(e, lastC, f) {
+					// The hold and the lighter-than rule are both comparisons of
+					// two numbers, and two numbers on two different ladders do
+					// not compare. overhead_triceps_extension at 20 on a pin
+					// stack was reported as being above "the 7.5kg last carried"
+					// -- a dumbbell -- in both arms of the A/B.
 					continue
 				}
 				if e.TargetWeightKg == nil {
@@ -547,6 +636,22 @@ func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 		}
 	}
 	return out
+}
+
+// comparable says whether a prescribed load and a historical one are on the same
+// ladder, and so whether the difference between them means anything.
+//
+// Narrower than it first looks. Skipping whenever the history's implement is
+// unknown would switch every load comparison off almost everywhere: 99 of 122
+// logged rows never recorded one. But a movement this gym can load only ONE way
+// has no ambiguity -- an unrecorded implement on lat_pulldown can only have been
+// the pin stack. So only a multi-ladder movement whose two sides cannot be
+// confirmed to match is skipped.
+func comparable(e model.PlanExercise, last Carried, f Facts) bool {
+	if len(f.MovementImplements[e.PatternID]) <= 1 {
+		return true
+	}
+	return e.Implement != "" && last.Implement != "" && e.Implement == last.Implement
 }
 
 func adder(out *[]Finding) func(s Severity, check, where, msg string, args ...any) {

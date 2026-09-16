@@ -178,42 +178,6 @@ func sameLoad(a, b *float64) bool {
 	}
 }
 
-// Text renders the digest as the lines that go into the prompt. One line per
-// movement, oldest exposure first. Compact on purpose: this is the part of the
-// request that grows every week, and prose here is paid for forever.
-func Text(ms []Movement, names map[string]model.Pattern) string {
-	var b strings.Builder
-	for _, m := range ms {
-		name := m.PatternID
-		if p, ok := names[m.PatternID]; ok {
-			name = p.Name
-		}
-		fmt.Fprintf(&b, "%s (%s):", m.PatternID, name)
-		for _, e := range m.Exposures {
-			b.WriteString(" | ")
-			if e.Skipped {
-				fmt.Fprintf(&b, "w%dd%d not done", e.Week, e.Day)
-				if e.Prescribed != nil {
-					fmt.Fprintf(&b, " (asked %s)", kg(e.Prescribed))
-				}
-				continue
-			}
-			fmt.Fprintf(&b, "w%dd%d %s %s", e.Week, e.Day, kg(e.WeightKg), repList(e.Reps))
-			if e.Difficulty != "" {
-				fmt.Fprintf(&b, " %s", e.Difficulty)
-			}
-			if e.Prescribed != nil {
-				fmt.Fprintf(&b, " (asked %s)", kg(e.Prescribed))
-			}
-			if e.Notes != "" {
-				fmt.Fprintf(&b, " note: %s", strings.TrimSpace(e.Notes))
-			}
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
 func kg(w *float64) string {
 	if w == nil {
 		return "bw"

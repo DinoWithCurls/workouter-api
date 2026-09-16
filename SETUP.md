@@ -75,9 +75,6 @@ These spend real Groq calls and must run where `api.groq.com` is reachable,
 which is this Mac and not the cloud container.
 
 ```sh
-go run ./cmd/probe0 -dry-run      # see what it would send, free
-go run ./cmd/probe0               # all three, ~4 minutes
-go run ./cmd/probe0 -only schema  # just one
 ```
 
 It sleeps 65 seconds between calls because TPM is 8,000 per minute and

@@ -28,7 +28,6 @@ func (p Paths) skill(name string) string {
 	return filepath.Join(p.Root, "skill-v2", "references", name)
 }
 func (p Paths) logsDir() string     { return filepath.Join(p.Root, "plans and logs") }
-func (p Paths) SkillRules() string  { return filepath.Join(p.Root, "skill-v2", "SKILL.md") }
 func (p Paths) Library() string     { return p.skill("movement-library.json") }
 func (p Paths) GymProfile() string  { return p.skill("gym-profile.json") }
 func (p Paths) UserProfile() string { return p.skill("user-profile.json") }
@@ -60,8 +59,6 @@ func GymProfile(p Paths) (model.GymProfile, error) {
 // whose shape is still moving — openIssues was reshaped on 2026-08-11 — and
 // the generator sends it verbatim rather than reading fields out of it.
 func UserProfile(p Paths) ([]byte, error) { return os.ReadFile(p.UserProfile()) }
-
-func SkillRules(p Paths) ([]byte, error) { return os.ReadFile(p.SkillRules()) }
 
 var (
 	planFile = regexp.MustCompile(`^week-(\d+)-plan\.json$`)

@@ -8,12 +8,10 @@
 package prompt
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
-	"workouter-api/internal/digest"
 	"workouter-api/internal/model"
 	"workouter-api/internal/tokens"
 )
@@ -168,25 +166,4 @@ func (r Request) BlockTokens() int {
 // Admission is what Groq checks before the model runs, against 8,000 TPM.
 func (r Request) Admission(maxCompletion int) int {
 	return r.Tokens() + tokens.AdmissionOverhead + maxCompletion
-}
-
-// Build assembles a request for one week. Trimmed selects the projected library
-// over the raw one, which is the whole experiment: same inputs, one decision
-// changed, and the cost report says what that decision bought.
-func Build(rules []byte, userProfile []byte, lib model.Library, gym model.GymProfile, ms []digest.Movement, targetWeek int, trimmed bool) Request {
-	libText := ProjectLibrary(lib, gym, nil)
-	if !trimmed {
-		raw, _ := json.Marshal(lib)
-		libText = "MOVEMENTS (full library JSON)\n" + string(raw)
-	}
-	names := lib.ByID()
-
-	return Request{Blocks: []Block{
-		{Name: "rules", Text: strings.TrimSpace(string(rules))},
-		{Name: "person", Text: "PERSON\n" + strings.TrimSpace(string(userProfile))},
-		{Name: "library", Text: strings.TrimSpace(libText)},
-		{Name: "ladders", Text: strings.TrimSpace(Ladders(gym))},
-		{Name: "history", Text: "HISTORY — one line per movement, oldest first\n" + strings.TrimSpace(digest.Text(ms, names))},
-		{Name: "task", Text: fmt.Sprintf("TASK\nWrite week %d. Reply with a single JSON object matching the Plan schema and nothing else.", targetWeek)},
-	}}
 }

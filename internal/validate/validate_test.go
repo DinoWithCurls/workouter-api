@@ -215,8 +215,8 @@ func constrained() Facts {
 	f.MovementImplements["step_up"] = []string{"bodyweight", "dumbbell"}
 	f.MovementImplements["seated_calf_raise"] = []string{"plate_loaded"}
 	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0}}
-	f.LastCarried = map[string]float64{
-		"lat_pulldown": 30, "leg_press": 80, "seated_calf_raise": 25,
+	f.LastCarried = map[string]Carried{
+		"lat_pulldown": {LoadKg: 30}, "leg_press": {LoadKg: 80}, "seated_calf_raise": {LoadKg: 25},
 	}
 	// leg_press already carries rule 4's own ceiling in gym(); the knee
 	// constraint covers it too, and the two must not both report it.
@@ -378,8 +378,62 @@ func TestAHoldDoesNotRemoveTheMovementItHolds(t *testing.T) {
 		t.Errorf("a held movement missing from the week: %d findings, want 1", got)
 	}
 	// Never trained: there is no habit to have dropped.
-	f.LastCarried = map[string]float64{"leg_press": 80}
+	f.LastCarried = map[string]Carried{"leg_press": {LoadKg: 80}}
 	if got := count(Plan(absent, 7, f), "held-not-dropped"); got != 0 {
 		t.Errorf("a held movement he has never logged: %d findings, want 0", got)
+	}
+}
+
+func TestAStepIsCappedAsAPercentageOfTheLoadCarried(t *testing.T) {
+	// The rule existed as prose in RULES_OF_CREATION.md for an afternoon with
+	// nothing enforcing it, which by this package's own opening paragraph makes
+	// it a hope. These are the four cases his own history raises.
+	f := constrained()
+	f.HeldAt, f.Constraints = nil, nil
+	f.StepCapPct = 10
+	f.LastCarried = map[string]Carried{
+		"lat_pulldown":      {LoadKg: 30, Implement: "pin_stack"},
+		"leg_press":         {LoadKg: 75, Implement: "plate_loaded"},
+		"seated_calf_raise": {LoadKg: 20, Implement: "plate_loaded"},
+	}
+	cases := []struct {
+		name      string
+		pattern   string
+		load      float64
+		implement string
+		want      int
+	}{
+		{"hip-abduction-shaped, +16.7%", "lat_pulldown", 35, "pin_stack", 1},
+		{"calf-raise-shaped, +25%", "seated_calf_raise", 25, "plate_loaded", 1},
+		{"leg press, +6.7%", "leg_press", 80, "plate_loaded", 0},
+		{"held", "lat_pulldown", 30, "pin_stack", 0},
+		{"reduced", "lat_pulldown", 25, "pin_stack", 0},
+	}
+	for _, c := range cases {
+		e := model.PlanExercise{PatternID: c.pattern, TargetWeightKg: kgp(c.load), Implement: c.implement}
+		if got := count(Plan(slot(7, e), 7, f), "step-size"); got != c.want {
+			t.Errorf("%s: %d step-size findings, want %d", c.name, got, c.want)
+		}
+	}
+
+	// A movement with more than one ladder, where the two sides disagree: not
+	// comparable, so skipped rather than reported as a +167% rise. This is the
+	// overhead_triceps_extension case that both A/B arms tripped.
+	f.LastCarried["incline_chest_press"] = Carried{LoadKg: 7.5, Implement: "dumbbell"}
+	multi := model.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(30), Implement: "pin_stack"}
+	if got := count(Plan(slot(7, multi), 7, f), "step-size"); got != 0 {
+		t.Errorf("across two implements: %d step-size findings, want 0", got)
+	}
+	// Same movement, history's ladder unrecorded: still not comparable.
+	f.LastCarried["incline_chest_press"] = Carried{LoadKg: 7.5}
+	if got := count(Plan(slot(7, multi), 7, f), "step-size"); got != 0 {
+		t.Errorf("multi-ladder movement, history ladder unknown: %d findings, want 0", got)
+	}
+	// But a movement this gym loads ONE way is unambiguous even with nothing
+	// recorded -- otherwise the check would be off on 99 of 122 rows.
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30}
+	single := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(40), Implement: "pin_stack"}
+	if got := count(Plan(slot(7, single), 7, f), "step-size"); got != 1 {
+		t.Errorf("single-ladder movement, history ladder unknown: %d findings, want 1", got)
 	}
 }

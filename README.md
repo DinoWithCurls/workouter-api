@@ -59,16 +59,12 @@ as a new migration rather than a rewrite.
 
 ## probe0 — the three Phase 0 measurements
 
-`go run ./cmd/probe0`. Reasoning cost at each effort level, whether
-`cached_tokens` is ever reported, and whether strict `json_schema` holds. All
+``cached_tokens` is ever reported, and whether strict `json_schema` holds. All
 three gate the design and none of them need the database. See `SETUP.md`.
 
 ## measure
 
 ```sh
-go run ./cmd/measure            # what the next week's request would cost
-go run ./cmd/measure -raw       # the same request without the library projection
-go run ./cmd/measure -week 4 -out /tmp/week4.txt
 ```
 
 Sends nothing, needs no key. It answers the blocking question: the free tier is
@@ -84,8 +80,6 @@ order-of-magnitude mistake; it is not a tokenizer. The real number arrives as
 
 ```sh
 cp .env.example .env        # then paste the key in; .env is gitignored
-go run ./cmd/server         # :8080, data root ..
-go run ./cmd/server -addr :9090 -root /path/to/workout
 ```
 
 The key is read from the environment first and from `.env` second, so an
@@ -151,24 +145,7 @@ Nothing is validated and nothing is written to disk: the validator is milestone
 Run against a stub to exercise the error paths without spending a call:
 
 ```sh
-go run ./cmd/server -base-url http://127.0.0.1:8098
 ```
-
-## scripts/run.py
-
-Postman is fine for one call and bad for a sweep. Every run is kept under
-`runs/` with a timestamp, because "what did this cost before we projected the
-person" has to stay answerable next week.
-
-```sh
-./scripts/run.py all --label baseline     # health, prompt, probe -- all free
-./scripts/run.py probe                    # the real prompt size, via rejections
-./scripts/run.py generate --week 7 --reasoning low --label baseline
-```
-
-Standard library only. `--label` is appended to the filename; use it to say
-what changed, or the measurement is an anecdote. `runs/index.log` is one line
-per run.
 
 ## probe
 
