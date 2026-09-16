@@ -530,3 +530,82 @@ func TestAMidWeekRiseOnTheAssistStackIsLessAssistNotMore(t *testing.T) {
 		t.Errorf("assist raised 30 -> 35 inside the week: %d findings, want 0", got)
 	}
 }
+
+func TestALoadDoesNotDropForNoReason(t *testing.T) {
+	// Every check written before this one guarded the upward direction, so a
+	// week that quietly walked loads DOWN passed clean. Week 7's first run under
+	// the new rules dropped hip_abduction 40 -> 35 on both leg days with nothing
+	// in the history asking for it, which is rule 1's ratchet exactly.
+	f := gym()
+	f.HeldAt = nil
+	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
+	down := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"}
+
+	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 1 {
+		t.Errorf("an unexplained drop: %d findings, want 1", got)
+	}
+
+	// The three things that justify a drop, each on its own.
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Pain: true}
+	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
+		t.Errorf("a drop after pain: %d findings, want 0", got)
+	}
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Difficulty: "hard"}
+	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
+		t.Errorf("a drop after a hard session: %d findings, want 0", got)
+	}
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack"}
+	f.Constraints = []Constraint{{
+		ID: "knee", Level: LevelLight, FromWeek: 6,
+		Movements: map[string]bool{"lat_pulldown": true},
+	}}
+	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
+		t.Errorf("a drop a `light` constraint asked for: %d findings, want 0", got)
+	}
+
+	// Holding is not dropping.
+	f.Constraints = nil
+	same := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"}
+	if got := count(Plan(slot(7, same), 7, f), "reduction"); got != 0 {
+		t.Errorf("holding the load: %d findings, want 0", got)
+	}
+}
+
+func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T) {
+	// "The lightest sensible rung" is what the rules say, and on an assist stack
+	// the lightest NUMBER is the most work: 5kg of assist at 91kg is an 86kg
+	// pull-up for someone who has never logged one. Week 7 prescribed exactly
+	// that. A first prescription has no history, so no comparison check could
+	// have caught it.
+	f := gym()
+	f.HeldAt, f.BodyweightKg = nil, 91
+	f.Movements["pull_up"] = true
+	f.MovementImplements["pull_up"] = []string{"assist_stack"}
+	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+
+	at := func(assist float64) model.Plan {
+		return slot(7, model.PlanExercise{
+			PatternID: "pull_up", TargetWeightKg: kgp(assist), Implement: "assist_stack",
+		})
+	}
+	if got := count(Plan(at(5), 7, f), "first-load"); got != 1 {
+		t.Errorf("5kg of assist (86kg to lift): %d first-load findings, want 1", got)
+	}
+	// 50kg of assist leaves 41kg, under half his bodyweight: a real first go.
+	if got := count(Plan(at(50), 7, f), "first-load"); got != 0 {
+		t.Errorf("50kg of assist (41kg to lift): %d findings, want 0", got)
+	}
+	// Once it has been logged it is no longer a first prescription, and the
+	// ordinary comparison checks take over.
+	f.LastCarried = map[string]Carried{"pull_up": {LoadKg: 10, Implement: "assist_stack"}}
+	if got := count(Plan(at(5), 7, f), "first-load"); got != 0 {
+		t.Errorf("a movement with history: %d first-load findings, want 0", got)
+	}
+	// A normal ladder is never touched by this check.
+	f.LastCarried = nil
+	f.Movements["leg_press"] = true
+	normal := slot(7, model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"})
+	if got := count(Plan(normal, 7, f), "first-load"); got != 0 {
+		t.Errorf("a first prescription on a normal ladder: %d findings, want 0", got)
+	}
+}

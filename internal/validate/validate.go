@@ -130,6 +130,11 @@ type Facts struct {
 type Carried struct {
 	LoadKg    float64
 	Implement string
+	// Pain and Difficulty are the two things that justify a load going DOWN.
+	// Without them a reduction cannot be told apart from a drift, and rule 1
+	// exists precisely because drift is what a missing signal looks like.
+	Pain       bool
+	Difficulty string
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's
@@ -432,6 +437,112 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 	out = append(out, constraints(ds, week, f)...)
 	out = append(out, midWeekIncreases(ds, f)...)
 	out = append(out, stepSizes(ds, f)...)
+	out = append(out, reductions(ds, week, f)...)
+	out = append(out, firstLoads(ds, f)...)
+	return out
+}
+
+// reductions refuses a load going down for no stated reason.
+//
+// Every check written before this one guards the upward direction, so a week
+// that quietly walked loads DOWN passed clean -- and rule 1 is about exactly
+// that: "every way a person avoids work reads as missing data, and missing data
+// must not read as reduce". Week 7's first clean run dropped hip_abduction and
+// hip_adduction from 40 to 35 on both leg days with nothing in the history
+// asking for it.
+//
+// A reduction is legitimate for three reasons and they are all visible here: a
+// constraint covering the movement (`light` asks for lighter, and that is the
+// whole point of it), pain on the last exposure, or a last exposure he called
+// hard. Anything else is the ratchet.
+func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+
+	covered := map[string]bool{}
+	for _, c := range f.Constraints {
+		if week > 0 && c.FromWeek > week {
+			continue
+		}
+		if c.Level != LevelLight && c.Level != LevelBlock {
+			continue
+		}
+		if c.All {
+			return nil
+		}
+		for id := range c.Movements {
+			covered[id] = true
+		}
+	}
+
+	for _, d := range ds {
+		for ei, e := range d.Exercises {
+			if e.TargetWeightKg == nil || covered[e.PatternID] {
+				continue
+			}
+			last, known := f.LastCarried[e.PatternID]
+			if !known || last.Pain || strings.EqualFold(last.Difficulty, "hard") {
+				continue
+			}
+			if !comparable(e, last, f) {
+				continue
+			}
+			now, ok1 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
+			was, ok2 := effective(last.LoadKg, last.Implement, e.PatternID, f)
+			if !ok1 || !ok2 || now >= was-1e-9 {
+				continue
+			}
+			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
+				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain and was not hard",
+				e.PatternID, kg(was), kg(now))
+		}
+	}
+	return out
+}
+
+// firstLoads refuses a first prescription that starts at the hard end of a
+// counterweighted machine.
+//
+// The rules tell the model a new movement gets "the lightest sensible rung", and
+// on an assist stack the lightest NUMBER is the most work: 5kg of assist at 91kg
+// bodyweight is an 86kg pull-up, for a man who has never logged one. Week 7 did
+// exactly that. The validator's comparisons were made inversion-aware earlier
+// the same day; the finding-load rule was not, and a first prescription has no
+// history to compare against, so nothing caught it.
+//
+// The 50% threshold is a chosen number and should be read as one. The guidance
+// for these machines is to pick an assistance that allows 4-6 strict reps and to
+// reduce it every 2-3 weeks; none of that is computable from the store. What IS
+// defensible is that a first exposure on a machine whose entire purpose is to
+// remove bodyweight should actually remove some.
+func firstLoads(ds []model.PlanDay, f Facts) []Finding {
+	var out []Finding
+	add := adder(&out)
+	if f.BodyweightKg <= 0 {
+		return nil
+	}
+	for _, d := range ds {
+		for ei, e := range d.Exercises {
+			if e.TargetWeightKg == nil {
+				continue
+			}
+			if _, logged := f.LastCarried[e.PatternID]; logged {
+				continue
+			}
+			im, name := resolveImplement(e.Implement, e.PatternID, f)
+			if name == "" || !im.Inverted {
+				continue
+			}
+			real := f.BodyweightKg - *e.TargetWeightKg
+			if real <= f.BodyweightKg/2+1e-9 {
+				continue
+			}
+			add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
+				"%s has never been logged and %s of assist leaves %s to lift, most of his %s; "+
+					"on this machine a BIGGER number is easier",
+				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg))
+		}
+	}
 	return out
 }
 

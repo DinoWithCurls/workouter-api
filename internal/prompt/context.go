@@ -526,7 +526,13 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 	for id, rows := range c.hist {
 		for i := len(rows) - 1; i >= 0; i-- {
 			if rows[i].CarriedLoadKg != nil {
-				c := validate.Carried{LoadKg: *rows[i].CarriedLoadKg}
+				c := validate.Carried{
+					LoadKg: *rows[i].CarriedLoadKg,
+					Pain:   rows[i].PainFlag,
+				}
+				if rows[i].Difficulty != nil {
+					c.Difficulty = *rows[i].Difficulty
+				}
 				// Null on 99 of 122 rows: the app has never sent it. An unknown
 				// ladder means the comparison is skipped, not assumed.
 				if rows[i].Implement != nil {
