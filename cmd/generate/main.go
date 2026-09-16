@@ -144,7 +144,13 @@ func run(week int, rulesPath, effort string, repairs int) error {
 	// Zero errors means legal, not safe. Every week generated on 2026-09-15 put
 	// work the open knee-and-achilles issue names as aggravating into leg day, and
 	// the validator cannot see that without joint-load facts it does not have.
-	fmt.Println("legal is not safe: nothing checks this week against what the open issues' handling names -- read it before training it")
+	// This line said "nothing checks this week against what the open issues'
+	// handling names" until 2026-09-16, when something started to. What is left
+	// is narrower and still true: the checks cover loads and which movements are
+	// allowed, not whether the week is any good, and there is no agent 2 yet so
+	// nothing explains itself.
+	fmt.Println("checked, not judged: loads and movement choice are enforced, but nothing here")
+	fmt.Println("says whether the week is GOOD, and coachNotes is empty until agent 2 exists.")
 	return nil
 }
 
