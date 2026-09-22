@@ -209,7 +209,9 @@ day's log; (6) more to come.
 
 ## Version control
 
-`task/context-builder` carries seven commits from 2026-09-15 on top of `cd8972e`, this
-file's the last; nothing pushed. `../workouter` docs are on `docs/decisions-and-milestone-1`, not pushed. He
-authorized commits on 2026-09-15 when verified; confirm again in a new session. No
-`Co-Authored-By` or `Claude-Session` trailers, ruled 2026-09-07.
+`task/context-builder` carries the 2026-09-15 and 2026-09-16 work on top of `cd8972e`,
+and `../workouter`'s docs are on `docs/decisions-and-milestone-1`. **Both were pushed**,
+last on 2026-09-17 at 04:06, and match their remotes; `main` has not moved in either repo.
+*(Corrected 2026-09-21: this said "nothing pushed".)* He authorized commits on 2026-09-15
+when verified; confirm again in a new session. No `Co-Authored-By` or `Claude-Session`
+trailers, ruled 2026-09-07.
