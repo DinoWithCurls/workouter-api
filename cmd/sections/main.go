@@ -4,7 +4,7 @@
 //	go run ./cmd/sections RULES_OF_CREATION.md
 //	go run ./cmd/sections ../skill-v2/SKILL.md
 //
-// It exists because docs/generation-design.md §11 carried a per-section table
+// It exists because the retired one-shot design doc (git history, before 2026-09-28) §11 carried a per-section table
 // of what SKILL.md costs and where each section goes, and every figure in it
 // was bytes/4 × 1.177 — 15-21% high, and quoted for a week as though measured.
 // Phase 4 was sized against the real numbers this prints. A command that

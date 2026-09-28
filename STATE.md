@@ -17,6 +17,9 @@ Measured 2026-09-28 on his free key: tool calls work (one at a time); **cached t
 nothing on the free tier** (an identical 4.8k prompt 2s later was refused at admission; a warm
 repeat reported no cached tokens and cost the full 4.8k). Every token a loop re-sends is paid.
 
+**The design is `docs/agent-design.md`.** The five one-shot design documents before it were
+removed on 2026-09-28 (git history has them).
+
 ## What exists, and what it becomes in the agent
 
 | built | today | in the agent |

@@ -2,7 +2,7 @@
 // figure in the design docs is now retired.
 //
 // The history: from 2026-08-31 until today every number in
-// docs/generation-design.md was bytes/4 multiplied by 1.177, a ratio measured
+// the retired one-shot design doc (git history, before 2026-09-28) was bytes/4 multiplied by 1.177, a ratio measured
 // once and then applied to prose, to JSON and to rendered tables alike. It
 // runs high — SKILL.md was carried as 2,893 tokens in §2 and §5 and is
 // actually 2,385, an overstatement of 21%. A ledger that overstates is not

@@ -1,0 +1,85 @@
+# The agent
+
+**Status, 2026-09-28:** the goal is ruled; this design is proposed and the spike has not run.
+This file replaces `generation-design.md` and the four documents before it, which designed a
+one-shot prompt with no tools. They are in git history; they are not the design.
+
+## What it is
+
+A model, separate from Claude, with **tools over the Postgres store**, that plans next week.
+In his words: *"The agent would plan the stuff, not the code."* He asks for a plan and it is
+ready later; slow is fine, **wasted tokens are not**.
+
+## Who decides what
+
+| the agent decides | code does |
+|---|---|
+| which movements fill each day, and their order | serves data through tools |
+| sets and rep targets | checks invariants and refuses a plan that breaks one: a load on a real rung, at most one step up, injury limits, excluded movements, the shape of the week |
+| every load: up, hold or down | fills a field only when it has exactly one legal value |
+| what a note in the history means (pain, "keep it the same") | stores the plan, logs every call, measures |
+
+**The one rule this file exists to hold:** when the agent gets something wrong, the answer is
+a better tool, a better tool result, a check whose message names what would pass, or an eval
+that shows the mistake. **It is never moving that judgment into code.** Planning in code was
+proposed on 2026-09-28 and is ruled out.
+
+## The loop
+
+- **System prompt:** `RULES_OF_CREATION.md`, sent whole (rules are never fetched), the tool
+  definitions, and the task. Its opening still says "there is nothing else to fetch"; that is
+  rewritten for tool use in the spike.
+- **One short conversation per day type** (push, pull, legs). Days already decided are stored
+  server-side and read through a tool, not carried in the conversation.
+- **Go runs the tool calls one at a time** (Groq does not support parallel tool calls on this
+  model), appends each result, and stops when a submit is accepted or a cap is hit.
+- **Caps, asserted like the old block ceilings:** turns per session, tokens per request (the
+  gate is prompt + reserved output, 8,000, checked before the model runs), tokens per session.
+
+## Tools, first cut (the spike tests these)
+
+| tool | returns |
+|---|---|
+| `get_day_context(day_type)` | candidate movements for that day type (excluded ones removed), their implements, their last three sessions, and the ladders for those implements, as compact lines |
+| `get_limits()` | open issues and holds in force for the target week |
+| `get_decided()` | the days already decided this week, compact |
+| `check_day(day)` | the validator's findings, each naming what would pass |
+| `submit_day(day)` | stores the day if it passes every check; otherwise the findings |
+
+Tool schemas enumerate movement IDs and implements: a 586-token probe on 2026-09-28 asked for
+`"lat pulldown"` instead of `lat_pulldown`, and prescribed 37.5kg on a pin stack that moves in
+5kg steps.
+
+## Tokens
+
+Measured on his free key, 2026-09-28: **caching saves nothing.** An identical 4.8k prompt sent
+two seconds later was refused at admission ("Used 4468, Requested 4839"), and a warm repeat a
+minute later reported no cached tokens and cost the full 4.8k. Every token the loop re-sends is
+paid for, so:
+
+- few turns: coarse tools, a clean day type in about two turns (fetch, submit);
+- small results: compact lines, no pretty JSON, only the movements in play;
+- short conversations: one per day type, state in the database;
+- `reasoning_effort: low`, and the caps above.
+
+**The number that judges every change is tokens per clean week**, reported by `cmd/eval`.
+Free tier: 30 RPM, 8,000 TPM, 1,000 RPD, 200,000 TPD.
+
+## What it has to beat (the retired one-shot design, measured 2026-09-28)
+
+24-36k tokens per week; 2 of 6 eval runs gave a clean week; 42% of tokens went to repairs;
+runs on identical input shared 56-64% of their movements.
+
+## What carries over
+
+The store and ingest (what the tools read); `internal/validate` and its 31 calibration pins
+(`check_day`, and the gate on `submit_day`); `internal/tokens` (per-turn budgets); the
+renderers in `internal/prompt` (tool output); `cmd/eval` (measuring the agent against his weeks
+and the repeat-last-week baseline); the Groq client and its retries. Retired: the pairs
+builder, the worst-case preflight, the one-shot repair loop.
+
+## Open
+
+- whether the planning agent writes the notes when it submits, or a second call does;
+- one session per day type, or one for the whole week: measure both;
+- how long a tool result may be before it costs more turns than it saves.

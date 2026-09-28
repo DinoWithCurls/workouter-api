@@ -94,7 +94,7 @@ type PlanExercise struct {
 	RestSeconds    int      `json:"restSeconds,omitempty"`
 	Notes          string   `json:"notes,omitempty"`
 	// Implement says what the number means. Present on 48 of 315 rows across
-	// weeks 1-6, which is the defect docs/generation-design.md §12 is about:
+	// weeks 1-6, which is the defect the retired one-shot design doc (git history, before 2026-09-28) §12 is about:
 	// without it a rung check cannot be run on the other 267.
 	Implement string `json:"implement,omitempty"`
 	// KneeCaution is legacy. The kneeSensitive boolean was deleted on
@@ -144,25 +144,4 @@ type LogExercise struct {
 type LoggedSet struct {
 	WeightKg *float64 `json:"weightKg"`
 	Reps     int      `json:"reps"`
-}
-
-// SlotIntent is what a slot is FOR, and the rep band that follows from it.
-// Code assigns the intent from slot position and hands over the band it
-// implies, so the model is never asked to make the pairing and cannot get it
-// wrong (docs/generation-design.md §6).
-//
-// Three entries, held in Go rather than in a database table. It was a table
-// until 2026-09-07; a three-row lookup that changes only when the generator
-// changes is a constant, and a constant does not need a foreign key to be
-// enforced -- the code that reads it is the only code that can violate it.
-type SlotIntent struct {
-	Intent  string
-	RepLow  int
-	RepHigh int
-}
-
-var SlotIntents = []SlotIntent{
-	{Intent: "anchor", RepLow: 6, RepHigh: 10},
-	{Intent: "accessory", RepLow: 10, RepHigh: 12},
-	{Intent: "isolation", RepLow: 12, RepHigh: 15},
 }

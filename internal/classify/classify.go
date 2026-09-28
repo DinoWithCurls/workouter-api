@@ -1,5 +1,5 @@
 // Package classify turns "the load came down" into "the load came down, and
-// here is why" -- the judgement docs/generation-design.md §8.3 is about.
+// here is why" -- the judgement the retired one-shot design doc (git history, before 2026-09-28) §8.3 is about.
 //
 // The whole point is that the number does not carry the reason. A drop from
 // 25 to 20 looks identical whether he was in pain, said to hold, or said

@@ -10,6 +10,7 @@ cp .env.example .env            # then fill in the Groq key and the Postgres cre
 docker compose up -d            # Postgres on :5433
 go run ./cmd/dbmigrate          # apply migrations/*.sql
 go run ./cmd/dbseed             # load the JSON files
+go run ./cmd/dbingest           # derive week_digests, the history the agent reads
 ```
 
 `.env` carries **both** the container credentials and the client's view of them:
@@ -31,10 +32,11 @@ is a bug rather than a policy.
 
 ## What is in there
 
-Six tables (cut from seventeen on 2026-09-07; see
-`../workouter/docs/decisions.md`). Two are seeded once and never written again,
-one holds the person, one holds every week as the document it already is, one
-holds the digests, one holds the rules.
+Seven tables (cut from seventeen on 2026-09-07; see
+`../workouter/docs/decisions.md`). `movements`, `implements` and
+`movement_load_patterns` are seeded and append-only, `person` holds the profile,
+`weeks` holds every plan and log as the document it already is, `week_digests`
+holds the per-movement history, and `rules` is not yet read by anything.
 
 ```sh
 go run ./cmd/dbmigrate -status
@@ -68,24 +70,3 @@ always right.
 digests and reloads them, leaving `movements` and `implements` alone. Those two
 are append-only at the database level, so a re-seed of them is `DO NOTHING` and
 a changed movement name is a new row's problem, not an `UPDATE`.
-
-## Phase 0 — the three measurements
-
-These spend real Groq calls and must run where `api.groq.com` is reachable,
-which is this Mac and not the cloud container.
-
-```sh
-```
-
-It sleeps 65 seconds between calls because TPM is 8,000 per minute and
-admission counts `prompt + max_completion_tokens` before the model runs. Two
-3,000-token reservations inside one minute is a 429 that measures the rate
-limiter instead of the model.
-
-Results land in `runs/`, timestamped. The findings block at the end is written
-in the vocabulary of `docs/generation-design.md` §5 and §15, so it says which
-part of the design each number confirms or breaks.
-
-**Ran 2026-09-06** — `runs/20260906-184100-probe0-phase0.json`. Reasoning is
-cheap, caching is unobservable, strict `json_schema` holds. The reserve is
-over-provisioned and is to be re-measured at agent 1's real prompt size.
