@@ -132,6 +132,9 @@ func trimFloat(f float64) string {
 
 // Request is the assembled prompt plus the parts it was made of.
 type Request struct {
+	// Agent is 1 (decisions, the zero value's meaning) or 2 (notes). It picks
+	// the total ceiling the request is checked against.
+	Agent  int
 	Blocks []Block
 }
 

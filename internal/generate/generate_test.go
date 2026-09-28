@@ -135,11 +135,37 @@ func TestRenderFillsWhatTheAppRequires(t *testing.T) {
 		{PatternID: "incline_chest_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: &w, Implement: "dumbbell"},
 		{PatternID: "lying_triceps_extension", TargetSets: 3, TargetReps: "10", TargetWeightKg: &w, Implement: "dumbbell"},
 	}}}
-	p := Render(7, days, details{}, "2026-09-15")
+	p := Render(7, days, details{}, "2026-09-15", Notes{})
 	b, _ := json.Marshal(p)
 	for _, want := range []string{`"phase":"build"`, `"generatedAt":"2026-09-15"`, `"coachNotes":""`, `"restSeconds":90`, `"notes":"` + ReturnNote + `"`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("rendered plan missing %s:\n%s", want, b)
 		}
+	}
+}
+
+type notesWeek struct{}
+
+func (notesWeek) Notes(days []model.PlanDay) (prompt.Request, validate.NoteFacts, error) {
+	return prompt.Request{Agent: 2, Blocks: []prompt.Block{{Name: "notes-task", Text: "TASK write notes"}}},
+		validate.NoteFacts{Slots: []string{"d1s1"}, Kg: map[string][]float64{"d1s1": {30}}}, nil
+}
+
+// Agent 2 is sent back what its checks found and fixes only that.
+func TestWriterRepairsAnInventedWeight(t *testing.T) {
+	l := &llm{replies: []string{
+		`{"coachNotes":"Order as listed.","notes":{"d1s1":"Go to 40kg."}}`,
+		`{"coachNotes":"Order as listed.","notes":{"d1s1":"Held at 30kg."}}`,
+	}}
+	w := &Writer{Week: notesWeek{}, LLM: l, Repairs: 1}
+	res, err := w.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Notes.BySlot["d1s1"] != "Held at 30kg." || len(res.Calls) != 2 || res.Calls[1].Agent != 2 {
+		t.Fatalf("got %+v after %d calls", res.Notes, len(res.Calls))
+	}
+	if !strings.Contains(l.sent[1].Messages[2].Content, "40kg") {
+		t.Errorf("the repair should name the invented weight: %s", l.sent[1].Messages[2].Content)
 	}
 }

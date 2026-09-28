@@ -43,13 +43,16 @@ type Details interface {
 // sentence code writes.
 const ReturnNote = "Back after time out for pain. Stop if it hurts."
 
-// Render turns decided days into the app's plan.
-func Render(week int, days []model.PlanDay, d Details, generatedAt string) Plan {
+// Render turns decided days into the app's plan, with agent 2's notes merged in
+// by slot key. Notes are text only: nothing in n can reach a number. A zero
+// Notes renders a plan with no prose, which is what a week gets when agent 2
+// failed -- the decisions passed their checks, and prose is not a safety check.
+func Render(week int, days []model.PlanDay, d Details, generatedAt string, n Notes) Plan {
 	returning := d.Returning()
-	p := Plan{Week: week, Phase: d.Phase(), GeneratedAt: generatedAt}
+	p := Plan{Week: week, Phase: d.Phase(), GeneratedAt: generatedAt, CoachNotes: n.Coach}
 	for _, day := range days {
 		out := Day{DayNumber: day.DayNumber, Label: day.Label}
-		for _, e := range day.Exercises {
+		for i, e := range day.Exercises {
 			ex := Exercise{
 				PatternID:      e.PatternID,
 				TargetSets:     e.TargetSets,
@@ -58,7 +61,8 @@ func Render(week int, days []model.PlanDay, d Details, generatedAt string) Plan 
 				RestSeconds:    d.Rest(e.PatternID),
 				Implement:      e.Implement,
 			}
-			if returning[e.PatternID] {
+			ex.Notes = n.BySlot[model.SlotKey(day.DayNumber, i+1)]
+			if ex.Notes == "" && returning[e.PatternID] {
 				ex.Notes = ReturnNote
 			}
 			out.Exercises = append(out.Exercises, ex)

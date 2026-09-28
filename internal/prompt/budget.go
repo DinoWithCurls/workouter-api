@@ -87,7 +87,22 @@ const (
 	// which is Phase 4. Cutting the reserve now would be reading a floor as a
 	// ceiling in the one direction that costs a real week of training.
 	Agent1Reserve = 2000
+
+	// Agent2Prompt is agent 2's ceiling: its rules, the decided week with a
+	// facts line per slot, and the task. Design §5 guessed 2,000 for a week
+	// with no facts in it; set on 2026-09-28 from the first measurement of a
+	// real 33-slot week, and a week at this size still leaves ~3,900 for the
+	// ~1,300 tokens of prose his own week 6 carries plus reasoning.
+	Agent2Prompt = 4000
 )
+
+// ceilingTotal is the prompt ceiling for the agent a request belongs to.
+func ceilingTotal(agent int) int {
+	if agent == 2 {
+		return Agent2Prompt
+	}
+	return Agent1Prompt
+}
 
 // Ceiling is one line of the ledger.
 type Ceiling struct {
@@ -125,6 +140,15 @@ var Ledger = []Ceiling{
 	// reports): 556 / 505 / 497, and TOTAL at most 4,811 of 5,500, so the gate
 	// still leaves ~3,100 for a completion that has never used more than ~1,650.
 	{"task", 1, 650, "the output shape, plus what the other days of the week already use"},
+
+	// Agent 2, 2026-09-28. The week block is the decided week with one facts
+	// line per slot: it grows with slots and with how long his notes are.
+	{"notes-rules", 2, 900, "the note discipline; grows only when a rule is added"},
+	// 3,000 was a guess; the first measurement (a real 33-slot week) was 2,877
+	// after trimming issue text to two sentences, so 3,300 keeps a margin for
+	// longer notes in history without letting the block double unnoticed.
+	{"week", 2, 3300, "slots x (prescription, move, two history rows, limits); long notes in history grow it"},
+	{"notes-task", 2, 300, "the output shape and the list of slot keys"},
 }
 
 func ceilingFor(block string) (Ceiling, bool) {
@@ -202,8 +226,8 @@ func (r Request) Check() error {
 			strings.Join(unbudgeted, ", "))
 	}
 	// The total asserted is what is sent, not the sum of the blocks.
-	if sent := r.Tokens(); len(over) > 0 || sent > Agent1Prompt {
-		return &BudgetError{Over: over, Total: sent, Max: Agent1Prompt}
+	if sent, max := r.Tokens(), ceilingTotal(r.Agent); len(over) > 0 || sent > max {
+		return &BudgetError{Over: over, Total: sent, Max: max}
 	}
 	return nil
 }
@@ -232,6 +256,6 @@ func (r Request) Report() string {
 	}
 	sent := r.Tokens()
 	fmt.Fprintf(&b, "%-10s %7d %8d %8d %6d%%  (blocks sum to %d; +%d for the separators)\n",
-		"TOTAL", len(r.Text()), sent, Agent1Prompt, 100*sent/Agent1Prompt, total, sent-total)
+		"TOTAL", len(r.Text()), sent, ceilingTotal(r.Agent), 100*sent/ceilingTotal(r.Agent), total, sent-total)
 	return b.String()
 }

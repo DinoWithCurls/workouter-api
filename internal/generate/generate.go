@@ -66,6 +66,9 @@ type Generator struct {
 
 // Call is one request and what came back.
 type Call struct {
+	// Agent is 1 for decisions and 2 for notes, so a run's tokens can be split
+	// by agent.
+	Agent   int
 	Days    []int
 	Attempt int // 0 is the first ask; each later one is a repair or a retry
 	// Sent is the request as it went out. Two runs cannot be compared when only
@@ -117,7 +120,7 @@ func (g *Generator) pair(ctx context.Context, days []int, decided []model.PlanDa
 	msgs := ask
 
 	for attempt := 0; ; attempt++ {
-		call := Call{Days: days, Attempt: attempt, Sent: msgs}
+		call := Call{Agent: 1, Days: days, Attempt: attempt, Sent: msgs}
 		for _, m := range msgs {
 			call.Content += tokens.Count(m.Content)
 		}
@@ -270,18 +273,23 @@ func (g *Generator) log(c Call) {
 	if g.Log == nil {
 		return
 	}
+	logCall(g.Log, fmt.Sprintf("days %-7v", fmt.Sprint(c.Days)), c)
+	for _, s := range c.Filled {
+		g.Log("    filled " + s)
+	}
+}
+
+// logCall is one line per call and one per finding, for either agent.
+func logCall(log func(string), label string, c Call) {
 	what := "ask"
 	if c.Attempt > 0 {
 		what = fmt.Sprintf("again %d", c.Attempt)
 	}
 	errs := validate.Errors(c.Findings)
-	g.Log(fmt.Sprintf("days %-7v %-7s content=%4d room=%4d completion=%4d (reasoning %4d, answer %4d) finish=%-6s errors=%d warnings=%d filled=%d",
-		fmt.Sprint(c.Days), what, c.Content, c.MaxTokens, c.Usage.CompletionTokens, c.Reasoning, c.Answer, c.Finish,
+	log(fmt.Sprintf("%-12s %-7s content=%4d room=%4d completion=%4d (reasoning %4d, answer %4d) finish=%-6s errors=%d warnings=%d filled=%d",
+		label, what, c.Content, c.MaxTokens, c.Usage.CompletionTokens, c.Reasoning, c.Answer, c.Finish,
 		errs, len(c.Findings)-errs, len(c.Filled)))
 	for _, f := range c.Findings {
-		g.Log("    " + f.String())
-	}
-	for _, s := range c.Filled {
-		g.Log("    filled " + s)
+		log("    " + f.String())
 	}
 }

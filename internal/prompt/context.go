@@ -35,6 +35,7 @@ var DayMuscles = map[string][]string{
 type Context struct {
 	target     int
 	rules      string
+	notesRules string
 	lib        model.Library
 	gym        model.GymProfile
 	person     string
@@ -54,6 +55,8 @@ type Context struct {
 
 type openIssue struct {
 	ID           string   `json:"id"`
+	Text         string   `json:"text"`
+	Handling     string   `json:"handling"`
 	Week         int      `json:"week"`
 	ObservedOn   []string `json:"observedOn"`
 	LoadPatterns []string `json:"loadPatterns"`
@@ -65,6 +68,7 @@ type openIssue struct {
 // escalates it -- see validate.Constraint.
 type hold struct {
 	ID           string   `json:"id"`
+	Text         string   `json:"text"`
 	Week         int      `json:"week"`
 	Scope        string   `json:"scope"`
 	Level        string   `json:"level"`
@@ -75,7 +79,7 @@ type hold struct {
 // Load reads the week. targetWeek 0 means the week is not known, and the latest
 // history is used; targetWeek 1 has no history before it.
 func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
-	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules))}
+	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), notesRules: strings.TrimSpace(string(s.NotesRules))}
 	var err error
 	if c.lib, err = s.DB.Library(ctx); err != nil {
 		return nil, fmt.Errorf("library: %w", err)
@@ -593,12 +597,20 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 // read together: the rules tell the model, this tells the repair loop.
 const MaxSteps = 1
 
-// Returning is the movements OUT FOR PAIN lists for the target week, across the
-// whole library. The renderer marks a returning exercise's note from it.
+// Returning is the movements OUT FOR PAIN lists for the target week that have
+// actually been away -- at least one week with no plan prescribing them. The
+// renderer and agent 2's facts say "back after time out" from it.
+//
+// A movement whose pain was logged LAST week has not been out: it is simply
+// next up. On 2026-09-28 both notes writers told him the incline press and
+// leg press were "back after time out" in week 6, the week straight after the
+// pain, because this counted a zero-week absence as one.
 func (c *Context) Returning() map[string]bool {
 	out := map[string]bool{}
 	for _, p := range OutForPain(c.hist, c.plans, c.target) {
-		out[p.MovementID] = true
+		if p.WeeksAway >= 1 {
+			out[p.MovementID] = true
+		}
 	}
 	return out
 }

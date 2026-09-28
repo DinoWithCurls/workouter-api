@@ -33,7 +33,10 @@ var HistoryCap = 3
 // the builder.
 type Source struct {
 	Rules []byte
-	DB    *store.DB
+	// NotesRules is agent 2's rules document, RULES_FOR_NOTES.md. Empty is
+	// fine for anything that only asks agent 1.
+	NotesRules []byte
+	DB         *store.DB
 }
 
 // BuildWeek assembles agent 1's request for one week, from the store, and

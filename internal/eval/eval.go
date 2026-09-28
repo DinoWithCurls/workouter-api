@@ -252,9 +252,9 @@ func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 			}
 			row := Row{Day: rd.DayNumber, Movement: re.PatternID, Real: re.TargetWeightKg, Gen: ge.TargetWeightKg}
 			var realOK, genOK bool
-			row.Last, row.RealMove, realOK = direction(re, f)
+			row.Last, row.RealMove, realOK = Direction(re, f)
 			var genLast *float64
-			genLast, row.GenMove, genOK = direction(ge, f)
+			genLast, row.GenMove, genOK = Direction(ge, f)
 			if row.Last == nil {
 				row.Last = genLast
 			}
@@ -283,10 +283,12 @@ func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 	return b
 }
 
-// direction is which way a prescribed load moved from the last one carried.
-// ok is false when there is no telling: no load prescribed, or history on a
-// different ladder, or history whose ladder nobody can vouch for.
-func direction(e model.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
+// Direction is which way a prescribed load moved from the last one carried:
+// Up, Hold, Down, or New for a movement with no history. last is the load it is
+// measured from. ok is false when there is no telling: no load prescribed, or
+// history on a different ladder, or history whose ladder nobody can vouch for.
+// Agent 2's facts use it too, so a note and the eval agree on what "up" means.
+func Direction(e model.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
 	c, seen := f.LastCarried[e.PatternID]
 	if !seen {
 		return nil, New, true

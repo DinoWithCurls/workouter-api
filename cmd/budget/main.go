@@ -104,7 +104,11 @@ func run(rulesPath string, week int, out, unit string, meter, reserve bool, effo
 		}
 	}
 
-	src := prompt.Source{Rules: rules, DB: db}
+	notesRules, err := os.ReadFile(prompt.NotesRulesPath)
+	if err != nil {
+		return err
+	}
+	src := prompt.Source{Rules: rules, NotesRules: notesRules, DB: db}
 	c, err := src.Load(ctx, personID, week)
 	if err != nil {
 		return err
@@ -153,6 +157,18 @@ func run(rulesPath string, week int, out, unit string, meter, reserve bool, effo
 		fmt.Fprintf(&text, "===== %s =====\n%s\n", n.label, n.req.Text())
 	}
 	req := reqs[0].req
+
+	// Agent 2 is measured on the latest real week as its decided week: every
+	// slot of it, with its own facts. A generated week has the same shape.
+	notesReq, _, notesErr := c.Notes(c.WorstCase(nil))
+	fmt.Printf("\nagent 2, notes for a whole decided week (the latest real plan stands in for it)\n")
+	fmt.Print(notesReq.Report())
+	fmt.Printf("admission = %d content + %d overhead; the gate leaves %d for reasoning and the notes\n",
+		notesReq.Tokens(), tokens.AdmissionOverhead, tpmLimit-notesReq.Tokens()-tokens.AdmissionOverhead)
+	if notesErr != nil && budgetErr == nil {
+		budgetErr = fmt.Errorf("agent 2: %w", notesErr)
+	}
+	fmt.Fprintf(&text, "===== agent 2 =====\n%s\n", notesReq.Text())
 
 	if out != "" {
 		if err := os.WriteFile(out, []byte(text.String()), 0o644); err != nil {

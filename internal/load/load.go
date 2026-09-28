@@ -169,3 +169,21 @@ func WeekFiles(p Paths) ([]WeekFile, error) {
 	})
 	return out, nil
 }
+
+// Days reads decided days from a plan (runs/*-plan.json, or a week file) or a
+// bare array of days (runs/*-decisions.json).
+func Days(path string) ([]model.PlanDay, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var p model.Plan
+	if err := json.Unmarshal(b, &p); err == nil && len(p.Days) > 0 {
+		return p.Days, nil
+	}
+	var days []model.PlanDay
+	if err := json.Unmarshal(b, &days); err == nil && len(days) > 0 {
+		return days, nil
+	}
+	return nil, fmt.Errorf("%s: neither a plan nor a list of days", path)
+}

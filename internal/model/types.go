@@ -5,6 +5,8 @@
 // needs enough of it to read the weeks that already exist on disk.
 package model
 
+import "fmt"
+
 // Pattern is one movement in the library. Cues, SpotIt and Youtube are read
 // because the file has them, and dropped by the projection: the app renders
 // those, so sending them to the model is ~8.7k tokens of nothing.
@@ -79,6 +81,10 @@ type PlanDay struct {
 	Label     string         `json:"label,omitempty"`
 	Exercises []PlanExercise `json:"exercises"`
 }
+
+// SlotKey names one slot of a week, "d3s2" for day 3's second exercise. Agent 2
+// keys its notes by it, so a note can only attach to a slot that exists.
+func SlotKey(day, slot int) string { return fmt.Sprintf("d%ds%d", day, slot) }
 
 type PlanExercise struct {
 	PatternID      string   `json:"patternId"`
