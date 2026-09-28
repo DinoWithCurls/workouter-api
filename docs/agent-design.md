@@ -40,9 +40,8 @@ proposed on 2026-09-28 and is ruled out.
 
 | tool | returns |
 |---|---|
-| `get_day_context(day_type)` | candidate movements for that day type (excluded ones removed), their implements, their last three sessions, and the ladders for those implements, as compact lines |
-| `get_limits()` | open issues and holds in force for the target week |
-| `get_decided()` | the days already decided this week, compact |
+| `get_day_context(day_type)` | everything one day type needs, in one result: candidate movements (excluded ones removed), their implements, their recent sessions, the ladders for those implements, the limits (issues and holds in force that week) that touch them, and the days already decided this week, as compact lines |
+| `get_history(movement_id, weeks)` | deeper history for one movement, when the recent sessions are not enough |
 | `check_day(day)` | the validator's findings, each naming what would pass |
 | `submit_day(day)` | stores the day if it passes every check; otherwise the findings |
 
@@ -57,12 +56,23 @@ two seconds later was refused at admission ("Used 4468, Requested 4839"), and a 
 minute later reported no cached tokens and cost the full 4.8k. Every token the loop re-sends is
 paid for, so:
 
-- few turns: coarse tools, a clean day type in about two turns (fetch, submit);
+- few turns: coarse tools, a clean day type in two turns (fetch, submit). Every extra tool
+  call is another full re-send, which is why the limits and the decided days ride in
+  `get_day_context` instead of having tools of their own;
 - small results: compact lines, no pretty JSON, only the movements in play;
 - short conversations: one per day type, state in the database;
 - `reasoning_effort: low`, and the caps above.
 
 **The number that judges every change is tokens per clean week**, reported by `cmd/eval`.
+
+**Estimate, to be replaced by the spike's measurement:** turn 1 re-sends rules (1,524),
+tool definitions (~600) and the task, ~2.4k; turn 2 adds the day context (~2k, from today's
+measured blocks), ~4.6k, and returns the day (~1.3k with reasoning). About 8-9k per clean day
+type, **25-30k per clean week**, and each fix after a refused submit costs roughly another 6-7k.
+That is the same range as the one-shot's measured 24-36k, not below a clean one-shot (~18k).
+The agent is not automatically cheaper; it gets cheaper by being refused less (enums, checks
+that name what passes) and by smaller results. Production is one week a week: ~15% of a free
+day. Development is where tokens go: an eval of three weeks is ~75-90k.
 Free tier: 30 RPM, 8,000 TPM, 1,000 RPD, 200,000 TPD.
 
 ## What it has to beat (the retired one-shot design, measured 2026-09-28)

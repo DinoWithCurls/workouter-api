@@ -50,9 +50,11 @@ go run ./cmd/validate -all          # "31 errors found, 31 pinned, 0 new, 0 gone
 ## The plan, in order (his order: backend, then local API, then EC2 + logging, then app)
 
 1. **Agent spike (B21).** A Go tool-calling loop on one day type (Push, week 5): tools
-   `get_day_context(day_type)` (candidates + their history + ladders, one compact result),
-   `get_limits()` (issues and holds as of the week), `submit_day(exercises)` (validated;
-   refused with findings that name what passes). Measure turns, tokens per turn, tokens per
+   `get_day_context(day_type)` (candidates, their recent history, ladders, the limits that
+   touch them, days already decided: one compact result) and `submit_day(exercises)`
+   (validated; refused with findings that name what passes). The Groq client needs `tools`
+   on the request and `tool_calls` / `role: tool` messages; `RULES_OF_CREATION.md`'s opener
+   ("nothing else to fetch") is rewritten for tool use. Measure turns, tokens per turn, tokens per
    clean day, and whether it calls tools sensibly. **Design for few turns:** coarse tools,
    compact line-format results, one fresh short conversation per day type, decided days kept
    server-side and summarised by a tool, not carried in the conversation. About 10-20k tokens.
