@@ -87,7 +87,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	if err != nil {
 		return nil, err
 	}
-	if c.person, err = Person(raw); err != nil {
+	if c.person, err = Person(raw, targetWeek); err != nil {
 		return nil, err
 	}
 	if c.excluded, err = ExcludedMovements(raw); err != nil {

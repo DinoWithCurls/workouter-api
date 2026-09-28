@@ -33,7 +33,16 @@ import (
 // sending would have arrived at the model on its own. Selecting means that
 // stops being true, so a new key has to be ruled on rather than discovered
 // missing at Phase 5.
-func Person(raw []byte) (string, error) {
+//
+// # As of the target week
+//
+// targetWeek dates the holds and open issues the same way Constraints does: a
+// hold from the week it was set, an issue from the week after it was reported.
+// On 2026-09-28 the first week-5 backtest sent the hold he set in week 7 --
+// "no increases" -- and the knee issue reported during week 5, and the model
+// obeyed both: it held nearly every load he had raised. 0 means the week is
+// unknown and everything is sent, which fails closed.
+func Person(raw []byte, targetWeek int) (string, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return "", fmt.Errorf("person: %w", err)
@@ -113,6 +122,7 @@ func Person(raw []byte) (string, error) {
 			Level string `json:"level"`
 			Scope string `json:"scope"`
 			Text  string `json:"text"`
+			Week  int    `json:"week"`
 		} `json:"holds"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -136,6 +146,20 @@ func Person(raw []byte) (string, error) {
 	// issue is evidence the model weighs, a hold is an instruction it follows.
 	// One line each -- the resolved movements go in the task block, filtered to
 	// the day type, where they cost a fraction of what they cost here.
+	holds := p.Holds[:0]
+	for _, h := range p.Holds {
+		if targetWeek <= 0 || h.Week <= targetWeek {
+			holds = append(holds, h)
+		}
+	}
+	issues := p.OpenIssues[:0]
+	for _, is := range p.OpenIssues {
+		if targetWeek <= 0 || is.Week+1 <= targetWeek {
+			issues = append(issues, is)
+		}
+	}
+	p.Holds, p.OpenIssues = holds, issues
+
 	if len(p.Holds) > 0 {
 		b.WriteString("\nTHE PERSON HAS ASKED FOR — their instruction, not an inference. Follow it.\n")
 		for _, h := range p.Holds {
