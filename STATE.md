@@ -8,10 +8,13 @@ page and in `../TRACKER.md`. Don't trust any number here without re-running its 
 
 ## In one line
 
-**Generation now has a measuring stick; nothing has been measured with it yet.** `cmd/eval`
-scores repeated runs against each other and backtests them against the real week, beside a
-"repeat last week unchanged" baseline. No week the model has written is one he would train,
-and the two identical-input runs of 09-16 share only 42% of their movements.
+**Loads repeat; movement choice doesn't; and the first backtest was invalid.** `cmd/eval`
+ran once for real (week 5, 3 runs, 75k tokens, `runs/20260928-194720-eval-w5-report.json`).
+When two runs chose the same movement they chose the same load 96% of the time, but they
+shared only 64% of movements (Legs 11%). Both complete runs came back clean after repairs.
+The backtest half is void: the person block sent today's "hold all loads" and the week-5
+knee issue into a week-5 prompt, so the model held nearly every load he had raised. That
+leak is fixed (`Person` is dated like the constraints). The backtest has to be re-run.
 
 ## What changed on 2026-09-28
 
@@ -31,8 +34,11 @@ and the two identical-input runs of 09-16 share only 42% of their movements.
 - **Portfolio:** `../portfolio/` (detailed write-up, 4-minute story, interview Q&A, things to
   do better) and the interactive explainer https://claude.ai/artifact/6fFgSXHVYnFBv4ehi9EL3w.
 
-Committed on `task/context-builder` on 2026-09-28, not pushed. `TRACKER.md` and
-`portfolio/` sit outside both repos, unversioned.
+- **After the first eval:** `Person(raw, targetWeek)` drops holds set after the target week
+  and issues reported in or after it (test `TestPersonIsAsOfTheTargetWeek`); `groq.Retrying`
+  also retries a dropped connection, not only a 429 (3 tests).
+
+`TRACKER.md` and `portfolio/` sit outside both repos, unversioned.
 
 ## When work resumes: check first (free, about 2 minutes)
 
@@ -53,17 +59,25 @@ to be chased.**
 Each step says what it costs. Groq's free tier allows 200k tokens a day; a generated week
 is about 19–41k.
 
-1. **First real eval (B17 → B13).** `go run ./cmd/eval -week 5 -n 3`: about 57–123k tokens,
-   ~12 minutes. That's a backtest against real week 5 and a repeatability reading in one run.
-   Name the spend to him first. This is the baseline every later change is judged against.
-2. **Repeatability (B13), one lever at a time, each followed by the same eval:**
+1. **Re-run the backtest (B17 → B13).** `go run ./cmd/eval -week 5 -n 3`: about 75k tokens
+   measured, ~15 minutes. The first run's backtest was void (see above). This is the
+   baseline every later change is judged against. Name the spend to him first.
+2. **Repeatability (B13), one lever at a time, each followed by the same eval.** The first
+   run says the spread is in *which movements*, not in loads, so levers that pin movement
+   choice come first:
    1. `-temperature 0.3 -seed 7`: no code, one eval.
-   2. Strict `json_schema` output with an enum of movement IDs: small code, removes shape
-      errors.
-   3. **Loads in code**: a progression function (reps against target, difficulty, pain flag,
-      the ladder) proposes up/hold/down, and the model receives it as a fact. The biggest
-      lever: the playground estimated it halves a week's tokens and removes 4 of 9 wrong
-      answers. Design it before building; it touches `RULES_OF_CREATION.md` §Progression.
+   2. Anchors carried forward by code (design §6: "anchors hold 3-4 weeks"), so the opening
+      compound of each day isn't re-decided; candidates ranked by staleness in code.
+   3. Every run put an assisted pull-up at 5kg assist and needed a repair: set a
+      never-logged movement's first load in code (the first-load floor already knows it).
+   4. Strict `json_schema` output with an enum of movement IDs: small code, removes shape
+      and implement errors.
+   5. **Loads in code**: a progression function (reps against target, difficulty, pain flag,
+      the ladder) proposes up/hold/down, and the model receives it as a fact. Loads already
+      repeat, so this is about *correctness* against his weeks, not repeatability: judge it
+      on the re-run backtest's "same direction" against the baseline. The playground
+      estimated it halves a week's tokens. Design before building; it touches
+      `RULES_OF_CREATION.md` §Progression.
 3. **Agent 2, the notes (B5).** Milestone 1 can't be judged without it.
 4. **Users and the profile (B6, B7).** No model spend; can go in parallel with 2–3. Design
    to confirm with him before migrating:
