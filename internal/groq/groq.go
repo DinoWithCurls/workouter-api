@@ -58,9 +58,11 @@ type Message struct {
 // Chat is a request. Anything left at its zero value is omitted, so the
 // provider default applies rather than a default invented here.
 type Chat struct {
-	Model           string          `json:"model"`
-	Messages        []Message       `json:"messages"`
-	Temperature     *float64        `json:"temperature,omitempty"`
+	Model       string    `json:"model"`
+	Messages    []Message `json:"messages"`
+	Temperature *float64  `json:"temperature,omitempty"`
+	// Seed asks for the same sample twice. Groq calls it best effort.
+	Seed            *int            `json:"seed,omitempty"`
 	MaxTokens       int             `json:"max_completion_tokens,omitempty"`
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`

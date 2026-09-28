@@ -16,12 +16,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,12 +90,12 @@ func run(week int, rulesPath, effort string, repairs int) error {
 	g := &generate.Generator{
 		Week:    c,
 		Facts:   c.Facts(),
-		LLM:     retrying{groq.New(key)},
+		LLM:     groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }},
 		Effort:  effort,
 		Repairs: repairs,
 		// Each request asks for everything the TPM gate leaves, so two cannot
 		// share a minute.
-		Wait: pace(62 * time.Second),
+		Wait: generate.Pace(62 * time.Second),
 		Log:  func(s string) { fmt.Println(s) },
 	}
 	fmt.Printf("week %d, %d pairs, reasoning_effort=%s, up to %d repairs a pair\n", week, len(c.Pairs()), effort, repairs)
@@ -156,51 +154,6 @@ func run(week int, rulesPath, effort string, repairs int) error {
 	fmt.Println("checked, not judged: loads and movement choice are enforced, but nothing here")
 	fmt.Println("says whether the week is GOOD, and coachNotes is empty until agent 2 exists.")
 	return nil
-}
-
-// pace spaces requests so each starts at least gap after the one before.
-func pace(gap time.Duration) func(context.Context) error {
-	var last time.Time
-	return func(ctx context.Context) error {
-		if !last.IsZero() {
-			if wait := gap - time.Since(last); wait > 0 {
-				select {
-				case <-time.After(wait):
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			}
-		}
-		last = time.Now()
-		return nil
-	}
-}
-
-// retrying waits out a 429 instead of losing the week to it. Anything else,
-// including a 413, is returned: a request the gate refuses on size will be
-// refused again.
-type retrying struct{ c *groq.Client }
-
-func (r retrying) Complete(ctx context.Context, chat groq.Chat) (groq.Completion, groq.RateLimits, error) {
-	for attempt := 0; ; attempt++ {
-		cctx, cancel := context.WithTimeout(ctx, 180*time.Second)
-		comp, limits, err := r.c.Complete(cctx, chat)
-		cancel()
-		var api *groq.APIError
-		if !errors.As(err, &api) || api.Status != 429 || attempt == 3 {
-			return comp, limits, err
-		}
-		wait := 20 * time.Second
-		if s, perr := strconv.ParseFloat(limits.RetryAfter, 64); perr == nil && s > 0 {
-			wait = time.Duration(s*float64(time.Second)) + time.Second
-		}
-		fmt.Printf("  429, waiting %s\n", wait.Round(time.Second))
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			return comp, limits, ctx.Err()
-		}
-	}
 }
 
 func save(path string, v any) error {

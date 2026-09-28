@@ -1,0 +1,418 @@
+// Package eval measures generated weeks against each other and against the
+// week he actually trained.
+//
+// The validator answers "can this week be trained as written". It cannot answer
+// the two questions milestone 1 turns on: does the same input give the same
+// week (repeatability), and does the week agree with the decisions he made
+// himself (a backtest). Two runs on 2026-09-16 with identical 4,656-token Push
+// prompts shared 2 of 10 exercises, and both passed every check. This package
+// is what puts a number on that.
+//
+// Everything here is arithmetic over decided days. No database, no model, no
+// filesystem: cmd/eval gathers the samples and the facts and prints the result.
+package eval
+
+import (
+	"encoding/json"
+	"math"
+	"sort"
+
+	"workouter-api/internal/model"
+	"workouter-api/internal/validate"
+)
+
+// Ratio is a fraction from 0 to 1, or NaN when there was nothing to divide.
+// NaN is written as null, which JSON can carry and NaN it cannot.
+type Ratio float64
+
+func (r Ratio) MarshalJSON() ([]byte, error) {
+	if math.IsNaN(float64(r)) {
+		return []byte("null"), nil
+	}
+	return json.Marshal(float64(r))
+}
+
+// Sample is one generated week, or as much of it as came back.
+type Sample struct {
+	Label string
+	Days  []model.PlanDay
+	// Complete is false when a pair was given up on, so some days are missing.
+	Complete bool
+	// Errors is validator errors on the days that did come back.
+	Errors int
+	// Tokens is what the run spent against the daily budget; 0 when the sample
+	// was read from a file.
+	Tokens int
+}
+
+// Clean is a week that came back whole with no validator errors: the only kind
+// cmd/generate writes out as a plan.
+func (s Sample) Clean() bool { return s.Complete && s.Errors == 0 }
+
+// DaySpread is how alike one day is across samples.
+type DaySpread struct {
+	Day int
+	// Samples is how many samples have this day.
+	Samples int
+	// Overlap is the mean pairwise Jaccard of the day's movement sets: 1 is the
+	// same movements every time, 0 is nothing in common.
+	Overlap Ratio
+	// Distinct is how many different movements the day was given across all
+	// samples. A five-slot day that is perfectly repeatable has 5.
+	Distinct int
+}
+
+// Repeatability is how alike N samples of the same week are.
+type Repeatability struct {
+	Samples  int
+	Complete int
+	Clean    int
+	Days     []DaySpread
+	// WeekOverlap is the mean pairwise Jaccard of the two weeks' movement sets,
+	// ignoring which day a movement is on but counting only the days both
+	// samples reached: a run that gave up after Push is not less repeatable
+	// for lacking Legs.
+	WeekOverlap Ratio
+	// SharedSlots counts (day, movement) pairs found in both samples of a
+	// pairing, summed over pairings; SameLoad is how many of those carried the
+	// same load. A movement both runs chose should at least get one answer.
+	SharedSlots int
+	SameLoad    int
+}
+
+// LoadAgreement is SameLoad over SharedSlots, or NaN when nothing was shared.
+func (r Repeatability) LoadAgreement() float64 { return ratio(r.SameLoad, r.SharedSlots) }
+
+// Repeat compares every sample with every other.
+func Repeat(samples []Sample) Repeatability {
+	r := Repeatability{Samples: len(samples)}
+	for _, s := range samples {
+		if s.Complete {
+			r.Complete++
+		}
+		if s.Clean() {
+			r.Clean++
+		}
+	}
+
+	days := map[int]bool{}
+	for _, s := range samples {
+		for _, d := range s.Days {
+			days[d.DayNumber] = true
+		}
+	}
+	order := make([]int, 0, len(days))
+	for d := range days {
+		order = append(order, d)
+	}
+	sort.Ints(order)
+	for _, day := range order {
+		var sets []map[string]bool
+		all := map[string]bool{}
+		for _, s := range samples {
+			if d, ok := findDay(s.Days, day); ok {
+				set := movements(d)
+				sets = append(sets, set)
+				for id := range set {
+					all[id] = true
+				}
+			}
+		}
+		r.Days = append(r.Days, DaySpread{Day: day, Samples: len(sets), Overlap: Ratio(meanPairwise(sets)), Distinct: len(all)})
+	}
+
+	sum, pairs := 0.0, 0
+	for i := range samples {
+		for j := i + 1; j < len(samples); j++ {
+			a, b := map[string]bool{}, map[string]bool{}
+			common := false
+			for _, da := range samples[i].Days {
+				db, ok := findDay(samples[j].Days, da.DayNumber)
+				if !ok {
+					continue
+				}
+				common = true
+				for id := range movements(da) {
+					a[id] = true
+				}
+				for id := range movements(db) {
+					b[id] = true
+				}
+			}
+			if common {
+				sum += jaccard(a, b)
+				pairs++
+			}
+		}
+	}
+	r.WeekOverlap = Ratio(ratioF(sum, pairs))
+
+	for i := range samples {
+		for j := i + 1; j < len(samples); j++ {
+			for _, a := range samples[i].Days {
+				b, ok := findDay(samples[j].Days, a.DayNumber)
+				if !ok {
+					continue
+				}
+				for _, ea := range a.Exercises {
+					if eb, ok := findExercise(b, ea.PatternID); ok {
+						r.SharedSlots++
+						if sameLoad(ea.TargetWeightKg, eb.TargetWeightKg) {
+							r.SameLoad++
+						}
+					}
+				}
+			}
+		}
+	}
+	return r
+}
+
+// Movement directions, relative to the last load carried before the week.
+const (
+	Up   = "up"
+	Hold = "hold"
+	Down = "down"
+	// New is a movement with no comparable load before this week.
+	New = "new"
+)
+
+// Row is one movement both weeks put on the same day.
+type Row struct {
+	Day      int
+	Movement string
+	// Last is the load it was last carried at, on the ladder both sides use;
+	// nil when there is no comparable history.
+	Last     *float64
+	Real     *float64
+	Gen      *float64
+	RealMove string
+	GenMove  string
+}
+
+// DayMatch is one day of the real week beside the generated one.
+type DayMatch struct {
+	Day     int
+	Real    []string
+	Gen     []string
+	Overlap Ratio
+}
+
+// Backtest is a generated week beside the plan he actually trained from.
+type Backtest struct {
+	Week        int
+	Days        []DayMatch
+	WeekOverlap Ratio
+	// RealSlots is the real week's (day, movement) pairs; Recalled is how many
+	// of them the generated week also put on that day.
+	RealSlots int
+	Recalled  int
+	Rows      []Row
+	// SameLoad counts rows with the same load, out of Rows.
+	SameLoad int
+	// SameMove counts rows where the generated load moved the same way his did
+	// (up, hold, down, or both new), out of MoveCompared: rows where both sides
+	// have a direction.
+	SameMove     int
+	MoveCompared int
+}
+
+// Recall is Recalled over RealSlots.
+func (b Backtest) Recall() float64 { return ratio(b.Recalled, b.RealSlots) }
+
+// LoadMatch is SameLoad over Rows.
+func (b Backtest) LoadMatch() float64 { return ratio(b.SameLoad, len(b.Rows)) }
+
+// MoveMatch is SameMove over MoveCompared.
+func (b Backtest) MoveMatch() float64 { return ratio(b.SameMove, b.MoveCompared) }
+
+// Compare puts a generated week beside the real one. f must be the facts as of
+// that week, so LastCarried is what he had lifted before it, not after.
+func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
+	b := Backtest{Week: week}
+	realSet, genSet := map[string]bool{}, map[string]bool{}
+	for _, rd := range real {
+		gd, _ := findDay(gen, rd.DayNumber)
+		rm, gm := movements(rd), movements(gd)
+		b.Days = append(b.Days, DayMatch{Day: rd.DayNumber, Real: sortedKeys(rm), Gen: sortedKeys(gm), Overlap: Ratio(jaccard(rm, gm))})
+		for id := range rm {
+			realSet[id] = true
+			b.RealSlots++
+			if gm[id] {
+				b.Recalled++
+			}
+		}
+		for id := range gm {
+			genSet[id] = true
+		}
+		for _, re := range rd.Exercises {
+			ge, ok := findExercise(gd, re.PatternID)
+			if !ok {
+				continue
+			}
+			row := Row{Day: rd.DayNumber, Movement: re.PatternID, Real: re.TargetWeightKg, Gen: ge.TargetWeightKg}
+			var realOK, genOK bool
+			row.Last, row.RealMove, realOK = direction(re, f)
+			var genLast *float64
+			genLast, row.GenMove, genOK = direction(ge, f)
+			if row.Last == nil {
+				row.Last = genLast
+			}
+			if sameLoad(re.TargetWeightKg, ge.TargetWeightKg) {
+				b.SameLoad++
+			}
+			if realOK && genOK {
+				b.MoveCompared++
+				if row.RealMove == row.GenMove {
+					b.SameMove++
+				}
+			}
+			b.Rows = append(b.Rows, row)
+		}
+	}
+	for _, gd := range gen {
+		if _, ok := findDay(real, gd.DayNumber); !ok {
+			b.Days = append(b.Days, DayMatch{Day: gd.DayNumber, Gen: sortedKeys(movements(gd))})
+			for id := range movements(gd) {
+				genSet[id] = true
+			}
+		}
+	}
+	sort.Slice(b.Days, func(i, j int) bool { return b.Days[i].Day < b.Days[j].Day })
+	b.WeekOverlap = Ratio(jaccard(realSet, genSet))
+	return b
+}
+
+// direction is which way a prescribed load moved from the last one carried.
+// ok is false when there is no telling: no load prescribed, or history on a
+// different ladder, or history whose ladder nobody can vouch for.
+func direction(e model.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
+	c, seen := f.LastCarried[e.PatternID]
+	if !seen {
+		return nil, New, true
+	}
+	if e.TargetWeightKg == nil || c.Outgrown {
+		return nil, "", false
+	}
+	first := ""
+	if impls := f.MovementImplements[e.PatternID]; len(impls) > 0 {
+		first = impls[0]
+	}
+	have, was := e.Implement, c.Implement
+	if have == "" {
+		have = first
+	}
+	if was == "" {
+		was = first
+	}
+	if have != was {
+		return nil, "", false
+	}
+	base := c.TopKg
+	if base == 0 {
+		base = c.LoadKg
+	}
+	diff := *e.TargetWeightKg - base
+	// On an assist stack a bigger number is less help from the machine's
+	// point of view and an easier set from his.
+	if f.Implements[have].Inverted {
+		diff = -diff
+	}
+	switch {
+	case math.Abs(diff) < 0.01:
+		move = Hold
+	case diff > 0:
+		move = Up
+	default:
+		move = Down
+	}
+	return &base, move, true
+}
+
+func movements(d model.PlanDay) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range d.Exercises {
+		out[e.PatternID] = true
+	}
+	return out
+}
+
+func findDay(days []model.PlanDay, n int) (model.PlanDay, bool) {
+	for _, d := range days {
+		if d.DayNumber == n {
+			return d, true
+		}
+	}
+	return model.PlanDay{}, false
+}
+
+func findExercise(d model.PlanDay, id string) (model.PlanExercise, bool) {
+	for _, e := range d.Exercises {
+		if e.PatternID == id {
+			return e, true
+		}
+	}
+	return model.PlanExercise{}, false
+}
+
+// jaccard is |a∩b| / |a∪b|. Two empty sets are identical.
+func jaccard(a, b map[string]bool) float64 {
+	union := len(a)
+	inter := 0
+	for id := range b {
+		if a[id] {
+			inter++
+		} else {
+			union++
+		}
+	}
+	if union == 0 {
+		return 1
+	}
+	return float64(inter) / float64(union)
+}
+
+// meanPairwise is the mean Jaccard over every pair of sets; NaN under two.
+func meanPairwise(sets []map[string]bool) float64 {
+	sum, n := 0.0, 0
+	for i := range sets {
+		for j := i + 1; j < len(sets); j++ {
+			sum += jaccard(sets[i], sets[j])
+			n++
+		}
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	return sum / float64(n)
+}
+
+func sameLoad(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return math.Abs(*a-*b) < 0.01
+}
+
+func ratioF(sum float64, n int) float64 {
+	if n == 0 {
+		return math.NaN()
+	}
+	return sum / float64(n)
+}
+
+func ratio(n, d int) float64 {
+	if d == 0 {
+		return math.NaN()
+	}
+	return float64(n) / float64(d)
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

@@ -54,6 +54,10 @@ type Generator struct {
 	LLM     Completer
 	Effort  string
 	Repairs int
+	// Temperature and Seed are sent only when set; nil leaves Groq's default,
+	// which is temperature 1 and no seed.
+	Temperature *float64
+	Seed        *int
 	// Wait blocks until the rate limit can take the next request. nil in tests.
 	Wait func(context.Context) error
 	// Log receives a line per call. nil is silent.
@@ -62,8 +66,11 @@ type Generator struct {
 
 // Call is one request and what came back.
 type Call struct {
-	Days      []int
-	Attempt   int // 0 is the first ask; each later one is a repair or a retry
+	Days    []int
+	Attempt int // 0 is the first ask; each later one is a repair or a retry
+	// Sent is the request as it went out. Two runs cannot be compared when only
+	// the size of what they were asked survives.
+	Sent      []groq.Message
 	Content   int
 	MaxTokens int
 	Usage     groq.Usage
@@ -110,7 +117,7 @@ func (g *Generator) pair(ctx context.Context, days []int, decided []model.PlanDa
 	msgs := ask
 
 	for attempt := 0; ; attempt++ {
-		call := Call{Days: days, Attempt: attempt}
+		call := Call{Days: days, Attempt: attempt, Sent: msgs}
 		for _, m := range msgs {
 			call.Content += tokens.Count(m.Content)
 		}
@@ -120,7 +127,10 @@ func (g *Generator) pair(ctx context.Context, days []int, decided []model.PlanDa
 				return nil, err
 			}
 		}
-		comp, _, err := g.LLM.Complete(ctx, groq.Chat{Messages: msgs, MaxTokens: call.MaxTokens, ReasoningEffort: g.Effort})
+		comp, _, err := g.LLM.Complete(ctx, groq.Chat{
+			Messages: msgs, MaxTokens: call.MaxTokens, ReasoningEffort: g.Effort,
+			Temperature: g.Temperature, Seed: g.Seed,
+		})
 		if err != nil {
 			res.Calls = append(res.Calls, call)
 			return nil, fmt.Errorf("days %v, call %d: %w", days, attempt+1, err)
