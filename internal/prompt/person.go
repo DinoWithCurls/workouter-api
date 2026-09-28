@@ -137,7 +137,7 @@ func Person(raw []byte) (string, error) {
 	// One line each -- the resolved movements go in the task block, filtered to
 	// the day type, where they cost a fraction of what they cost here.
 	if len(p.Holds) > 0 {
-		b.WriteString("\nHE HAS ASKED FOR — his instruction, not an inference. Follow it.\n")
+		b.WriteString("\nTHE PERSON HAS ASKED FOR — their instruction, not an inference. Follow it.\n")
 		for _, h := range p.Holds {
 			verb := map[string]string{
 				"hold":  "keep prescribing these, add no weight",

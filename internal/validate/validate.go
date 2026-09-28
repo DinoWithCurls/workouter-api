@@ -570,7 +570,7 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			// only that 5kg was wrong, answered 10, then 5 again, and the week
 			// was lost after three calls.
 			add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s has never been logged and %s of assist leaves %s to lift, too much of his %s for a first session; "+
+				"%s has never been logged and %s of assist leaves %s to lift, too much of a %s bodyweight for a first session; "+
 					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more",
 				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg),
 				kg(firstRungAtLeast(floor, im)))
