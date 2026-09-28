@@ -78,3 +78,21 @@ func TestRetryingReturnsA413(t *testing.T) {
 		t.Fatalf("err %v after %d calls, want one call and the error", err, calls.Load())
 	}
 }
+
+// 2026-09-28: "over capacity" (503) ended an eval run instead of being retried.
+func TestRetryingBacksOffA503(t *testing.T) {
+	retryWait = time.Millisecond
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) <= 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(okReply))
+	}))
+	defer srv.Close()
+	r := Retrying{C: &Client{Key: "k", BaseURL: srv.URL, HTTP: srv.Client()}}
+	if _, _, err := r.Complete(context.Background(), Chat{}); err != nil || calls.Load() != 3 {
+		t.Fatalf("err %v after %d calls, want success on the third", err, calls.Load())
+	}
+}
