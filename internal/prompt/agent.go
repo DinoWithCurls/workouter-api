@@ -8,6 +8,7 @@ import (
 
 	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/validate"
 )
 
 // What the agent's tools return. Since 2026-09-28 the week is planned by a
@@ -182,4 +183,38 @@ func (c *Context) opened(day int) string {
 		return ""
 	}
 	return fmt.Sprintf("OPENED %s DAYS: %s\n", strings.ToUpper(c.split[day]), strings.Join(parts, "; "))
+}
+
+// anchors is, for each day of the target week, the movement that opened every
+// day of its type in each of the weeks just before, and for how many weeks.
+// A week with no plan, or whose days of the type opened differently, ends it.
+func (c *Context) anchors() map[int]validate.Anchor {
+	out := map[int]validate.Anchor{}
+	if c.target <= 1 {
+		return out
+	}
+	for d := 1; d < len(c.split); d++ {
+		id, weeks := "", 0
+		for w := c.target - 1; w >= 1; w-- {
+			first, same := "", true
+			for _, pd := range c.plans[w].Days {
+				if pd.DayNumber <= 0 || pd.DayNumber >= len(c.split) || c.split[pd.DayNumber] != c.split[d] || len(pd.Exercises) == 0 {
+					continue
+				}
+				if first == "" {
+					first = pd.Exercises[0].PatternID
+				} else if pd.Exercises[0].PatternID != first {
+					same = false
+				}
+			}
+			if first == "" || !same || (id != "" && first != id) {
+				break
+			}
+			id, weeks = first, weeks+1
+		}
+		if weeks > 0 {
+			out[d] = validate.Anchor{ID: id, Weeks: weeks}
+		}
+	}
+	return out
 }

@@ -113,3 +113,25 @@ func TestNoHistoryNoOpenedOrSetsLines(t *testing.T) {
 		t.Errorf("week 1 should list every candidate as never trained:\n%s", s)
 	}
 }
+
+func TestAnchorsAreWhatOpenedEveryDayOfTheTypeInTheWeeksBefore(t *testing.T) {
+	c := agentFixture()
+	// w4's push days opened differently (d1 seated, d4 lateral): no anchor.
+	if a, ok := c.anchors()[1]; ok {
+		t.Errorf("push anchor %v from a week whose push days disagree", a)
+	}
+	c.plans[4].Days[2].Exercises[0].PatternID = "seated_chest_press"
+	a := c.anchors()
+	if a[1].ID != "seated_chest_press" || a[1].Weeks != 2 || a[4] != a[1] {
+		t.Errorf("push anchors %v, want seated_chest_press for 2 weeks on days 1 and 4", a)
+	}
+	if a[2].ID != "lat_pulldown" || a[2].Weeks != 1 {
+		t.Errorf("pull anchor %v: week 3 has no pull day, so it holds 1 week", a[2])
+	}
+	if _, ok := a[3]; ok {
+		t.Error("legs never opened with anything and has an anchor")
+	}
+	if f := c.Facts(); f.Anchors[1].ID != "seated_chest_press" {
+		t.Error("the validator's facts do not carry the anchors")
+	}
+}

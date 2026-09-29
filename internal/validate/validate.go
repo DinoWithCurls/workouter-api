@@ -115,7 +115,21 @@ type Facts struct {
 	// and the rules' own escape ("add reps, then take the rung") was invisible
 	// to the check. A step count is the thing the gym can actually make.
 	MaxSteps int
+
+	// Anchors is, by day number of the week being judged, the movement that
+	// opened every day of that day's type in each of the last Weeks weeks.
+	Anchors map[int]Anchor
 }
+
+// Anchor is a day type's opening compound and how long it has held. The rules
+// hold an anchor three or four weeks: it carries the progression thread.
+type Anchor struct {
+	ID    string
+	Weeks int
+}
+
+// AnchorHoldWeeks is how long an anchor holds before it may rotate out.
+const AnchorHoldWeeks = 3
 
 // Carried is a load and the ladder it was on.
 //
@@ -346,9 +360,24 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 		// A warning and not an error: it is legal, it is just not a plan.
 		key := dayKey(d)
 		if prev, ok := seenDays[key]; ok {
-			add(Warn, "variety", where, "identical to day %d — same movements, same loads", prev)
+			// Name the way out. On 2026-09-29 the agent, told day 4 copied day 1,
+			// raised two loads (illegal inside a week), was refused, and went
+			// back to the copy.
+			add(Warn, "variety", where, "identical to day %d — same movements, same loads. "+
+				"Swap one or two accessory movements for others from the list; a load may not rise inside a week, so changing numbers is not the way", prev)
 		} else {
 			seenDays[key] = d.DayNumber
+		}
+
+		// The anchor holds three or four weeks. A warning: which movement opens a
+		// day is judgement, and a pain note can be reason to move it. On
+		// 2026-09-29 the agent dropped seated_chest_press, which had opened every
+		// push day for two weeks, with the fact in front of it three times.
+		if a, ok := f.Anchors[d.DayNumber]; ok && a.Weeks < AnchorHoldWeeks && !f.Excluded[a.ID] && !blocked(a.ID, week, f) &&
+			(len(d.Exercises) == 0 || d.Exercises[0].PatternID != a.ID) {
+			add(Warn, "anchor", where,
+				"%s has opened every day of this type for %d week(s), and an anchor holds three or four; open the day with it",
+				a.ID, a.Weeks)
 		}
 
 		inDay := map[string]bool{}
@@ -518,8 +547,9 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 				continue
 			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain and was not hard",
-				e.PatternID, kg(was), kg(now))
+				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain and was not hard. "+
+					"Set targetWeightKg to %s or more; to ease off without a reason, hold the load and lower the reps",
+				e.PatternID, kg(was), kg(now), kg(last.LoadKg))
 		}
 	}
 	return out
@@ -1120,4 +1150,14 @@ func deref(f *float64) float64 {
 
 func kg(w float64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", w), "0"), ".") + "kg"
+}
+
+// blocked is whether a live constraint forbids the movement outright.
+func blocked(id string, week int, f Facts) bool {
+	for _, cs := range f.Constraints {
+		if cs.Level == LevelBlock && (week == 0 || cs.FromWeek <= week) && (cs.All || cs.Movements[id]) {
+			return true
+		}
+	}
+	return false
 }

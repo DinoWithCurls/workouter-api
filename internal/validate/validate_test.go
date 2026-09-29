@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"strings"
 	"testing"
 
 	"workouter-api/internal/model"
@@ -706,5 +707,63 @@ func TestFirstRungAtLeastNamesAPassingNumber(t *testing.T) {
 	}
 	if got := firstRungAtLeast(21, dumbbell); got != 25 {
 		t.Errorf("dumbbell 21 -> %v, want 25", got)
+	}
+}
+
+func TestAnAnchorHoldsUntilItHasHadThreeWeeks(t *testing.T) {
+	f := gym()
+	f.Anchors = map[int]Anchor{1: {ID: "incline_chest_press", Weeks: 2}}
+	opens := func(ids ...string) model.Plan {
+		var es []model.PlanExercise
+		for _, id := range ids {
+			w := 5.0
+			if id == "lat_pulldown" {
+				w = 30
+			}
+			es = append(es, model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kgp(w), Implement: map[string]string{"lat_pulldown": "pin_stack", "incline_chest_press": "dumbbell"}[id]})
+		}
+		return model.Plan{Week: 5, Days: []model.PlanDay{{DayNumber: 1, Exercises: es}}}
+	}
+	if got := count(Plan(opens("lat_pulldown", "incline_chest_press"), 5, f), "anchor"); got != 1 {
+		t.Errorf("anchor second after two weeks: %d warnings, want 1", got)
+	}
+	if got := count(Plan(opens("lat_pulldown"), 5, f), "anchor"); got != 1 {
+		t.Errorf("anchor missing after two weeks: %d warnings, want 1", got)
+	}
+	if got := count(Plan(opens("incline_chest_press", "lat_pulldown"), 5, f), "anchor"); got != 0 {
+		t.Errorf("anchor first: %d warnings, want 0", got)
+	}
+	f.Anchors[1] = Anchor{ID: "incline_chest_press", Weeks: 3}
+	if got := count(Plan(opens("lat_pulldown"), 5, f), "anchor"); got != 0 {
+		t.Errorf("three weeks held, free to rotate: %d warnings, want 0", got)
+	}
+	f.Anchors[1] = Anchor{ID: "incline_chest_press", Weeks: 1}
+	f.Excluded = map[string]bool{"incline_chest_press": true}
+	if got := count(Plan(opens("lat_pulldown"), 5, f), "anchor"); got != 0 {
+		t.Errorf("an excluded anchor: %d warnings, want 0", got)
+	}
+	for _, fs := range [][]Finding{Plan(opens("lat_pulldown"), 5, f)} {
+		for _, x := range fs {
+			if x.Check == "anchor" && x.Severity != Warn {
+				t.Errorf("anchor is judgement and must only warn: %v", x)
+			}
+		}
+	}
+}
+
+// A refusal names the number that passes. On 2026-09-29 "calf_raise drops 15kg
+// -> 0kg" was refused twice with no number, and the day was lost.
+func TestAReductionNamesTheLoadThatPasses(t *testing.T) {
+	f := gym()
+	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
+	p := slot(5, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(20), Implement: "pin_stack"})
+	var msg string
+	for _, x := range Plan(p, 5, f) {
+		if x.Check == "reduction" {
+			msg = x.Message
+		}
+	}
+	if !strings.Contains(msg, "Set targetWeightKg to 30kg or more") {
+		t.Errorf("reduction message does not name what passes: %q", msg)
 	}
 }

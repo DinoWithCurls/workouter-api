@@ -492,6 +492,7 @@ func (c *Context) Facts() validate.Facts {
 	f.LastCarried = c.lastCarried()
 	f.MaxSteps = MaxSteps
 	f.BodyweightKg = c.bodyweight
+	f.Anchors = c.anchors()
 	return f
 }
 
