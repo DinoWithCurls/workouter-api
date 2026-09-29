@@ -50,9 +50,39 @@ func New(key string) *Client {
 }
 
 // Message is one turn. Content is the whole payload; nothing here streams.
+//
+// An assistant turn that calls a tool carries ToolCalls and may have empty
+// Content; the reply to it is a "tool" turn naming the call it answers.
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+// Tool is one function the model may call. Parameters is a JSON schema.
+// Groq documents no constrained decoding for tool arguments on gpt-oss, so an
+// enum here steers the model and the check behind the tool is still the gate.
+type Tool struct {
+	Type     string       `json:"type"`
+	Function ToolFunction `json:"function"`
+}
+
+type ToolFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+// ToolCall is the model asking for one function. Arguments is a JSON string,
+// as the model wrote it, and may not parse.
+type ToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 // Chat is a request. Anything left at its zero value is omitted, so the
@@ -67,6 +97,9 @@ type Chat struct {
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
 	Stop            []string        `json:"stop,omitempty"`
+	Tools           []Tool          `json:"tools,omitempty"`
+	// ToolChoice is "auto", "none" or "required"; empty leaves the default.
+	ToolChoice string `json:"tool_choice,omitempty"`
 }
 
 // Usage is the point of the exercise. PromptTokens is the number that retires
@@ -95,12 +128,13 @@ type TokenDetails struct {
 
 // Completion is the flattened reply: one choice, because n is never set.
 type Completion struct {
-	ID           string `json:"id"`
-	Model        string `json:"model"`
-	Content      string `json:"content"`
-	Reasoning    string `json:"reasoning,omitempty"`
-	FinishReason string `json:"finishReason"`
-	Usage        Usage  `json:"usage"`
+	ID           string     `json:"id"`
+	Model        string     `json:"model"`
+	Content      string     `json:"content"`
+	Reasoning    string     `json:"reasoning,omitempty"`
+	ToolCalls    []ToolCall `json:"toolCalls,omitempty"`
+	FinishReason string     `json:"finishReason"`
+	Usage        Usage      `json:"usage"`
 }
 
 // APIError is a non-2xx reply, carrying the upstream body untouched.
@@ -149,8 +183,9 @@ type chatResponse struct {
 	Choices []struct {
 		FinishReason string `json:"finish_reason"`
 		Message      struct {
-			Content   string `json:"content"`
-			Reasoning string `json:"reasoning"`
+			Content   string     `json:"content"`
+			Reasoning string     `json:"reasoning"`
+			ToolCalls []ToolCall `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
 	Usage Usage `json:"usage"`
@@ -218,6 +253,7 @@ func (c *Client) Complete(ctx context.Context, chat Chat) (Completion, RateLimit
 		Model:        parsed.Model,
 		Content:      parsed.Choices[0].Message.Content,
 		Reasoning:    parsed.Choices[0].Message.Reasoning,
+		ToolCalls:    parsed.Choices[0].Message.ToolCalls,
 		FinishReason: parsed.Choices[0].FinishReason,
 		Usage:        parsed.Usage,
 	}, limits, nil

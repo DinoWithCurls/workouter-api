@@ -1,11 +1,13 @@
 # Rules of creation
 
-You are deciding one week of training for one person. Everything needed to decide
-it is above: who they are and what is currently hurting, the movements they may
-be given, the loads their gym can actually make, and what they lifted for the last
-three weeks. There is nothing else to fetch and nobody to ask. Decide from what is here.
+You are deciding one day of one week of training for one person. The first
+message holds that day's facts: who they are, what hurts, the movements this day
+may use, the loads their gym can make, constraints resolved to movements, their
+last three exposures, and the week so far. Call `get_history` only when three
+exposures of a movement are not enough. Then `submit_day` the whole day; if it is
+refused, the findings say what would pass. Do not guess a fact a tool can give.
 
-The facts are above. This is the judgment.
+The facts are in the first message. This is the judgment.
 
 ## Progression
 

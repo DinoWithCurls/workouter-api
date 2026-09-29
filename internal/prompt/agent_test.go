@@ -1,0 +1,115 @@
+package prompt
+
+import (
+	"strings"
+	"testing"
+
+	"workouter-api/internal/model"
+	"workouter-api/internal/store"
+)
+
+func agentFixture() *Context {
+	pat := func(id, muscle string) model.Pattern { return model.Pattern{ID: id, Muscle: muscle, Name: id} }
+	d := func(w int, id string, sets int) store.Digest {
+		return store.Digest{Week: w, MovementID: id, Reps: make([]int, sets), Exposures: 1}
+	}
+	day := func(n int, ids ...string) model.PlanDay {
+		pd := model.PlanDay{DayNumber: n}
+		for _, id := range ids {
+			pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: id})
+		}
+		return pd
+	}
+	return &Context{
+		target: 5,
+		lib: model.Library{Patterns: []model.Pattern{
+			pat("seated_chest_press", "chest"), pat("dumbbell_fly", "chest"), pat("cable_crossover", "chest"),
+			pat("lateral_raise", "shoulders"), pat("lat_pulldown", "back"), pat("leg_press", "legs"),
+		}},
+		gym: model.GymProfile{
+			Implements: map[string]model.Implement{"pin_stack": {Rungs: []float64{5}, BeyondStep: 5}, "dumbbell": {Rungs: []float64{2.5}, BeyondStep: 2.5}},
+			Movements: map[string][]string{
+				"seated_chest_press": {"pin_stack"}, "dumbbell_fly": {"dumbbell"}, "cable_crossover": {"pin_stack"},
+				"lateral_raise": {"dumbbell", "pin_stack"}, "lat_pulldown": {"pin_stack"}, "leg_press": {"pin_stack"},
+			},
+		},
+		excluded: map[string]bool{"cable_crossover": true},
+		split:    []string{"", "push", "pull", "legs", "push"},
+		budget:   map[int]int{1: 5, 4: 5},
+		hist: map[string][]store.Digest{
+			"seated_chest_press": {d(2, "seated_chest_press", 3), d(3, "seated_chest_press", 3), d(4, "seated_chest_press", 3)},
+			"lateral_raise":      {d(4, "lateral_raise", 3)},
+			"lat_pulldown":       {d(3, "lat_pulldown", 4)},
+			"leg_press":          {d(1, "leg_press", 9)},
+		},
+		plans: map[int]model.Plan{
+			2: {Days: []model.PlanDay{day(1, "lateral_raise"), day(2, "lat_pulldown")}},
+			3: {Days: []model.PlanDay{day(1, "seated_chest_press"), day(4, "seated_chest_press")}},
+			4: {Days: []model.PlanDay{day(1, "seated_chest_press"), day(2, "lat_pulldown"), day(4, "lateral_raise")}},
+			5: {Days: []model.PlanDay{day(1, "dumbbell_fly")}}, // the target week itself: never shown
+		},
+	}
+}
+
+func TestCandidatesAreTheDayTypesMovementsLessExcluded(t *testing.T) {
+	c := agentFixture()
+	mv, im := c.Candidates(1)
+	if got := strings.Join(mv, ","); got != "dumbbell_fly,lateral_raise,seated_chest_press" {
+		t.Errorf("push candidates %s", got)
+	}
+	if got := strings.Join(im, ","); got != "dumbbell,pin_stack" {
+		t.Errorf("implements %s", got)
+	}
+	if mv, _ := c.Candidates(0); mv != nil {
+		t.Error("day 0 has candidates")
+	}
+	if mv, _ := c.Candidates(9); mv != nil {
+		t.Error("a day past the schedule has candidates")
+	}
+}
+
+func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
+	c := agentFixture()
+	decided := []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{{PatternID: "dumbbell_fly"}, {PatternID: "seated_chest_press"}}}}
+	s, err := c.DayContext(4, decided)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"DAY 4 of week 5: Push, 5 exercises.",
+		// The anchor, by week and day, from the plans before the target only.
+		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
+		"NEVER TRAINED: dumbbell_fly\n",
+		"Never-trained movements already in this week's decided days: 1\n",
+		// Weeks 3-4 only: week 2's chest sets and week 1's leg press are out.
+		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in:\n%s", want, s)
+		}
+	}
+	// 2026-09-29: "welcome for variety" here made a day of five new movements.
+	for _, bad := range []string{"welcome", "variety", "cable_crossover"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("day context says %q", bad)
+		}
+	}
+	if _, err := c.DayContext(0, nil); err == nil {
+		t.Error("day 0 gave a context")
+	}
+}
+
+func TestNoHistoryNoOpenedOrSetsLines(t *testing.T) {
+	c := agentFixture()
+	c.target, c.plans, c.hist = 1, nil, map[string][]store.Digest{}
+	s, err := c.DayContext(1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s, "OPENED") || strings.Contains(s, "SETS PER MUSCLE") {
+		t.Errorf("week 1 claims a past:\n%s", s)
+	}
+	if !strings.Contains(s, "NEVER TRAINED: seated_chest_press, dumbbell_fly, lateral_raise\n") {
+		t.Errorf("week 1 should list every candidate as never trained:\n%s", s)
+	}
+}

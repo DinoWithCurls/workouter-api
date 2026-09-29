@@ -618,11 +618,21 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 			t.Errorf("%vkg of assist: %d findings, want 0", a, got)
 		}
 	}
+	// Assist at or past bodyweight leaves nothing to lift (2026-09-29: 100kg on
+	// a 91kg person), first prescription or not.
+	for _, a := range []float64{91, 100} {
+		if got := count(Plan(at(a), 7, f), "first-load"); got != 1 {
+			t.Errorf("%vkg of assist at 91kg: %d findings, want 1", a, got)
+		}
+	}
 	// Once it has been logged it is no longer a first prescription, and the
 	// ordinary comparison checks take over.
 	f.LastCarried = map[string]Carried{"pull_up": {LoadKg: 10, Implement: "assist_stack"}}
 	if got := count(Plan(at(5), 7, f), "first-load"); got != 0 {
 		t.Errorf("a movement with history: %d first-load findings, want 0", got)
+	}
+	if got := count(Plan(at(100), 7, f), "first-load"); got != 1 {
+		t.Errorf("100kg of assist with history: %d findings, want 1", got)
 	}
 	// A normal ladder is never touched by this check.
 	f.LastCarried = nil

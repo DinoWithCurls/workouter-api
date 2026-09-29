@@ -150,7 +150,7 @@ func (g *Generator) pair(ctx context.Context, days []int, decided []model.PlanDa
 					got[i].Label = g.Week.Label(got[i].DayNumber)
 				}
 			}
-			call.Filled = fill(got, g.Facts)
+			call.Filled = Fill(got, g.Facts)
 			call.Findings = append(shape(got, days), validate.Days(got, g.Week.Target(), g.Facts)...)
 		}
 		res.Calls = append(res.Calls, call)
@@ -172,14 +172,14 @@ func (g *Generator) pair(ctx context.Context, days []int, decided []model.PlanDa
 	}
 }
 
-// fill sets the implement on every slot whose movement loads only one way.
+// Fill sets the implement on every slot whose movement loads only one way.
 //
 // That field carries no decision -- a seated leg curl is a pin stack whatever a
 // reply says -- and what is mechanical is code's (§6). Both pair-built weeks on
 // 2026-09-15 named plate_loaded for seated_leg_curl, which loads only on a pin
 // stack; it was four of their five errors. A movement with a real choice of
 // implement is left to the model and to the validator.
-func fill(days []model.PlanDay, f validate.Facts) []string {
+func Fill(days []model.PlanDay, f validate.Facts) []string {
 	var changed []string
 	for di := range days {
 		for ei := range days[di].Exercises {

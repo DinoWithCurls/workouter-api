@@ -46,6 +46,8 @@ type Context struct {
 	bodyweight float64
 	hist       map[string][]store.Digest
 	plans      map[int]model.Plan
+	// db serves what a tool fetches beyond the first read: deeper history.
+	db *store.DB
 
 	// split is the day type by day number; split[0] is unused.
 	split []string
@@ -79,7 +81,7 @@ type hold struct {
 // Load reads the week. targetWeek 0 means the week is not known, and the latest
 // history is used; targetWeek 1 has no history before it.
 func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
-	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), notesRules: strings.TrimSpace(string(s.NotesRules))}
+	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), notesRules: strings.TrimSpace(string(s.NotesRules)), db: s.DB}
 	var err error
 	if c.lib, err = s.DB.Library(ctx); err != nil {
 		return nil, fmt.Errorf("library: %w", err)

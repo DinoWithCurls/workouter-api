@@ -554,11 +554,20 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			if e.TargetWeightKg == nil {
 				continue
 			}
-			if _, logged := f.LastCarried[e.PatternID]; logged {
-				continue
-			}
 			im, name := resolveImplement(e.Implement, e.PatternID, f)
 			if name == "" || !im.Inverted {
+				continue
+			}
+			// Assist at or above bodyweight leaves nothing to lift. On 2026-09-29
+			// the agent, told a first dip needed 60kg of assist or more, set 100
+			// on a 91kg person, and nothing refused it.
+			if f.BodyweightKg > 0 && *e.TargetWeightKg >= f.BodyweightKg {
+				add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
+					"%s: %s of assist is at least the %s bodyweight and leaves nothing to lift. Set targetWeightKg below %s",
+					e.PatternID, kg(*e.TargetWeightKg), kg(f.BodyweightKg), kg(f.BodyweightKg))
+				continue
+			}
+			if _, logged := f.LastCarried[e.PatternID]; logged {
 				continue
 			}
 			real := f.BodyweightKg - *e.TargetWeightKg
@@ -571,9 +580,9 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			// was lost after three calls.
 			add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 				"%s has never been logged and %s of assist leaves %s to lift, too much of a %s bodyweight for a first session; "+
-					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more",
+					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more, and below %s",
 				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg),
-				kg(firstRungAtLeast(floor, im)))
+				kg(firstRungAtLeast(floor, im)), kg(f.BodyweightKg))
 		}
 	}
 	return out

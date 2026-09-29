@@ -1,0 +1,185 @@
+package prompt
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"workouter-api/internal/model"
+	"workouter-api/internal/store"
+)
+
+// What the agent's tools return. Since 2026-09-28 the week is planned by a
+// model that fetches its facts through tools (docs/agent-design.md); these are
+// the same blocks the one-shot request carried, served on request instead of
+// stuffed into one prompt. Rules are not among them: they go in whole, in the
+// system prompt, because a rule the model did not think to fetch fails silently.
+
+// Rules is RULES_OF_CREATION.md as read, for the system prompt.
+func (c *Context) Rules() string { return c.rules }
+
+// Days is the training days of the week, 1..N.
+func (c *Context) Days() []int {
+	out := make([]int, 0, len(c.split)-1)
+	for d := 1; d < len(c.split); d++ {
+		out = append(out, d)
+	}
+	return out
+}
+
+// Budget is how many exercises a day holds.
+func (c *Context) Budget(day int) int { return c.budget[day] }
+
+// Candidates is every movement a day may use: its day type's muscle groups,
+// excluded movements removed, read from the store on every run. A movement
+// appended to the library reaches the agent with no code change.
+func (c *Context) Candidates(day int) (movements, implements []string) {
+	if day <= 0 || day >= len(c.split) {
+		return nil, nil
+	}
+	lib, gym, _, _ := c.filter(DayMuscles[c.split[day]])
+	seen := map[string]bool{}
+	for _, p := range lib.Patterns {
+		if c.excluded[p.ID] {
+			continue
+		}
+		movements = append(movements, p.ID)
+		for _, im := range gym.Movements[p.ID] {
+			if !seen[im] {
+				seen[im] = true
+				implements = append(implements, im)
+			}
+		}
+	}
+	sort.Strings(movements)
+	sort.Strings(implements)
+	return movements, implements
+}
+
+// DayContext is get_day_context: everything one day needs, in one result, so a
+// clean day is two turns (fetch, submit). Every extra tool call re-sends the
+// whole conversation, which is why the limits and the decided days ride here
+// instead of having tools of their own.
+func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
+	if day <= 0 || day >= len(c.split) {
+		return "", fmt.Errorf("day %d is not in the schedule (days 1-%d)", day, len(c.split)-1)
+	}
+	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
+	var b strings.Builder
+	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
+	b.WriteString(weekState(c.split, []int{day}, decided))
+	b.WriteString(c.constraintText(ids))
+	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
+	b.WriteString(c.opened(day))
+	b.WriteString(c.neverTrained(lib, decided))
+	b.WriteString(c.muscleSets())
+	for _, s := range []string{c.person, ProjectLibrary(lib, gym, c.excluded), Ladders(gym), History(hist, c.lib.ByID(), c.gym.Movements)} {
+		if s = strings.TrimSpace(s); s != "" {
+			b.WriteString("\n" + s + "\n")
+		}
+	}
+	return b.String(), nil
+}
+
+// MovementHistory is get_history: one movement's last `weeks` exposures before
+// the target week, for when the three in the day context are not enough.
+func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (string, error) {
+	if _, ok := c.lib.ByID()[id]; !ok {
+		return "", fmt.Errorf("no movement %q", id)
+	}
+	if weeks <= 0 || weeks > 12 {
+		weeks = 6
+	}
+	if c.db == nil || c.target == 1 {
+		return "no history", nil
+	}
+	all, err := c.db.History(ctx, weeks, c.target-1)
+	if err != nil {
+		return "", err
+	}
+	if len(all[id]) == 0 {
+		return id + ": never trained", nil
+	}
+	return strings.TrimSpace(History(map[string][]store.Digest{id: all[id]}, c.lib.ByID(), c.gym.Movements)), nil
+}
+
+// neverTrained names the candidates with no history at all, and how many of
+// them the week's decided days already use. Facts only: the rules say how many
+// new movements a week takes and how a first session is loaded. On 2026-09-29
+// this line said "welcome for variety" and the model built a day of five new
+// movements, dropping every lift he was progressing.
+func (c *Context) neverTrained(lib model.Library, decided []model.PlanDay) string {
+	var ids []string
+	for _, p := range lib.Patterns {
+		if !c.excluded[p.ID] && len(c.hist[p.ID]) == 0 {
+			ids = append(ids, p.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	used := map[string]bool{}
+	for _, d := range decided {
+		for _, e := range d.Exercises {
+			if len(c.hist[e.PatternID]) == 0 {
+				used[e.PatternID] = true
+			}
+		}
+	}
+	return fmt.Sprintf("NEVER TRAINED: %s\nNever-trained movements already in this week's decided days: %d\n", strings.Join(ids, ", "), len(used))
+}
+
+// muscleSets is the whole body's working sets per muscle group over the two
+// weeks before the target, so a day can see what the week has been starving.
+func (c *Context) muscleSets() string {
+	if c.target <= 1 {
+		return ""
+	}
+	byID := c.lib.ByID()
+	sets := map[string]int{}
+	for id, rows := range c.hist {
+		for _, r := range rows {
+			if r.Week >= c.target-2 && r.Week < c.target {
+				n := r.Exposures
+				if n < 1 {
+					n = 1
+				}
+				sets[byID[id].Muscle] += len(r.Reps) * n
+			}
+		}
+	}
+	var parts []string
+	for _, m := range []string{"chest", "shoulders", "back", "arms", "forearms", "legs", "core", "cardio"} {
+		parts = append(parts, fmt.Sprintf("%s %d", m, sets[m]))
+	}
+	return fmt.Sprintf("SETS PER MUSCLE, weeks %d-%d: %s\n", c.target-2, c.target-1, strings.Join(parts, ", "))
+}
+
+// opened is which movement opened this day type in each of the last three
+// weeks: the anchor the rules say holds for three or four weeks. The history
+// lines cannot show it; they merge a week's days and say nothing of order. On
+// 2026-09-29 the agent dropped seated_chest_press, which had opened every push
+// day since week 3.
+func (c *Context) opened(day int) string {
+	var parts []string
+	for w := c.target - 3; w < c.target; w++ {
+		p, ok := c.plans[w]
+		if !ok {
+			continue
+		}
+		var first []string
+		for _, d := range p.Days {
+			if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] && len(d.Exercises) > 0 {
+				first = append(first, fmt.Sprintf("d%d %s", d.DayNumber, d.Exercises[0].PatternID))
+			}
+		}
+		if len(first) > 0 {
+			parts = append(parts, fmt.Sprintf("w%d %s", w, strings.Join(first, ", ")))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("OPENED %s DAYS: %s\n", strings.ToUpper(c.split[day]), strings.Join(parts, "; "))
+}

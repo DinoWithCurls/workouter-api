@@ -1,0 +1,310 @@
+// Package agent is the planning agent: a model with tools over the store that
+// decides one training day per conversation (docs/agent-design.md).
+//
+// The model decides; this package serves the tools, runs them one at a time
+// (gpt-oss-120b on Groq does not make parallel calls), and refuses a day that
+// breaks a check. When the model gets something wrong the fix is a better tool
+// result or a check whose message names what would pass, never moving the
+// decision in here.
+//
+// Tokens are the budget. Each turn re-sends the whole conversation, so: one
+// fresh conversation per day that opens with the day's facts, the decided days
+// held here and summarised in those facts rather than carried along, and the conversation ends the
+// moment a submit is accepted. The model's reasoning is not sent back; that
+// saves its tokens on every later turn, and whether the model misses it is one
+// of the things the spike measures.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"workouter-api/internal/generate"
+	"workouter-api/internal/groq"
+	"workouter-api/internal/model"
+	"workouter-api/internal/tokens"
+	"workouter-api/internal/validate"
+)
+
+// Week is what the tools read. *prompt.Context is one.
+type Week interface {
+	Target() int
+	Label(day int) string
+	Budget(day int) int
+	Rules() string
+	Candidates(day int) (movements, implements []string)
+	DayContext(day int, decided []model.PlanDay) (string, error)
+	MovementHistory(ctx context.Context, id string, weeks int) (string, error)
+}
+
+type Completer interface {
+	Complete(context.Context, groq.Chat) (groq.Completion, groq.RateLimits, error)
+}
+
+// tpm is the free tier's gate: prompt plus max_completion_tokens, checked
+// before the model runs.
+const tpm = 8000
+
+type Agent struct {
+	Week   Week
+	Facts  validate.Facts
+	LLM    Completer
+	Effort string
+	// MaxOut caps max_completion_tokens. Reasoning spends from it before the
+	// tool call is written; too little and Groq answers 400 tool_use_failed.
+	MaxOut int
+	// MaxTurns ends a conversation that is not converging.
+	MaxTurns int
+	// Cap is the most a run may spend, across every day it plans; a turn that
+	// could take it past the cap is not sent. 0 is no cap. Added 2026-09-29,
+	// when a day stuck on a refusal it could not satisfy spent 10k before it
+	// was stopped by hand.
+	Cap   int
+	Spent int
+	Log   func(string)
+}
+
+// Turn is one request and what came of it.
+type Turn struct {
+	N         int
+	Estimate  int // local count of what was sent, tools included
+	MaxTokens int
+	Usage     groq.Usage
+	Reasoning int
+	Finish    string
+	Tool      string
+	Args      string
+	Result    string
+	ResultTok int
+	Findings  []validate.Finding
+	Err       string
+}
+
+// Day is one conversation's outcome.
+type Day struct {
+	Day      model.PlanDay
+	Accepted bool
+	Turns    []Turn
+	Messages []groq.Message
+}
+
+func (d Day) Tokens() int {
+	n := 0
+	for _, t := range d.Turns {
+		n += t.Usage.TotalTokens
+	}
+	return n
+}
+
+// Plan decides one day. decided is the days of this week already accepted.
+func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day, error) {
+	var out Day
+	movements, implements := a.Week.Candidates(day)
+	if len(movements) == 0 {
+		return out, fmt.Errorf("day %d: no candidate movements", day)
+	}
+	// The day's facts go in the first message. Every day needs all of them, so
+	// a turn spent fetching them bought nothing and cost the whole prompt again
+	// (2.3k a day, measured 2026-09-29). Ruled by him that day. The tools are
+	// for what a day may or may not need, and for the gate.
+	dayCtx, err := a.Week.DayContext(day, decided)
+	if err != nil {
+		return out, err
+	}
+	tools := toolDefs(movements, implements)
+	toolTok := 0
+	if raw, err := json.Marshal(tools); err == nil {
+		toolTok = tokens.Count(string(raw))
+	}
+	msgs := []groq.Message{
+		{Role: "system", Content: a.Week.Rules()},
+		{Role: "user", Content: dayCtx},
+	}
+	maxTurns := a.MaxTurns
+	if maxTurns <= 0 {
+		maxTurns = 6
+	}
+	lastRefusal, warned := "", false
+	for n := 1; n <= maxTurns; n++ {
+		t := Turn{N: n, Estimate: toolTok + tokens.AdmissionOverhead + 16*len(msgs)}
+		for _, m := range msgs {
+			t.Estimate += tokens.Count(m.Content)
+			for _, c := range m.ToolCalls {
+				t.Estimate += tokens.Count(c.Function.Name+c.Function.Arguments) + 8
+			}
+		}
+		t.MaxTokens = min(a.MaxOut, tpm-t.Estimate)
+		if a.Cap > 0 && a.Spent+t.Estimate+t.MaxTokens > a.Cap {
+			out.Messages = msgs
+			return out, fmt.Errorf("day %d turn %d: %d spent, and this turn could take up to %d more, past the %d cap", day, n, a.Spent, t.Estimate+t.MaxTokens, a.Cap)
+		}
+		if t.MaxTokens < 800 {
+			out.Messages = msgs
+			return out, fmt.Errorf("day %d turn %d: %d tokens sent leaves %d for the reply; stopping before a refusal", day, n, t.Estimate, t.MaxTokens)
+		}
+		comp, _, err := a.LLM.Complete(ctx, groq.Chat{
+			Messages: msgs, Tools: tools, ToolChoice: "required",
+			MaxTokens: t.MaxTokens, ReasoningEffort: a.Effort,
+		})
+		if err != nil {
+			var api *groq.APIError
+			if errors.As(err, &api) && api.Status == 400 && strings.Contains(api.Body, "tool_use_failed") {
+				// The model wrote a call that did not parse. Sampled, so the same
+				// request can succeed; it counts as a turn and is logged.
+				t.Err = err.Error()
+				out.Turns = append(out.Turns, t)
+				a.log(day, t)
+				continue
+			}
+			out.Messages = msgs
+			return out, fmt.Errorf("day %d turn %d: %w", day, n, err)
+		}
+		t.Usage, t.Finish, t.Reasoning = comp.Usage, comp.FinishReason, tokens.Count(comp.Reasoning)
+		a.Spent += comp.Usage.TotalTokens
+
+		if len(comp.ToolCalls) == 0 {
+			t.Err = "no tool call"
+			out.Turns = append(out.Turns, t)
+			a.log(day, t)
+			msgs = append(msgs, groq.Message{Role: "assistant", Content: comp.Content},
+				groq.Message{Role: "user", Content: "Call a tool. When the day is decided, call submit_day."})
+			continue
+		}
+		// One call at a time; any extra is dropped unanswered, which the API
+		// allows only if it is not echoed back, so keep the first alone.
+		call := comp.ToolCalls[0]
+		t.Tool, t.Args = call.Function.Name, call.Function.Arguments
+		result, accepted, pd, findings := a.run(ctx, day, decided, call)
+		// A day that passes with warnings goes back once. Warnings are the
+		// checks that are judgement, not arithmetic (a day that copies the other
+		// day of its type), so they do not refuse; but on 2026-09-29 an accepted
+		// day 4 was an exact copy of day 1, and the model never saw the warning
+		// because the conversation ended on accept. Submitting again as it is
+		// keeps it: the model decides, informed.
+		if accepted && !warned && len(findings) > validate.Errors(findings) {
+			warned, accepted = true, false
+			var b strings.Builder
+			b.WriteString("not stored yet. It passes every check, with these warnings:\n")
+			for _, f := range findings {
+				if f.Severity == validate.Warn {
+					fmt.Fprintf(&b, "- %s: %s\n", f.Where, f.Message)
+				}
+			}
+			b.WriteString("Change it, or submit it again as it is to keep it.")
+			result = b.String()
+		}
+		t.Result, t.ResultTok, t.Findings = result, tokens.Count(result), findings
+		out.Turns = append(out.Turns, t)
+		a.log(day, t)
+		if accepted {
+			out.Day, out.Accepted = pd, true
+			out.Messages = msgs
+			return out, nil
+		}
+		// The same slots refused for the same reason twice running is not
+		// converging, and every further turn re-sends the whole conversation.
+		if k := refusalKey(findings); k != "" && k == lastRefusal {
+			out.Messages = msgs
+			return out, fmt.Errorf("day %d: refused twice for the same thing (%s); stopping", day, k)
+		} else {
+			lastRefusal = k
+		}
+		msgs = append(msgs,
+			groq.Message{Role: "assistant", Content: comp.Content, ToolCalls: []groq.ToolCall{call}},
+			groq.Message{Role: "tool", ToolCallID: call.ID, Content: result})
+	}
+	out.Messages = msgs
+	return out, fmt.Errorf("day %d: no accepted submit in %d turns", day, maxTurns)
+}
+
+// run executes one tool call and returns what goes back to the model.
+func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call groq.ToolCall) (string, bool, model.PlanDay, []validate.Finding) {
+	var zero model.PlanDay
+	switch call.Function.Name {
+	case "get_history":
+		var args struct {
+			MovementID string `json:"movement_id"`
+			Weeks      int    `json:"weeks"`
+		}
+		if err := json.Unmarshal([]byte(call.Function.Arguments), &args); err != nil {
+			return "error: arguments are not valid JSON: " + err.Error(), false, zero, nil
+		}
+		s, err := a.Week.MovementHistory(ctx, args.MovementID, args.Weeks)
+		if err != nil {
+			return "error: " + err.Error(), false, zero, nil
+		}
+		return s, false, zero, nil
+	case "submit_day":
+		return a.submit(day, decided, call.Function.Arguments)
+	}
+	return fmt.Sprintf("error: no tool %q; the tools are get_history and submit_day", call.Function.Name), false, zero, nil
+}
+
+// submit is the gate. The day is judged with the week's decided days beside it,
+// so a check that spans days (a load going up inside a week) sees them, and
+// only this day's findings are returned.
+func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bool, model.PlanDay, []validate.Finding) {
+	var args struct {
+		Exercises []model.PlanExercise `json:"exercises"`
+	}
+	pd := model.PlanDay{DayNumber: day, Label: a.Week.Label(day)}
+	if err := json.Unmarshal([]byte(raw), &args); err != nil {
+		return "refused: arguments are not valid JSON: " + err.Error(), false, pd, nil
+	}
+	pd.Exercises = args.Exercises
+	week := append(append([]model.PlanDay{}, decided...), pd)
+	filled := generate.Fill(week[len(week)-1:], a.Facts)
+	var mine []validate.Finding
+	where := fmt.Sprintf("day %d", day)
+	for _, f := range validate.Days(week, a.Week.Target(), a.Facts) {
+		if f.Where == where || strings.HasPrefix(f.Where, where+" ") {
+			mine = append(mine, f)
+		}
+	}
+	if n := len(args.Exercises); n != a.Week.Budget(day) && a.Week.Budget(day) > 0 {
+		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "shape", Where: where,
+			Message: fmt.Sprintf("has %d exercises; this day holds %d", n, a.Week.Budget(day))})
+	}
+	if validate.Errors(mine) == 0 {
+		msg := "accepted"
+		if len(filled) > 0 {
+			msg += "; implement filled where only one is legal: " + strings.Join(filled, "; ")
+		}
+		return msg, true, pd, mine
+	}
+	var b strings.Builder
+	b.WriteString("refused. Fix these and submit the whole day again:\n")
+	for _, f := range mine {
+		if f.Severity == validate.Error {
+			fmt.Fprintf(&b, "- %s: %s\n", f.Where, f.Message)
+		}
+	}
+	return b.String(), false, pd, mine
+}
+
+func (a *Agent) log(day int, t Turn) {
+	if a.Log == nil {
+		return
+	}
+	a.Log(fmt.Sprintf("day %d turn %d  sent~%4d room=%4d prompt=%4d completion=%4d (reasoning %4d)  %-15s result=%4d tok  errors=%d %s",
+		day, t.N, t.Estimate, t.MaxTokens, t.Usage.PromptTokens, t.Usage.CompletionTokens, t.Reasoning,
+		t.Tool, t.ResultTok, validate.Errors(t.Findings), t.Err))
+	for _, f := range t.Findings {
+		a.Log("    " + f.String())
+	}
+}
+
+// refusalKey is which slots failed which checks, ignoring the numbers in the
+// messages, so a model that changes the load but not the mistake is caught.
+func refusalKey(fs []validate.Finding) string {
+	var parts []string
+	for _, f := range fs {
+		if f.Severity == validate.Error {
+			parts = append(parts, f.Check+"@"+f.Where)
+		}
+	}
+	return strings.Join(parts, ",")
+}
