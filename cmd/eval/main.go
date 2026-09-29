@@ -6,10 +6,9 @@
 //	go run ./cmd/eval -week 7 -n 3 -dry                what a real eval would cost; spends nothing
 //	go run ./cmd/eval -week 7 -n 3                     generate 3 weeks, then score them
 //	go run ./cmd/eval -week 5 -n 3                     a backtest: week 5 from weeks 1-4, beside the real week 5
-//	go run ./cmd/eval -week 7 -n 3 -temperature 0.3 -seed 7
 //
-// Generating spends real Groq calls, the same ones cmd/generate makes: roughly
-// 18-24k tokens and five minutes a week, against 200k a day. Every run's calls,
+// Generating runs the agent (internal/agent) on every day of the week, one
+// conversation a day: roughly 33-66k tokens a week, against 200k a day. Every run's calls,
 // with the prompts as sent, and the report are written to runs/.
 //
 // A backtest is only partly blind. History is cut at the week before, and an
@@ -21,6 +20,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"math"
@@ -31,9 +31,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"workouter-api/internal/agent"
 	"workouter-api/internal/config"
 	"workouter-api/internal/eval"
-	"workouter-api/internal/generate"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/model"
 	"workouter-api/internal/prompt"
@@ -53,14 +53,12 @@ const (
 )
 
 type settings struct {
-	Week        int      `json:"week"`
-	N           int      `json:"n"`
-	Effort      string   `json:"effort"`
-	Repairs     int      `json:"repairs"`
-	Temperature *float64 `json:"temperature"`
-	Seed        *int     `json:"seed"`
-	Rules       string   `json:"rules"`
-	Files       []string `json:"files,omitempty"`
+	Week   int      `json:"week"`
+	N      int      `json:"n"`
+	Effort string   `json:"effort"`
+	Cap    int      `json:"cap"`
+	Rules  string   `json:"rules"`
+	Files  []string `json:"files,omitempty"`
 }
 
 type report struct {
@@ -76,23 +74,15 @@ type report struct {
 
 func main() {
 	var (
-		s    settings
-		temp = flag.Float64("temperature", -1, "sampling temperature; unset leaves Groq's default of 1")
-		seed = flag.Int("seed", -1, "sampling seed, the same for every run; unset sends none")
-		dry  = flag.Bool("dry", false, "print what generating would cost and stop")
+		s   settings
+		dry = flag.Bool("dry", false, "print what generating would cost and stop")
 	)
 	flag.IntVar(&s.Week, "week", 0, "the week to evaluate (required)")
 	flag.IntVar(&s.N, "n", 0, "weeks to generate; 0 scores the files given as arguments instead")
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
-	flag.IntVar(&s.Repairs, "repairs", 2, "times a failing pair is sent back")
+	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens")
 	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document")
 	flag.Parse()
-	if *temp >= 0 {
-		s.Temperature = temp
-	}
-	if *seed >= 0 {
-		s.Seed = seed
-	}
 	s.Files = flag.Args()
 
 	if s.Week <= 0 || (s.N == 0) == (len(s.Files) == 0) {
@@ -142,13 +132,10 @@ func run(s settings, dry bool) error {
 
 	var samples []eval.Sample
 	if s.N > 0 {
-		if err := c.Preflight(); err != nil {
-			return fmt.Errorf("preflight, nothing spent: %w", err)
-		}
 		lo, hi := estimate(c)
-		fmt.Printf("week %d, %d runs, effort=%s, temperature=%s, seed=%s\n", s.Week, s.N, s.Effort, optF(s.Temperature), optI(s.Seed))
-		fmt.Printf("about %s-%s tokens a run, %s-%s for all %d, against %s a day; about %d minutes a run\n",
-			thousands(lo), thousands(hi), thousands(lo*s.N), thousands(hi*s.N), s.N, thousands(dailyBudget), len(c.Pairs())*62/60+1)
+		fmt.Printf("week %d, %d runs of the agent, effort=%s, cap %s a run\n", s.Week, s.N, s.Effort, thousands(s.Cap))
+		fmt.Printf("about %s-%s tokens a run, %s-%s for all %d, against %s a day\n",
+			thousands(lo), thousands(hi), thousands(lo*s.N), thousands(hi*s.N), s.N, thousands(dailyBudget))
 		if haveReal {
 			fmt.Printf("the store has the real week %d: this is a backtest against it\n", s.Week)
 		}
@@ -160,30 +147,31 @@ func run(s settings, dry bool) error {
 			return err
 		}
 		llm := groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
-		wait := generate.Pace(62 * time.Second)
 		for i := 1; i <= s.N; i++ {
 			fmt.Printf("\nrun %d of %d\n", i, s.N)
-			g := &generate.Generator{
-				Week: c, Facts: facts, LLM: llm, Effort: s.Effort, Repairs: s.Repairs,
-				Temperature: s.Temperature, Seed: s.Seed, Wait: wait,
-				Log: func(s string) { fmt.Println("  " + s) },
+			a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: s.Effort, MaxOut: 2500, MaxTurns: 6, Cap: s.Cap,
+				Log: func(s string) { fmt.Println("  " + s) }}
+			var days []model.PlanDay
+			var out []agent.Day
+			complete := true
+			for _, d := range c.Days() {
+				got, err := a.Plan(ctx, d, days)
+				out = append(out, got)
+				if err != nil {
+					fmt.Println("  day", d, "not planned:", err)
+					complete = false
+					if errors.Is(err, agent.ErrCap) {
+						break
+					}
+					continue
+				}
+				days = append(days, got.Day)
 			}
-			res, runErr := g.Run(ctx)
-			if err := save(name(fmt.Sprintf("run%d-calls", i)), res.Calls); err != nil {
+			if err := save(name(fmt.Sprintf("run%d-agent", i)), out); err != nil {
 				return err
 			}
-			sm := eval.Sample{Label: fmt.Sprintf("run %d", i), Days: res.Days, Complete: runErr == nil}
-			for _, call := range res.Calls {
-				sm.Tokens += call.Usage.TotalTokens
-			}
-			if runErr != nil {
-				fmt.Println("  gave up:", runErr)
-				// Run only assembles the week when every pair came back; judge
-				// what did.
-				sm.Errors = validate.Errors(validate.Days(res.Days, s.Week, facts))
-			} else {
-				sm.Errors = validate.Errors(res.Findings)
-			}
+			sm := eval.Sample{Label: fmt.Sprintf("run %d", i), Days: days, Complete: complete, Tokens: a.Spent,
+				Errors: validate.Errors(validate.Days(days, s.Week, facts))}
 			samples = append(samples, sm)
 		}
 	} else {
@@ -193,7 +181,7 @@ func run(s settings, dry bool) error {
 				return err
 			}
 			fs := validate.Days(days, s.Week, facts)
-			samples = append(samples, eval.Sample{Label: f, Days: days, Complete: len(days) == len(c.Pairs())*2, Errors: validate.Errors(fs)})
+			samples = append(samples, eval.Sample{Label: f, Days: days, Complete: len(days) == len(c.Days()), Errors: validate.Errors(fs)})
 		}
 	}
 
@@ -283,17 +271,14 @@ func printReport(r report) {
 
 // estimate is the token range for one generated week: every pair asked once,
 // and every pair asked once and repaired once.
+// estimate is measured, not modelled: a clean day was one turn of ~5.5k on
+// 2026-09-29, and a day with one repair or returned warning ~11k.
 func estimate(c *prompt.Context) (lo, hi int) {
-	for _, days := range c.Pairs() {
-		req, _ := c.Pair(days, c.WorstCase(days))
-		ask := req.Tokens() + completionEstimate
-		lo += ask
-		hi += 2*ask + repairExtra
-	}
-	return lo, hi
+	n := len(c.Days())
+	return n * 5500, n * 11000
 }
 
-// loadDays reads a plan (runs/*-plan.json, or a week file), a bare array of
+// loadDays reads an agent run, a plan (runs/*-plan.json, or a week file), a bare array of
 // days (runs/*-decisions.json), or a run's calls (runs/*-calls.json). From calls
 // it keeps the days of every pair that passed, which is all a run that gave up
 // part-way leaves behind.
@@ -301,6 +286,17 @@ func loadDays(path string) ([]model.PlanDay, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	// An agent run (runs/*-agent-*.json): the days it got accepted.
+	var run []agent.Day
+	if err := json.Unmarshal(b, &run); err == nil && len(run) > 0 && len(run[0].Turns) > 0 {
+		var out []model.PlanDay
+		for _, d := range run {
+			if d.Accepted {
+				out = append(out, d.Day)
+			}
+		}
+		return out, nil
 	}
 	var calls []struct {
 		Days     []int
@@ -387,20 +383,6 @@ func thousands(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
-}
-
-func optF(f *float64) string {
-	if f == nil {
-		return "default"
-	}
-	return fmt.Sprint(*f)
-}
-
-func optI(i *int) string {
-	if i == nil {
-		return "none"
-	}
-	return fmt.Sprint(*i)
 }
 
 func trim(s string, n int) string {

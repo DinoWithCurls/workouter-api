@@ -767,3 +767,39 @@ func TestAReductionNamesTheLoadThatPasses(t *testing.T) {
 		t.Errorf("reduction message does not name what passes: %q", msg)
 	}
 }
+
+func TestTheFourthNeverDoneMovementOfAWeekIsNamed(t *testing.T) {
+	f := gym()
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		f.Movements[id] = true
+		f.MovementImplements[id] = []string{"pin_stack"}
+	}
+	f.Trained = map[string]bool{"lat_pulldown": true}
+	ex := func(ids ...string) []model.PlanExercise {
+		var out []model.PlanExercise
+		for _, id := range ids {
+			out = append(out, model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "10", TargetWeightKg: kgp(5), Implement: "pin_stack"})
+		}
+		return out
+	}
+	week := []model.PlanDay{
+		{DayNumber: 1, Exercises: ex("lat_pulldown", "a", "b")},
+		{DayNumber: 2, Exercises: ex("c", "a")}, // a again is not new again
+		{DayNumber: 3, Exercises: ex("d", "e")},
+	}
+	var got []Finding
+	for _, x := range Days(week, 5, f) {
+		if x.Check == "novelty" {
+			got = append(got, x)
+		}
+	}
+	if len(got) != 1 || got[0].Where != "day 3" || !strings.Contains(got[0].Message, "d would be never-done movement number 4") || got[0].Severity != Warn {
+		t.Errorf("novelty findings %v, want one warning on day 3 naming d", got)
+	}
+	f.Trained = nil
+	for _, x := range Days(week, 5, f) {
+		if x.Check == "novelty" {
+			t.Errorf("no Trained facts, still judged: %v", x)
+		}
+	}
+}

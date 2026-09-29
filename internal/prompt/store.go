@@ -1,7 +1,6 @@
 package prompt
 
 import (
-	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -33,27 +32,7 @@ var HistoryCap = 3
 // the builder.
 type Source struct {
 	Rules []byte
-	// NotesRules is agent 2's rules document, RULES_FOR_NOTES.md. Empty is
-	// fine for anything that only asks agent 1.
-	NotesRules []byte
-	DB         *store.DB
-}
-
-// BuildWeek assembles agent 1's request for one week, from the store, and
-// asserts the budget before returning it.
-//
-// It returns the Request alongside the error when the budget fails, on
-// purpose: the caller almost always wants to print the report and see WHICH
-// block broke, and an error that forces the request to be discarded makes the
-// diagnosis harder than the failure.
-//
-// The whole week stopped being the unit on 2026-09-15; see Context.Pairs.
-func (s Source) BuildWeek(ctx context.Context, personID string, targetWeek int) (Request, error) {
-	c, err := s.Load(ctx, personID, targetWeek)
-	if err != nil {
-		return Request{}, err
-	}
-	return c.Whole()
+	DB    *store.DB
 }
 
 // History renders the digest: one line per movement, oldest exposure first.
@@ -249,38 +228,4 @@ func sameLoad(a, b *float64) bool {
 	default:
 		return *a == *b
 	}
-}
-
-// Task is agent 1's brief: decisions, not prose.
-//
-// It used to read "write week N ... matching the Plan schema", which is the
-// SINGLE-agent task and is why the first real call at this prompt size ran out
-// of completion budget writing coachNotes. §4 splits on judgment versus voice:
-// agent 1 emits ~255 tokens of movement, load and reps, the validator runs on
-// those, and agent 2 writes the sentences with none of this context.
-//
-// Phase 4 added the output shape here rather than to `rules`: the first
-// generated week reasoned "Use schema unknown but likely like..." and emitted
-// targetSets: 0 on all thirty slots, so the shape is a real gap and it is a
-// fact, which is what this block is for.
-//
-// The shape is placeholders, not an example. Until 2026-09-15 it was a filled-in
-// slot -- incline_chest_press, 3 x 8-10 at 7.5 on a dumbbell -- which is his
-// real week 6 day 1, on the movement under the live shoulder issue, at its held
-// load. A model that copied the example and a model that read the history
-// wrote the same slot, so "it held the pressing load" stopped being evidence of
-// reading anything. A placeholder cannot be copied into a legal week.
-//
-// The skeleton -- six days, slot count, slot intent and its rep band, ordering
-// -- is built by code and lands here at Phase 5 (§6), against a ceiling sized
-// for the ~400 it will cost.
-func Task(targetWeek int) string {
-	return fmt.Sprintf(`TASK
-Decide week %d. Reply with one JSON object and nothing else. Its shape, where every <...> is yours to fill:
-{"week":%d,"days":[{"dayNumber":<n>,"label":"<split day>","exercises":[{"patternId":"<id from MOVEMENTS>","targetSets":<n>,"targetReps":"<n or low-high>","targetWeightKg":<rung or null>,"implement":"<one of that movement's implements>"}]}]}
-Every slot carries all five fields. targetReps is one target for every set
--- "10" or "8-10" -- never a number per set. targetWeightKg is null only where the
-movement has no ladder above. Emit it compact -- no line breaks, no spaces
-between tokens. Decisions only: no notes, no coachNotes, no prose. A second
-pass writes those and it must not be able to change a number.`, targetWeek, targetWeek)
 }

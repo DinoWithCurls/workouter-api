@@ -116,6 +116,10 @@ type Facts struct {
 	// to the check. A step count is the thing the gym can actually make.
 	MaxSteps int
 
+	// Trained is every movement with any history. nil switches the novelty
+	// check off (a caller that does not know).
+	Trained map[string]bool
+
 	// Anchors is, by day number of the week being judged, the movement that
 	// opened every day of that day's type in each of the last Weeks weeks.
 	Anchors map[int]Anchor
@@ -130,6 +134,10 @@ type Anchor struct {
 
 // AnchorHoldWeeks is how long an anchor holds before it may rotate out.
 const AnchorHoldWeeks = 3
+
+// MaxNewPerWeek is the rules' "at most two or three movements in the week
+// should be ones they have never done", at its upper end.
+const MaxNewPerWeek = 3
 
 // Carried is a load and the ladder it was on.
 //
@@ -339,6 +347,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 	add := adder(&out)
 
 	seenDays := map[string]int{}
+	newSeen, newOrder := map[string]bool{}, []string(nil)
 	for di, d := range ds {
 		where := fmt.Sprintf("day %d", d.DayNumber)
 		if d.DayNumber <= 0 {
@@ -367,6 +376,23 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 				"Swap one or two accessory movements for others from the list; a load may not rise inside a week, so changing numbers is not the way", prev)
 		} else {
 			seenDays[key] = d.DayNumber
+		}
+
+		// Never-done movements across the days judged so far. Counted in day
+		// order, so the day that goes past the limit is the one told. On the
+		// first week-5 backtest the agent kept 18% of his real movements.
+		if f.Trained != nil {
+			for _, e := range d.Exercises {
+				if !f.Trained[e.PatternID] && !newSeen[e.PatternID] {
+					newSeen[e.PatternID] = true
+					newOrder = append(newOrder, e.PatternID)
+					if len(newOrder) == MaxNewPerWeek+1 {
+						add(Warn, "novelty", where,
+							"%s would be never-done movement number %d this week (%s); the rules allow two or three. Use a movement with history in its place",
+							e.PatternID, len(newOrder), strings.Join(newOrder, ", "))
+					}
+				}
+			}
 		}
 
 		// The anchor holds three or four weeks. A warning: which movement opens a

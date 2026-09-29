@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"strings"
 
-	"workouter-api/internal/generate"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/model"
 	"workouter-api/internal/tokens"
@@ -119,27 +118,15 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		return out, err
 	}
 	tools := toolDefs(movements, implements)
-	toolTok := 0
-	if raw, err := json.Marshal(tools); err == nil {
-		toolTok = tokens.Count(string(raw))
-	}
-	msgs := []groq.Message{
-		{Role: "system", Content: a.Week.Rules()},
-		{Role: "user", Content: dayCtx},
-	}
+	toolTok := toolTokens(tools)
+	msgs := opening(a.Week, dayCtx)
 	maxTurns := a.MaxTurns
 	if maxTurns <= 0 {
 		maxTurns = 6
 	}
 	lastRefusal, warned := "", false
 	for n := 1; n <= maxTurns; n++ {
-		t := Turn{N: n, Estimate: toolTok + tokens.AdmissionOverhead + 16*len(msgs)}
-		for _, m := range msgs {
-			t.Estimate += tokens.Count(m.Content)
-			for _, c := range m.ToolCalls {
-				t.Estimate += tokens.Count(c.Function.Name+c.Function.Arguments) + 8
-			}
-		}
+		t := Turn{N: n, Estimate: estimate(msgs, toolTok)}
 		t.MaxTokens = min(a.MaxOut, tpm-t.Estimate)
 		if a.Cap > 0 && a.Spent+t.Estimate+t.MaxTokens > a.Cap {
 			out.Messages = msgs
@@ -260,7 +247,7 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 	}
 	pd.Exercises = args.Exercises
 	week := append(append([]model.PlanDay{}, decided...), pd)
-	filled := generate.Fill(week[len(week)-1:], a.Facts)
+	filled := Fill(week[len(week)-1:], a.Facts)
 	var mine []validate.Finding
 	where := fmt.Sprintf("day %d", day)
 	for _, f := range validate.Days(week, a.Week.Target(), a.Facts) {
@@ -311,4 +298,45 @@ func refusalKey(fs []validate.Finding) string {
 		}
 	}
 	return strings.Join(parts, ",")
+}
+
+func opening(w Week, dayCtx string) []groq.Message {
+	return []groq.Message{{Role: "system", Content: w.Rules()}, {Role: "user", Content: dayCtx}}
+}
+
+func toolTokens(tools []groq.Tool) int {
+	raw, err := json.Marshal(tools)
+	if err != nil {
+		return 0
+	}
+	return tokens.Count(string(raw))
+}
+
+// estimate is what a request will count at admission, locally: within ~30 of
+// Groq's prompt_tokens on every turn measured 2026-09-29.
+func estimate(msgs []groq.Message, toolTok int) int {
+	n := toolTok + tokens.AdmissionOverhead + 16*len(msgs)
+	for _, m := range msgs {
+		n += tokens.Count(m.Content)
+		for _, c := range m.ToolCalls {
+			n += tokens.Count(c.Function.Name+c.Function.Arguments) + 8
+		}
+	}
+	return n
+}
+
+// FirstTurn is what a day's first request would count at admission, and what
+// it leaves of the 8,000-token gate for the reply. cmd/budget asserts it for
+// every day; a clean day is this one turn.
+func FirstTurn(w Week, day int, decided []model.PlanDay) (sent, left int, err error) {
+	movements, implements := w.Candidates(day)
+	if len(movements) == 0 {
+		return 0, 0, fmt.Errorf("day %d: no candidate movements", day)
+	}
+	dayCtx, err := w.DayContext(day, decided)
+	if err != nil {
+		return 0, 0, err
+	}
+	sent = estimate(opening(w, dayCtx), toolTokens(toolDefs(movements, implements)))
+	return sent, tpm - sent, nil
 }

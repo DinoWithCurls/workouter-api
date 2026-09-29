@@ -265,31 +265,3 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "..."
 }
-
-// JSONObjectFormat asks for syntactically valid JSON without naming a schema.
-// Widely supported; the weaker of the two guarantees.
-func JSONObjectFormat() json.RawMessage {
-	return json.RawMessage(`{"type":"json_object"}`)
-}
-
-// JSONSchemaFormat asks for a schema-constrained reply. Whether gpt-oss-120b
-// on Groq honours this is listed as unverified in the architecture review; a
-// 400 here is a real answer, not a bug.
-func JSONSchemaFormat(name string, schema json.RawMessage) json.RawMessage {
-	wrapper := struct {
-		Type       string `json:"type"`
-		JSONSchema struct {
-			Name   string          `json:"name"`
-			Strict bool            `json:"strict"`
-			Schema json.RawMessage `json:"schema"`
-		} `json:"json_schema"`
-	}{Type: "json_schema"}
-	wrapper.JSONSchema.Name = name
-	wrapper.JSONSchema.Strict = true
-	wrapper.JSONSchema.Schema = schema
-	out, err := json.Marshal(wrapper)
-	if err != nil {
-		return nil
-	}
-	return out
-}

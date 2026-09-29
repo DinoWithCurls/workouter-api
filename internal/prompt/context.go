@@ -35,7 +35,6 @@ var DayMuscles = map[string][]string{
 type Context struct {
 	target     int
 	rules      string
-	notesRules string
 	lib        model.Library
 	gym        model.GymProfile
 	person     string
@@ -81,7 +80,7 @@ type hold struct {
 // Load reads the week. targetWeek 0 means the week is not known, and the latest
 // history is used; targetWeek 1 has no history before it.
 func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
-	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), notesRules: strings.TrimSpace(string(s.NotesRules)), db: s.DB}
+	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), db: s.DB}
 	var err error
 	if c.lib, err = s.DB.Library(ctx); err != nil {
 		return nil, fmt.Errorf("library: %w", err)
@@ -164,28 +163,6 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 // Target is the week being decided.
 func (c *Context) Target() int { return c.target }
 
-// Pairs is the unit of a generation request since 2026-09-15: the days of one
-// type, decided together, in the order the types first appear -- push 1+4, pull
-// 2+5, legs 3+6 on his split. Measured that day: the whole week in one request
-// finished 0 of 3 times; pairs finished 6 of 6, at half the tokens of single
-// days, and "day 4 is a variation on day 1" is decided inside one request.
-func (c *Context) Pairs() [][]int {
-	var order []string
-	byType := map[string][]int{}
-	for d := 1; d < len(c.split); d++ {
-		t := c.split[d]
-		if _, ok := byType[t]; !ok {
-			order = append(order, t)
-		}
-		byType[t] = append(byType[t], d)
-	}
-	out := make([][]int, 0, len(order))
-	for _, t := range order {
-		out = append(out, byType[t])
-	}
-	return out
-}
-
 // Label is what a day is called: its day type, capitalised.
 func (c *Context) Label(day int) string {
 	if day <= 0 || day >= len(c.split) || c.split[day] == "" {
@@ -193,74 +170,6 @@ func (c *Context) Label(day int) string {
 	}
 	t := c.split[day]
 	return strings.ToUpper(t[:1]) + t[1:]
-}
-
-// Pair assembles the request for days of one type. decided is the days of this
-// week already decided, which the request carries so the rest of the week is
-// not decided blind.
-// WorstCase stands in for the days the other pairs will have decided by the
-// time this pair is asked: the latest stored week's days outside `days`. The
-// task block lists what other days use, so a pair measured with nothing decided
-// is measured small. On 2026-09-16 `budget` passed days 3/6 at 425 tokens and
-// the real request, last in the week, was refused at 504 after two pairs had
-// already been paid for.
-func (c *Context) WorstCase(days []int) []model.PlanDay {
-	best := 0
-	for w := range c.plans {
-		if w < c.target && w > best {
-			best = w
-		}
-	}
-	in := map[int]bool{}
-	for _, d := range days {
-		in[d] = true
-	}
-	var out []model.PlanDay
-	for _, d := range c.plans[best].Days {
-		if !in[d.DayNumber] {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-// Preflight builds every pair at its worst case and returns the first budget
-// failure, so a week that cannot finish is refused before anything is spent.
-func (c *Context) Preflight() error {
-	for _, days := range c.Pairs() {
-		if _, err := c.Pair(days, c.WorstCase(days)); err != nil {
-			return fmt.Errorf("days %v, measured with the other days decided: %w", days, err)
-		}
-	}
-	return nil
-}
-
-func (c *Context) Pair(days []int, decided []model.PlanDay) (Request, error) {
-	if len(days) == 0 {
-		return Request{}, fmt.Errorf("pair: no days")
-	}
-	for _, d := range days {
-		if d <= 0 || d >= len(c.split) {
-			return Request{}, fmt.Errorf("pair: day %d is not in the schedule", d)
-		}
-		if c.split[d] != c.split[days[0]] {
-			return Request{}, fmt.Errorf("pair: days %v are not all %s days", days, c.split[days[0]])
-		}
-	}
-	lib, gym, hist, ids := c.filter(DayMuscles[c.split[days[0]]])
-	req := c.request(lib, gym, hist, c.pairTask(days, decided, c.outForPain(hist, ids), ids))
-	return req, req.Check()
-}
-
-// Whole is the whole week in one request. It was the unit until 2026-09-15 and
-// is kept so cmd/budget can show why it stopped being one.
-func (c *Context) Whole() (Request, error) {
-	task := Task(c.target)
-	if out := OutForPainText(c.outForPain(c.hist, nil)); out != "" {
-		task += "\n" + strings.TrimSpace(out)
-	}
-	req := c.request(c.lib, c.gym, c.hist, task)
-	return req, req.Check()
 }
 
 // filter keeps the movements whose muscle group is in keep, their ladders, and
@@ -315,67 +224,6 @@ func (c *Context) outForPain(hist map[string][]store.Digest, ids map[string]bool
 		}
 	}
 	return OutForPain(candidates, c.plans, c.target)
-}
-
-// request assembles the blocks.
-func (c *Context) request(lib model.Library, gym model.GymProfile, hist map[string][]store.Digest, task string) Request {
-	return Request{Blocks: []Block{
-		{Name: "rules", Text: c.rules},
-		{Name: "person", Text: strings.TrimSpace(c.person)},
-		{Name: "library", Text: strings.TrimSpace(ProjectLibrary(lib, gym, c.excluded))},
-		{Name: "ladders", Text: strings.TrimSpace(Ladders(gym))},
-		{Name: "history", Text: strings.TrimSpace(History(hist, c.lib.ByID(), c.gym.Movements))},
-		{Name: "task", Text: task},
-	}}
-}
-
-const slotShape = `"exercises":[{"patternId":"<id from MOVEMENTS>","targetSets":<n>,"targetReps":"<n or low-high>","targetWeightKg":<rung or null>,"implement":"<one of that movement's implements>"}]`
-
-const taskTail = `Every slot carries all five fields. targetReps is one target for every set
--- "10" or "8-10" -- never a number per set. targetWeightKg is null only where the
-movement has no ladder above. Emit it compact -- no line breaks, no spaces
-between tokens. Decisions only: no notes, no coachNotes, no prose. A second
-pass writes those and it must not be able to change a number.`
-
-// pairTask is agent 1's brief for days of one type.
-//
-// "targetReps is one target for every set" is spelled out because the history
-// shows logged reps as 10/9/8, and the first weeks of 2026-09-15 copied that shape
-// into targets as "10-9-8", which the app would prefill as 8 on every set.
-//
-// The OUT FOR PAIN list sits here, in the task, and not at the end of the history
-// block where it started: in the first two generated weeks of 2026-09-15 the model
-// brought back nothing on it, with lying_triceps_extension due back and no open
-// issue anywhere near a wrist.
-func (c *Context) pairTask(days []int, decided []model.PlanDay, parked []Parked, ids map[string]bool) string {
-	var b strings.Builder
-	b.WriteString("TASK\n")
-	label := c.Label(days[0])
-	if len(days) == 1 {
-		fmt.Fprintf(&b, "Decide day %d of week %d: %s, %d exercises.\n", days[0], c.target, label, c.budget[days[0]])
-	} else {
-		parts := make([]string, len(days))
-		for i, d := range days {
-			parts[i] = fmt.Sprintf("day %d has %d exercises", d, c.budget[d])
-		}
-		nums := make([]string, len(days))
-		for i, d := range days {
-			nums[i] = fmt.Sprint(d)
-		}
-		fmt.Fprintf(&b, "Decide days %s of week %d, all %s: %s. Each later day is a variation on the earlier one, not a copy.\n",
-			strings.Join(nums, " and "), c.target, label, strings.Join(parts, ", "))
-	}
-	b.WriteString(weekState(c.split, days, decided))
-	b.WriteString(c.constraintText(ids))
-	b.WriteString(OutForPainText(parked))
-	b.WriteString("Reply with one JSON object and nothing else. Its shape, where every <...> is yours to fill:\n")
-	shapes := make([]string, len(days))
-	for i, d := range days {
-		shapes[i] = fmt.Sprintf(`{"dayNumber":%d,"label":"%s",%s}`, d, c.Label(d), slotShape)
-	}
-	fmt.Fprintf(&b, `{"days":[%s]}`+"\n", strings.Join(shapes, ","))
-	b.WriteString(taskTail)
-	return b.String()
 }
 
 // constraintText is the resolved form of every live constraint, narrowed to the
@@ -493,6 +341,12 @@ func (c *Context) Facts() validate.Facts {
 	f.MaxSteps = MaxSteps
 	f.BodyweightKg = c.bodyweight
 	f.Anchors = c.anchors()
+	f.Trained = map[string]bool{}
+	for id, rows := range c.hist {
+		if len(rows) > 0 {
+			f.Trained[id] = true
+		}
+	}
 	return f
 }
 
@@ -599,24 +453,6 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 // ladder. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to be
 // read together: the rules tell the model, this tells the repair loop.
 const MaxSteps = 1
-
-// Returning is the movements OUT FOR PAIN lists for the target week that have
-// actually been away -- at least one week with no plan prescribing them. The
-// renderer and agent 2's facts say "back after time out" from it.
-//
-// A movement whose pain was logged LAST week has not been out: it is simply
-// next up. On 2026-09-28 both notes writers told him the incline press and
-// leg press were "back after time out" in week 6, the week straight after the
-// pain, because this counted a zero-week absence as one.
-func (c *Context) Returning() map[string]bool {
-	out := map[string]bool{}
-	for _, p := range OutForPain(c.hist, c.plans, c.target) {
-		if p.WeeksAway >= 1 {
-			out[p.MovementID] = true
-		}
-	}
-	return out
-}
 
 // Phase is the phase of the latest stored plan before the target week, which a
 // generated week carries on until something decides a phase change.

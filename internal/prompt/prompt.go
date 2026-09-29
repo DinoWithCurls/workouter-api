@@ -1,10 +1,7 @@
-// Package prompt assembles the request, and reports what each part costs.
-//
-// The costing is the point of the first milestone. A naive request that sends
-// everything the skill reads is ~22.5k tokens; the free tier that makes this
-// project runnable without a card is per-request-fatal above 8k. Nothing is
-// worth building until the parts add up to a legal request, and the only way
-// to know is to build them and measure.
+// Package prompt reads what the agent is told from the store: the rules, and
+// each day's facts (agent.go), rendered compactly. Every token here is re-sent
+// on every turn of a day's conversation, so the renderers keep only what the
+// agent can act on.
 package prompt
 
 import (
@@ -13,26 +10,7 @@ import (
 	"strings"
 
 	"workouter-api/internal/model"
-	"workouter-api/internal/tokens"
 )
-
-// Block is one labelled part of the prompt, kept separate so the cost report
-// can attribute bytes to a decision rather than to "the prompt".
-type Block struct {
-	Name string
-	Text string
-}
-
-func (b Block) Bytes() int { return len(b.Text) }
-
-// Tokens is the exact o200k_base count, not an estimate.
-//
-// This replaced a bytes/4 heuristic on 2026-09-07. The heuristic was never
-// the problem on its own — the problem was that its output was multiplied by
-// a ratio measured once, written into a table, and then quoted for a week as
-// though it had been measured. internal/tokens is calibrated to the token
-// against the real endpoint; there is no longer a reason to estimate.
-func (b Block) Tokens() int { return tokens.Count(b.Text) }
 
 // ProjectLibrary drops everything the generator cannot act on.
 //
@@ -128,45 +106,4 @@ func shortBasis(s string) string {
 
 func trimFloat(f float64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".")
-}
-
-// Request is the assembled prompt plus the parts it was made of.
-type Request struct {
-	// Agent is 1 (decisions, the zero value's meaning) or 2 (notes). It picks
-	// the total ceiling the request is checked against.
-	Agent  int
-	Blocks []Block
-}
-
-func (r Request) Text() string {
-	var b strings.Builder
-	for _, bl := range r.Blocks {
-		b.WriteString(bl.Text)
-		b.WriteString("\n\n")
-	}
-	return b.String()
-}
-
-// Tokens is the content cost of the whole request: what is actually sent,
-// separators included, and NOT the sum of the blocks.
-//
-// The two differ by the blank line between each block — 3 tokens today. That
-// is a rounding error right up until it is the 3 that turns a legal request
-// into a free 413, which is exactly what happened while measuring the reserve
-// on 2026-09-07. Attribution sums the blocks; admission counts the bytes.
-func (r Request) Tokens() int { return tokens.Count(r.Text()) }
-
-// BlockTokens is the per-block sum, which is what the report attributes
-// against the ledger. Tokens() minus this is the cost of the separators.
-func (r Request) BlockTokens() int {
-	n := 0
-	for _, b := range r.Blocks {
-		n += b.Tokens()
-	}
-	return n
-}
-
-// Admission is what Groq checks before the model runs, against 8,000 TPM.
-func (r Request) Admission(maxCompletion int) int {
-	return r.Tokens() + tokens.AdmissionOverhead + maxCompletion
 }
