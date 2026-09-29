@@ -1,7 +1,7 @@
 # The agent
 
-**Status, 2026-09-29:** built and running on single days (`internal/agent`, `cmd/agent`);
-measurements in `STATE.md`. This file replaces `generation-design.md` and the four documents
+**Status, 2026-09-29:** built, running per day (`internal/agent`, `cmd/agent`) and behind the
+API (`internal/api`, `docs/api.md`); measurements in `STATE.md`. This file replaces `generation-design.md` and the four documents
 before it, which designed a one-shot prompt with no tools. They are in git history.
 
 **Changed from the first cut, by measurement (2026-09-29):**
@@ -15,6 +15,8 @@ before it, which designed a one-shot prompt with no tools. They are in git histo
   variety warning never reached the model); an unchanged resubmit keeps it.
 - **Guards:** a per-run token cap checked before every send; stop when the same slots fail the
   same checks twice; a 400 `tool_use_failed` counts as a turn and is retried.
+- **Warnings it hears once:** the anchor (a day type's opener held under three weeks), a day
+  that copies another, and a fourth never-done movement in a week.
 - **Tool results are facts, never verdicts.** "Never trained (welcome for variety)" produced a
   day of five new movements; the line now says only which are new and how many the week uses.
 

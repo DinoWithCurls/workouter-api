@@ -10,6 +10,10 @@ Every `/v1` route needs `Authorization: Bearer <API_TOKEN>`. `/healthz` does not
 Without `API_TOKEN` set, the server only listens on loopback (fine on a laptop,
 refused on a public address).
 
+**Whose data** comes from the token, never from the URL. Today there is one token and one
+person (`default`). A second user is a second token mapped to a `user_id` on the
+tables (B6); no route changes, so the app written against this contract keeps working.
+
 Errors are always `{"error": "<what went wrong, in words>"}` with a 4xx or 5xx.
 A 500 never carries internals; the server log has them.
 
