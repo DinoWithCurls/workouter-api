@@ -1,8 +1,22 @@
 # The agent
 
-**Status, 2026-09-28:** the goal is ruled; this design is proposed and the spike has not run.
-This file replaces `generation-design.md` and the four documents before it, which designed a
-one-shot prompt with no tools. They are in git history; they are not the design.
+**Status, 2026-09-29:** built and running on single days (`internal/agent`, `cmd/agent`);
+measurements in `STATE.md`. This file replaces `generation-design.md` and the four documents
+before it, which designed a one-shot prompt with no tools. They are in git history.
+
+**Changed from the first cut, by measurement (2026-09-29):**
+- **The day's facts are pre-loaded** in the first message, not fetched by `get_day_context`.
+  Every day needs all of them, so the fetch turn cost ~2.3k a day and bought nothing. Ruled
+  by him. A clean day is one turn, ~5.4k.
+- **One conversation per day**, not per day type. With the facts pre-loaded, a second day in
+  the same conversation re-sends everything anyway, so it saves nothing.
+- **No `check_day`.** `submit_day` returns the same findings; a separate check is a turn.
+- **Warnings go back once** before a day is stored (an accepted day 4 copied day 1 because the
+  variety warning never reached the model); an unchanged resubmit keeps it.
+- **Guards:** a per-run token cap checked before every send; stop when the same slots fail the
+  same checks twice; a 400 `tool_use_failed` counts as a turn and is retried.
+- **Tool results are facts, never verdicts.** "Never trained (welcome for variety)" produced a
+  day of five new movements; the line now says only which are new and how many the week uses.
 
 ## What it is
 
