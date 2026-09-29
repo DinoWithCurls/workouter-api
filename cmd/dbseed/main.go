@@ -226,13 +226,20 @@ func run(root string, reset, dryRun bool) error {
 		}
 	}
 
-	// --- the person. Not append-only, and the only upsert here: the profile
-	// is a living document and re-seeding it is how an edit lands.
-	if _, err := conn.Exec(ctx, `
+	// --- the person. Not append-only: the profile is a living document. A
+	// re-seed lands an edit made in the file, but never over one made in the
+	// app (0009): that row says source = 'app', and the file stops being its
+	// source of truth.
+	tag, err := conn.Exec(ctx, `
 		INSERT INTO person (id, profile) VALUES ($1, $2::jsonb)
-		ON CONFLICT (id) DO UPDATE SET profile = EXCLUDED.profile, updated_at = now()`,
-		personID, string(profileRaw)); err != nil {
+		ON CONFLICT (id) DO UPDATE SET profile = EXCLUDED.profile, updated_at = now()
+		WHERE person.source = 'file'`,
+		personID, string(profileRaw))
+	if err != nil {
 		return fmt.Errorf("person: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		fmt.Println("person: edited in the app since; user-profile.json NOT applied (GET /v1/profile is current)")
 	}
 
 	// --- the weeks, verbatim. Everything on disk is history he actually

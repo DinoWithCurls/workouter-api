@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -224,7 +225,7 @@ func TestTheCapStopsBeforeSending(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", good)}}
 	a := agentWith(s, &week{})
 	a.Cap = 1000
-	if _, err := a.Plan(context.Background(), 1, nil); err == nil || len(s.got) != 0 {
+	if _, err := a.Plan(context.Background(), 1, nil); !errors.Is(err, ErrCap) || len(s.got) != 0 {
 		t.Fatalf("sent %d requests past the cap (err %v)", len(s.got), err)
 	}
 	// Spent carries across days, so a run's cap covers every day it plans.

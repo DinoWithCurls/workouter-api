@@ -44,6 +44,10 @@ type Completer interface {
 	Complete(context.Context, groq.Chat) (groq.Completion, groq.RateLimits, error)
 }
 
+// ErrCap is a turn not sent because it could take the run past its cap. Every
+// later day would be refused the same way.
+var ErrCap = errors.New("token cap reached")
+
 // tpm is the free tier's gate: prompt plus max_completion_tokens, checked
 // before the model runs.
 const tpm = 8000
@@ -139,7 +143,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		t.MaxTokens = min(a.MaxOut, tpm-t.Estimate)
 		if a.Cap > 0 && a.Spent+t.Estimate+t.MaxTokens > a.Cap {
 			out.Messages = msgs
-			return out, fmt.Errorf("day %d turn %d: %d spent, and this turn could take up to %d more, past the %d cap", day, n, a.Spent, t.Estimate+t.MaxTokens, a.Cap)
+			return out, fmt.Errorf("day %d turn %d: %d spent, and this turn could take up to %d more, past the %d cap: %w", day, n, a.Spent, t.Estimate+t.MaxTokens, a.Cap, ErrCap)
 		}
 		if t.MaxTokens < 800 {
 			out.Messages = msgs

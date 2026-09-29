@@ -14,15 +14,24 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"workouter-api/internal/model"
 )
 
-type DB struct {
-	Conn *pgx.Conn
+// Conn is what the store needs from Postgres: a single *pgx.Conn for the
+// commands, a *pgxpool.Pool for the server, which serves requests at once.
+type Conn interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func New(conn *pgx.Conn) *DB { return &DB{Conn: conn} }
+type DB struct {
+	Conn Conn
+}
+
+func New(conn Conn) *DB { return &DB{Conn: conn} }
 
 // Weeks reads every stored plan and log.
 //
