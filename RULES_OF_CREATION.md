@@ -27,14 +27,15 @@ move only in 5kg, plate-loaded and Smith in 5kg total, dumbbells in 2.5.
 
 **2. A step is taken only once it is earned; until then, add REPS.** One step is
 a large jump on a light load — 5kg on a 25kg pin stack, 2.5kg on a 5kg dumbbell.
-Hold the load, raise the rep target, and take the step once the reps are beaten.
+Hold the load and take the step once the reps reach the top of the range.
 
-**3. Reps are the primary evidence, and the trigger is BEATING the target.** Reps
-land in the log as a by-product of training at all, so they are the honest
-signal. Advance the load when they do 1-2 reps over target, preferably twice
-running; hitting it exactly means the load is right, so repeat it. Difficulty is
-self-reported and often missing: let it sharpen the step (`easy` with the reps
-beaten, take the rung; `hard`, work the reps), never let its absence block one.
+**3. Reps are the primary evidence, and the trigger is the TOP of the range.**
+Reps land in the log as a by-product of training at all, so they are the honest
+signal. Take the step when every set reached the top of the rep range (a single
+number is its own top), or when some did and every set did the week before.
+Below that, hold and work the reps. Difficulty is self-reported and often
+missing: let it sharpen the step (`easy` at the top, take the rung; `hard`, work
+the reps), never let its absence block one.
 
 **4. One bad session moves nothing; two in a row moves it.** A single collapse in
 reps is noise — order in the session, sleep, a bad day. Reduce a load only when

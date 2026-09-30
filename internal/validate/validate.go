@@ -695,7 +695,7 @@ func firstRungAtLeast(min float64, im model.Implement) float64 {
 // a percentage: pin stacks move only in 5kg, dumbbells in 2.5 with one odd 3,
 // plate-loaded and Smith in 5kg total. The percentage cap of the morning of
 // 2026-09-16 refused the smallest possible step on every load under 50kg, and
-// he caught it. Whether the step is EARNED -- reps beaten, rule 3 -- is the
+// he caught it. Whether the step is EARNED -- reps at the top of the range, rule 3 -- is the
 // model's judgement and not checked here.
 //
 // On an assist stack the ladder is read backwards: a smaller number is the
