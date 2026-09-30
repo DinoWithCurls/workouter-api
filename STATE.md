@@ -9,14 +9,17 @@ find out what is true right now, and a stale one is worse than none.*
 each day; code supplies the tools, the loop and the guardrails. Ruled by him 2026-09-28
 (`../AGENTS.md`). **Tokens are the budget, time is not.** Design: `docs/agent-design.md`.
 
-## 2026-09-30, afternoon: token cost down 20% (B24 L1-L3)
+## 2026-09-30, afternoon: a complete week at 8.8k a day (B24 done)
 
-`fc01ccb`, `a23c7c7`. Warnings go back in one round a day (a refusal carries them); the first message
-drops other day types' pain history, the name column, NEVER TRAINED as a list (NEW in the table), and
-long ladder prose; the week so far is one line per day plus "Loads fixed by earlier days". Week 7
-first requests **4,746-5,178** (were 5,729-6,136). Week 5 backtest: **9.7k a completed day, was 12.1k;
-5 days inside the 60k cap**; scores held (kept 36%, loads his way 50%, baseline 34%). ~107k Groq spent.
-Every day still takes one repair; L4 in `../PLANS.md` §1.
+`fc01ccb`, `a23c7c7`, and the L4 commit. One warning round a day (a refusal carries it); a smaller first
+message; the week so far as lines plus "Loads fixed by earlier days"; the anchor, "may not copy" and
+the first assist stated as lines, from `validate.OpenWith` / `validate.FirstAssist`. Week 7 first
+requests **4,778-5,251** (were 5,729-6,136). Week 5 backtest: **6 of 6 days, clean, 52.8k, 8.8k a day**
+(was 4 days at 12.1k). **Failed tool calls (`tool_use_failed`) are charged by Groq** and now by the
+agent too; the L3 run's 53.6k was really ~66k. ~173k Groq spent today. Numbers: `../PLANS.md` §1.
+
+**Quality is the gap now:** loads his way 27% (4/15) against 34% for repeating last week. The agent
+holds where he went up, in every run; nothing in the prompt told it to.
 
 ## 2026-09-30: week 7, by hand, and one validator fix
 
@@ -85,7 +88,7 @@ then `DATABASE_URL=<…/workouter_e2e…> go run ./cmd/dbmigrate && … dbseed &
 
 ## Next, in order
 
-0. **Token cost per day (B24): L4**, then the cleanup for going public (C1): `../PLANS.md`.
+0. **Why the agent holds where he went up** (B12), then the cleanup for going public (C1): `../PLANS.md`. API hardening (B26) goes with EC2.
 1. **EC2, Postgres on AWS, backups (A8).** Decide RDS vs Postgres on the instance; nightly
    `pg_dump` to S3 before his history lives only there; restore from the local DB.
 2. **The app (A2 + A4)**: design update with per-day generation, log sync by `PUT`, library
