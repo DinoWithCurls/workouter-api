@@ -109,13 +109,18 @@ func TestToolEnumsAreTheDaysCandidates(t *testing.T) {
 		t.Fatalf("tools offered: %v", names)
 	}
 	for _, p := range []string{names["get_history"], names["submit_day"]} {
-		if !strings.Contains(p, `"enum":["incline_chest_press","lat_pulldown"]`) {
-			t.Errorf("movement enum is not the candidates: %s", p)
-		}
 		var v any
 		if err := json.Unmarshal([]byte(p), &v); err != nil {
 			t.Errorf("schema is not JSON: %v", err)
 		}
+	}
+	if !strings.Contains(names["submit_day"], `"enum":["incline_chest_press","lat_pulldown"]`) {
+		t.Errorf("movement enum is not the candidates: %s", names["submit_day"])
+	}
+	// MOVEMENTS lists the ids already; the enum was ~120 tokens a turn for a
+	// tool week 5 never called.
+	if strings.Contains(names["get_history"], "enum") {
+		t.Errorf("get_history repeats the movement list: %s", names["get_history"])
 	}
 	if !strings.Contains(names["submit_day"], `"enum":["dumbbell","pin_stack"]`) {
 		t.Errorf("implement enum is not the candidates': %s", names["submit_day"])
@@ -165,6 +170,53 @@ func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
 	back := s.got[1].Messages[len(s.got[1].Messages)-1].Content
 	if !strings.HasPrefix(back, "not stored yet") || !strings.Contains(back, "day 4") {
 		t.Errorf("the warning did not reach the model: %q", back)
+	}
+}
+
+// Week 5 day 3: a refused submission tripped the anchor warning, the refusal
+// hid it, and the fixed day then came back for that same warning, one more turn
+// at ~5k. The refusal carries it now, and it is not sent a second time.
+func TestARefusalCarriesTheWarningsAndTheFixedDayPassesSilently(t *testing.T) {
+	f := facts()
+	f.ExercisesPerDay = map[int]int{1: 1} // a two-exercise day 1 trips session-budget
+	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
+	s := &script{replies: []any{calls("submit_day", offRung), calls("submit_day", good)}}
+	a := agentWith(s, &week{})
+	a.Facts = f
+	got, err := a.Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted || len(s.got) != 2 {
+		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+	}
+	r := got.Turns[0].Result
+	if !strings.HasPrefix(r, "refused") || !strings.Contains(r, "day 1 slot 2") || !strings.Contains(r, "session budget") {
+		t.Errorf("the refusal does not carry the warning beside the fix: %q", r)
+	}
+	if got.Turns[1].Result != "accepted" {
+		t.Errorf("a warning already shown came back: %q", got.Turns[1].Result)
+	}
+}
+
+// One warning round per day: a check that first trips after the round passes
+// silently, because a second round re-sends the whole day for a judgement call.
+func TestAfterTheWarningRoundANewCheckPassesSilently(t *testing.T) {
+	var day1 struct{ Exercises []model.PlanExercise }
+	json.Unmarshal([]byte(good), &day1)
+	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	f := facts()
+	f.ExercisesPerDay = map[int]int{4: 1}
+	lighter := strings.Replace(good, `"targetWeightKg":7.5`, `"targetWeightKg":5`, 1)
+	s := &script{replies: []any{calls("submit_day", lighter), calls("submit_day", good)}}
+	a := agentWith(s, &week{})
+	a.Facts = f
+	got, err := a.Plan(context.Background(), 4, decided)
+	if err != nil || !got.Accepted || len(s.got) != 2 {
+		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+	}
+	if r := got.Turns[0].Result; !strings.Contains(r, "session budget") {
+		t.Errorf("first warning: %q", r)
+	}
+	if got.Turns[1].Result != "accepted" {
+		t.Errorf("the copy should pass silently after the round: %q", got.Turns[1].Result)
 	}
 }
 

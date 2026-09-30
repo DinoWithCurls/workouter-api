@@ -10,7 +10,9 @@ import (
 // enums are this day's candidates, read from the store on every run: a
 // movement appended to the library is offered with no code change. Groq
 // documents no constrained decoding for tool arguments on gpt-oss, so the enums
-// steer and submit_day is still the gate.
+// steer and submit_day is still the gate. get_history takes no enum: the ids are
+// in MOVEMENTS already, it was not called once in week 5, and the list cost ~120
+// tokens on every turn; an id it does not know is answered, not fatal.
 func toolDefs(movements, implements []string) []groq.Tool {
 	mv, _ := json.Marshal(movements)
 	im, _ := json.Marshal(implements)
@@ -18,8 +20,8 @@ func toolDefs(movements, implements []string) []groq.Tool {
 		return groq.Tool{Type: "function", Function: groq.ToolFunction{Name: name, Description: desc, Parameters: json.RawMessage(params)}}
 	}
 	return []groq.Tool{
-		fn("get_history", "One movement's older exposures, when three are not enough.",
-			`{"type":"object","properties":{"movement_id":{"type":"string","enum":`+string(mv)+`},"weeks":{"type":"integer","minimum":1,"maximum":12}},"required":["movement_id"]}`),
+		fn("get_history", "One movement's older exposures, when three are not enough. A NEW movement has none.",
+			`{"type":"object","properties":{"movement_id":{"type":"string","description":"an id from MOVEMENTS"},"weeks":{"type":"integer","minimum":1,"maximum":12}},"required":["movement_id"]}`),
 		fn("submit_day", "Submit the whole day. Checked; refused with findings that say what would pass.",
 			`{"type":"object","properties":{"exercises":{"type":"array","items":{"type":"object","properties":{`+
 				`"patternId":{"type":"string","enum":`+string(mv)+`},`+

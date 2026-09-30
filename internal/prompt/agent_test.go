@@ -79,8 +79,9 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		"DAY 4 of week 5: Push, 5 exercises.",
 		// The anchor, by week and day, from the plans before the target only.
 		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
-		"NEVER TRAINED: dumbbell_fly\n",
-		"Never-trained movements already in this week's decided days: 1\n",
+		// Never-trained is a marker in the table, not a list of its own.
+		"dumbbell_fly | chest | dumbbell | NEW\n",
+		"Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: 1\n",
 		// Weeks 3-4 only: week 2's chest sets and week 1's leg press are out.
 		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
 	} {
@@ -89,7 +90,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		}
 	}
 	// 2026-09-29: "welcome for variety" here made a day of five new movements.
-	for _, bad := range []string{"welcome", "variety", "cable_crossover"} {
+	for _, bad := range []string{"welcome", "variety", "cable_crossover", "NEVER TRAINED"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("day context says %q", bad)
 		}
@@ -109,8 +110,10 @@ func TestNoHistoryNoOpenedOrSetsLines(t *testing.T) {
 	if strings.Contains(s, "OPENED") || strings.Contains(s, "SETS PER MUSCLE") {
 		t.Errorf("week 1 claims a past:\n%s", s)
 	}
-	if !strings.Contains(s, "NEVER TRAINED: seated_chest_press, dumbbell_fly, lateral_raise\n") {
-		t.Errorf("week 1 should list every candidate as never trained:\n%s", s)
+	for _, want := range []string{"seated_chest_press | chest | pin_stack | NEW\n", "dumbbell_fly | chest | dumbbell | NEW\n", "lateral_raise | shoulders | dumbbell,pin_stack | NEW\n"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("week 1 should mark every candidate NEW, missing %q:\n%s", want, s)
+		}
 	}
 }
 
@@ -133,5 +136,35 @@ func TestAnchorsAreWhatOpenedEveryDayOfTheTypeInTheWeeksBefore(t *testing.T) {
 	}
 	if f := c.Facts(); f.Anchors[1].ID != "seated_chest_press" {
 		t.Error("the validator's facts do not carry the anchors")
+	}
+}
+
+// A pain note on a movement the day type cannot prescribe is not sent: leg press
+// on a push day was 200-350 tokens of history for a day that cannot use it. The
+// same note reaches the day that can.
+func TestPainHistoryOfAnotherDayTypeIsNotSent(t *testing.T) {
+	c := agentFixture()
+	note := "Knees started flaring up"
+	c.hist["leg_press"] = []store.Digest{{Week: 4, MovementID: "leg_press", Reps: []int{10}, Exposures: 1, PainFlag: true, Note: &note}}
+	push, err := c.DayContext(4, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(push, "leg_press") || strings.Contains(push, note) {
+		t.Errorf("a push day carries the leg press history:\n%s", push)
+	}
+	if !strings.Contains(push, "seated_chest_press (") {
+		t.Errorf("a push day lost its own history:\n%s", push)
+	}
+	legs, err := c.DayContext(3, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(legs, "leg_press (") || !strings.Contains(legs, note) {
+		t.Errorf("a legs day lost the leg press history:\n%s", legs)
+	}
+	// Out-for-pain and the validator read the store, not the filtered history.
+	if f := c.Facts(); !f.Trained["leg_press"] {
+		t.Error("the validator's facts lost leg_press")
 	}
 }

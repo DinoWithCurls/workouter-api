@@ -11,8 +11,11 @@ before it, which designed a one-shot prompt with no tools. They are in git histo
 - **One conversation per day**, not per day type. With the facts pre-loaded, a second day in
   the same conversation re-sends everything anyway, so it saves nothing.
 - **No `check_day`.** `submit_day` returns the same findings; a separate check is a turn.
-- **Warnings go back once** before a day is stored (an accepted day 4 copied day 1 because the
-  variety warning never reached the model); an unchanged resubmit keeps it.
+- **Warnings go back in one round per day**, on the first submission that trips any, refused or
+  not (an accepted day 4 copied day 1 because the variety warning never reached the model; a
+  refusal that hid the anchor warning cost week 5 day 3 a turn). After that round every warning
+  passes silently, so an unchanged resubmit keeps the day. Once per check was tried and cost
+  week 5 day 5 a second round (2026-09-30).
 - **Guards:** a per-run token cap checked before every send; stop when the same slots fail the
   same checks twice; a 400 `tool_use_failed` counts as a turn and is retried.
 - **Warnings it hears once:** the anchor (a day type's opener held under three weeks), a day

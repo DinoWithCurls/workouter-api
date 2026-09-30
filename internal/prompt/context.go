@@ -173,8 +173,10 @@ func (c *Context) Label(day int) string {
 }
 
 // filter keeps the movements whose muscle group is in keep, their ladders, and
-// their history. History lines that mention pain are kept whatever movement they
-// are on: an issue is scoped to a body part, not to a day type. nil keeps all.
+// their history. A movement outside the day type keeps no history line, pain or
+// not: its note cannot change a day that cannot prescribe it (leg press on a
+// push day cost 200-350 tokens a day), and the validator reads the whole store,
+// not this. nil keeps all.
 func (c *Context) filter(keep []string) (model.Library, model.GymProfile, map[string][]store.Digest, map[string]bool) {
 	if keep == nil {
 		return c.lib, c.gym, c.hist, nil
@@ -200,11 +202,7 @@ func (c *Context) filter(keep []string) (model.Library, model.GymProfile, map[st
 	}
 	hist := map[string][]store.Digest{}
 	for id, rows := range c.hist {
-		pain := false
-		for _, r := range rows {
-			pain = pain || r.PainFlag
-		}
-		if ids[id] || pain {
+		if ids[id] {
 			hist[id] = rows
 		}
 	}

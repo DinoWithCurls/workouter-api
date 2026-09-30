@@ -73,9 +73,10 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	b.WriteString(c.constraintText(ids))
 	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
 	b.WriteString(c.opened(day))
-	b.WriteString(c.neverTrained(lib, decided))
+	never := c.neverTrained(lib)
+	b.WriteString(c.neverUsed(never, decided))
 	b.WriteString(c.muscleSets())
-	for _, s := range []string{c.person, ProjectLibrary(lib, gym, c.excluded), Ladders(gym), History(hist, c.lib.ByID(), c.gym.Movements)} {
+	for _, s := range []string{c.person, ProjectLibrary(lib, gym, c.excluded, never), Ladders(gym), History(hist, c.lib.ByID(), c.gym.Movements)} {
 		if s = strings.TrimSpace(s); s != "" {
 			b.WriteString("\n" + s + "\n")
 		}
@@ -105,19 +106,26 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 	return strings.TrimSpace(History(map[string][]store.Digest{id: all[id]}, c.lib.ByID(), c.gym.Movements)), nil
 }
 
-// neverTrained names the candidates with no history at all, and how many of
-// them the week's decided days already use. Facts only: the rules say how many
-// new movements a week takes and how a first session is loaded. On 2026-09-29
-// this line said "welcome for variety" and the model built a day of five new
-// movements, dropping every lift he was progressing.
-func (c *Context) neverTrained(lib model.Library, decided []model.PlanDay) string {
-	var ids []string
+// neverTrained is the candidates with no history at all. The table marks them;
+// there is no list of its own. Facts only: the rules say how many new movements
+// a week takes and how a first session is loaded. On 2026-09-29 this line said
+// "welcome for variety" and the model built a day of five new movements,
+// dropping every lift he was progressing.
+func (c *Context) neverTrained(lib model.Library) map[string]bool {
+	out := map[string]bool{}
 	for _, p := range lib.Patterns {
 		if !c.excluded[p.ID] && len(c.hist[p.ID]) == 0 {
-			ids = append(ids, p.ID)
+			out[p.ID] = true
 		}
 	}
-	if len(ids) == 0 {
+	return out
+}
+
+// neverUsed is how many never-trained movements the week's decided days already
+// use, the count the rules' limit on new movements is read against. "" when
+// nothing in the day's table is new.
+func (c *Context) neverUsed(never map[string]bool, decided []model.PlanDay) string {
+	if len(never) == 0 {
 		return ""
 	}
 	used := map[string]bool{}
@@ -128,7 +136,7 @@ func (c *Context) neverTrained(lib model.Library, decided []model.PlanDay) strin
 			}
 		}
 	}
-	return fmt.Sprintf("NEVER TRAINED: %s\nNever-trained movements already in this week's decided days: %d\n", strings.Join(ids, ", "), len(used))
+	return fmt.Sprintf("Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: %d\n", len(used))
 }
 
 // muscleSets is the whole body's working sets per muscle group over the two

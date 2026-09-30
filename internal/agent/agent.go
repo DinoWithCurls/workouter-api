@@ -169,23 +169,35 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		call := comp.ToolCalls[0]
 		t.Tool, t.Args = call.Function.Name, call.Function.Arguments
 		result, accepted, pd, findings := a.run(ctx, day, decided, call)
-		// A day that passes with warnings goes back once. Warnings are the
-		// checks that are judgement, not arithmetic (a day that copies the other
-		// day of its type), so they do not refuse; but on 2026-09-29 an accepted
-		// day 4 was an exact copy of day 1, and the model never saw the warning
-		// because the conversation ended on accept. Submitting again as it is
-		// keeps it: the model decides, informed.
-		if accepted && !warned && len(findings) > validate.Errors(findings) {
-			warned, accepted = true, false
+		// Warnings go back in one round per day, whichever submission first
+		// trips one. Warnings are the checks that are judgement, not arithmetic (a
+		// day that copies the other day of its type), so they do not refuse; but on
+		// 2026-09-29 an accepted day 4 was an exact copy of day 1, and the model
+		// never saw the warning because the conversation ended on accept. A day
+		// that passes with warnings goes back once: submitting again as it is
+		// keeps it, the model decides, informed. A refusal carries the warnings
+		// too, so the fix and the second thoughts come in one turn, not two (week
+		// 5 day 3: an anchor warning tripped by the refused submission was held
+		// back and cost a turn after the fix). After that round every warning
+		// passes silently: once per check cost week 5 day 5 a second round
+		// (variety, then novelty from the swap), ~5k for a judgement call.
+		if fresh := warnings(findings); !warned && len(fresh) > 0 {
 			var b strings.Builder
-			b.WriteString("not stored yet. It passes every check, with these warnings:\n")
-			for _, f := range findings {
-				if f.Severity == validate.Warn {
-					fmt.Fprintf(&b, "- %s: %s\n", f.Where, f.Message)
-				}
+			switch {
+			case accepted:
+				accepted = false
+				b.WriteString("not stored yet. It passes every check, with these warnings:\n")
+				writeFindings(&b, fresh)
+				b.WriteString("Change it, or submit it again as it is to keep it.")
+				result = b.String()
+				warned = true
+			case strings.HasPrefix(result, "refused"):
+				b.WriteString(result)
+				b.WriteString("Warnings, not refusals; change it or keep it, no warning is sent again:\n")
+				writeFindings(&b, fresh)
+				result = b.String()
+				warned = true
 			}
-			b.WriteString("Change it, or submit it again as it is to keep it.")
-			result = b.String()
 		}
 		t.Result, t.ResultTok, t.Findings = result, tokens.Count(result), findings
 		out.Turns = append(out.Turns, t)
@@ -285,6 +297,23 @@ func (a *Agent) log(day int, t Turn) {
 		t.Tool, t.ResultTok, validate.Errors(t.Findings), t.Err))
 	for _, f := range t.Findings {
 		a.Log("    " + f.String())
+	}
+}
+
+// warnings is the findings that do not refuse.
+func warnings(fs []validate.Finding) []validate.Finding {
+	var out []validate.Finding
+	for _, f := range fs {
+		if f.Severity == validate.Warn {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func writeFindings(b *strings.Builder, fs []validate.Finding) {
+	for _, f := range fs {
+		fmt.Fprintf(b, "- %s: %s\n", f.Where, f.Message)
 	}
 }
 
