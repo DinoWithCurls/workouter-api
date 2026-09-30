@@ -104,6 +104,9 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			if g.Difficulty != nil && *g.Difficulty != "" {
 				fmt.Fprintf(&b, " %s", *g.Difficulty)
 			}
+			if g.Incomplete {
+				b.WriteString(" couldn't complete")
+			}
 			if g.Dropped {
 				b.WriteString(" dropped")
 			}

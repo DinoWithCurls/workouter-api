@@ -162,6 +162,9 @@ type Carried struct {
 	// exists precisely because drift is what a missing signal looks like.
 	Pain       bool
 	Difficulty string
+	// Incomplete says the last exposure was logged "couldn't complete". It
+	// justifies a reduction the way "hard" does: the load was not finished.
+	Incomplete bool
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's
@@ -561,7 +564,7 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 				continue
 			}
 			last, known := f.LastCarried[e.PatternID]
-			if !known || last.Pain || strings.EqualFold(last.Difficulty, "hard") {
+			if !known || last.Pain || last.Incomplete || strings.EqualFold(last.Difficulty, "hard") {
 				continue
 			}
 			if !comparable(e, last, f) {
@@ -573,7 +576,7 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 				continue
 			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain and was not hard. "+
+				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain, was not hard, and was completed. "+
 					"Set targetWeightKg to %s or more; to ease off without a reason, hold the load and lower the reps",
 				e.PatternID, kg(was), kg(now), kg(last.LoadKg))
 		}

@@ -564,7 +564,7 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 		t.Errorf("an unexplained drop: %d findings, want 1", got)
 	}
 
-	// The three things that justify a drop, each on its own.
+	// The four things that justify a drop, each on its own.
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Pain: true}
 	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
 		t.Errorf("a drop after pain: %d findings, want 0", got)
@@ -572,6 +572,12 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Difficulty: "hard"}
 	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
 		t.Errorf("a drop after a hard session: %d findings, want 0", got)
+	}
+	// Week 6's hammer_curl: 7.5kg, 10/4, "couldn't complete" -- which the
+	// difficulty channel cannot hold, so it arrives with no difficulty at all.
+	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Incomplete: true}
+	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
+		t.Errorf("a drop after a session he couldn't complete: %d findings, want 0", got)
 	}
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack"}
 	f.Constraints = []Constraint{{

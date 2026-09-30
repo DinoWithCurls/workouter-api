@@ -141,12 +141,16 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			}
 
 			diff := last.Difficulty
+			incomplete := false
 			if diff == "couldn't complete" {
 				// An outcome wearing a difficulty. The CHECK on this column
 				// only knows easy/moderate/hard, and reconciling the two
-				// channels is the app's job, not this command's.
+				// channels is the app's job, not this command's. The outcome
+				// itself is kept in `incomplete` (0010): dropped, it hid two
+				// failed weeks from the reduction check.
 				c.OutcomeInDifficulty++
 				diff = ""
+				incomplete = true
 			}
 
 			// The implement of the LAST exposure, because that is the exposure
@@ -184,6 +188,7 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				Implement:          nilIfEmpty(impl),
 				TopLoadKg:          topLoad(exs, last.Implement),
 				ImplementOutgrown:  outgrown,
+				Incomplete:         incomplete,
 				Reps:               last.Reps,
 				Difficulty:         nilIfEmpty(diff),
 				Note:               nilIfEmpty(note),
@@ -194,8 +199,8 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				PainSite:           nilIfEmpty(site),
 				RepSlope:           classify.Slope(last.Reps),
 				Exposures:          len(exs),
-				// 3: rows carry the implement (0005).
-				DigestVersion: 3,
+				// 3: rows carry the implement (0005). 4: and the outcome (0010).
+				DigestVersion: 4,
 			}
 			if !dryRun {
 				if err := db.PutDigest(ctx, g); err != nil {
