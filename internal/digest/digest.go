@@ -9,9 +9,7 @@
 package digest
 
 import (
-	"fmt"
 	"sort"
-	"strings"
 
 	"workouter-api/internal/load"
 	"workouter-api/internal/model"
@@ -176,19 +174,4 @@ func sameLoad(a, b *float64) bool {
 	default:
 		return *a == *b
 	}
-}
-
-func kg(w *float64) string {
-	if w == nil {
-		return "bw"
-	}
-	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.1f", *w), "0"), ".") + "kg"
-}
-
-func repList(r []int) string {
-	parts := make([]string, len(r))
-	for i, n := range r {
-		parts[i] = fmt.Sprint(n)
-	}
-	return strings.Join(parts, "/")
 }

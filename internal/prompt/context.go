@@ -12,15 +12,14 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// DayMuscles is the muscle groups each day type trains, read off his real weeks
-// 3-6 on 2026-09-15: push days trained chest, shoulders and arms; pull days
-// back, arms and shoulders; leg days legs, core and cardio. forearms appear in
-// no real week and go with pull. A day type not listed is not filtered: the
-// whole library goes to it.
+// DayMuscles is the muscle groups each day type trains, read off his real
+// weeks: push days train chest, shoulders and arms; pull days back, arms and
+// shoulders; leg days legs, core and cardio. forearms appear in no real week
+// and go with pull. A day type not listed is not filtered: the whole library
+// goes to it.
 //
-// This is what makes a pair request fit. A push pair needs only push movements,
-// their ladders and their history, which takes ~1,300-1,600 tokens off the
-// prompt -- the room the week request never had for its reasoning.
+// A push day needs only push movements, their ladders and their history, which
+// keeps the prompt small.
 var DayMuscles = map[string][]string{
 	"push": {"chest", "shoulders", "arms"},
 	"pull": {"back", "arms", "shoulders", "forearms"},
@@ -28,8 +27,7 @@ var DayMuscles = map[string][]string{
 }
 
 // Context is what the builder reads from the store for one target week. It is
-// read once, and every request for that week is assembled from it -- the pairs
-// that became the unit on 2026-09-15, or the whole week they replaced -- so two
+// read once, and every request for that week is assembled from it, so two
 // requests for the same week cannot be built from two different reads. The
 // validator's facts come from the same read for the same reason.
 type Context struct {
@@ -141,9 +139,8 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	c.issues = p.OpenIssues
 	c.holds = p.Holds
 	// Only the assist stack needs it: its number is a counterweight, so the real
-	// load is bodyweight minus the pin. A single figure in the profile, because
-	// `bodyweight_log` was deferred until the app calls setWeekMeta even once,
-	// and it never has -- so this drifts as he does, and nothing will notice.
+	// load is bodyweight minus the pin. A single figure in the profile rather
+	// than a per-week log, so it drifts as he does and nothing notices.
 	c.bodyweight = p.Body.WeightKg
 
 	c.hist = map[string][]store.Digest{}
@@ -174,9 +171,8 @@ func (c *Context) Label(day int) string {
 
 // filter keeps the movements whose muscle group is in keep, their ladders, and
 // their history. A movement outside the day type keeps no history line, pain or
-// not: its note cannot change a day that cannot prescribe it (leg press on a
-// push day cost 200-350 tokens a day), and the validator reads the whole store,
-// not this. nil keeps all.
+// not: its note cannot change a day that cannot prescribe it, and the validator
+// reads the whole store, not this. nil keeps all.
 func (c *Context) filter(keep []string) (model.Library, model.GymProfile, map[string][]store.Digest, map[string]bool) {
 	if keep == nil {
 		return c.lib, c.gym, c.hist, nil
@@ -227,16 +223,15 @@ func (c *Context) outForPain(hist map[string][]store.Digest, ids map[string]bool
 // constraintText is the resolved form of every live constraint, narrowed to the
 // movements this request could actually prescribe.
 //
-// It sits in the task and not in the person block for the same reason the
-// library does: a push request has no use for the fourteen movements a knee
-// issue rules out on leg day, and the person block is at 722 of its 800 tokens
-// with no room to carry them. Filtered, it costs a line or two.
+// It sits in the day's facts and not in the person block for the same reason
+// the library does: a push day has no use for the movements a knee issue rules
+// out on leg day. Filtered, it costs a line or two.
 //
-// The list is the point. The knee entry's handling has always said "deep loaded
-// knee flexion", and six weeks of plans show that a reader asked to resolve that
-// itself resolves it wrongly. Naming the movements makes it a fact rather than a
-// judgement -- and the validator checks the same resolved list, so the model
-// cannot be marked wrong for a reading nobody gave it.
+// The list is the point. An entry's handling says "deep loaded knee flexion",
+// and a reader asked to resolve that itself resolves it wrongly. Naming the
+// movements makes it a fact rather than a judgement -- and the validator checks
+// the same resolved list, so the model cannot be marked wrong for a reading
+// nobody gave it.
 func (c *Context) constraintText(ids map[string]bool) string {
 	var lines []string
 	for _, cs := range c.Constraints() {
@@ -279,11 +274,10 @@ func (c *Context) constraintText(ids map[string]bool) string {
 // copy; the movements every other day uses, for the week's count of new ones;
 // and the loads those days fix for this one.
 //
-// The limits are the same arithmetic the mid-week-rise check does, stated. Until
-// 2026-09-30 the decided days went as raw JSON and the model was left to work
-// the limit out; week 5 day 4 was refused twice for it (face_pull, then
-// incline_chest_press), ~5k a refusal. Only candidates of this day are listed,
-// from earlier days, first prescription wins, as the check reads it.
+// The limits are the same arithmetic the mid-week-rise check does, stated: the
+// model left to work the limit out of raw decided days gets refused for it, and
+// each refusal costs a turn. Only candidates of this day are listed, from
+// earlier days, first prescription wins, as the check reads it.
 func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDay) string {
 	if len(decided) == 0 {
 		return "No other day of this week is decided yet.\n"
@@ -312,8 +306,8 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 			others[e.PatternID] = true
 		}
 	}
-	// Stated, not left to the variety warning: days 4 and 5 copied days 1 and 2
-	// on every week 5 backtest, a repair turn each.
+	// Stated, not left to the variety warning: a day of the same type is
+	// otherwise copied, and the refusal costs a repair turn.
 	if same {
 		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
 	}
@@ -489,7 +483,7 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 				if rows[i].Difficulty != nil {
 					c.Difficulty = *rows[i].Difficulty
 				}
-				// Null on 99 of 122 rows: the app has never sent it. An unknown
+				// Usually null, because the app does not send it. An unknown
 				// ladder means the comparison is skipped, not assumed.
 				if rows[i].Implement != nil {
 					c.Implement = *rows[i].Implement

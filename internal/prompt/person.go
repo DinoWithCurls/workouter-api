@@ -7,49 +7,41 @@ import (
 	"strings"
 )
 
-// Person is the selection §5 budgets 400 tokens for and nothing had ever
-// built. The raw profile is 1,892 tokens; this is the part a generator can
-// act on.
-//
-// The ledger has carried "350 distilled (from 2,389)" since it was written,
-// which read as a measurement and was a plan. Until 2026-09-07 the builder
-// sent the file whole.
+// Person renders the part of the profile a generator can act on; the raw
+// profile is several times larger.
 //
 // # What is sent, and what is dropped, and why
 //
-// The test is not "is this true about him". It is "can agent 1 do anything
+// The test is not "is this true about him". It is "can the agent do anything
 // different because of it". Everything here is one of three things:
 //
 //	SENT      it changes a load, a movement choice or a rep target
-//	DROPPED   code owns it (§6), so the model must not be asked to remember it
+//	DROPPED   code owns it, so the model must not be asked to remember it
 //	DROPPED   it is addressed to whoever edits the file, not to a generator
 //
-// The third category is the surprise and it is a third of the block:
-// `openIssuesNote` alone is ~230 tokens of instructions about how to write an
-// openIssues entry, sent every week to a reader that will never write one.
+// The third category is a large share of the block: `openIssuesNote` alone is
+// instructions about how to write an openIssues entry, which a reader that
+// never writes one does not need.
 //
-// An unknown top-level key is an ERROR, not a silent drop. This is the one
-// place where "pass it through raw" was protecting us — a field the app starts
-// sending would have arrived at the model on its own. Selecting means that
-// stops being true, so a new key has to be ruled on rather than discovered
-// missing at Phase 5.
+// An unknown top-level key is an ERROR, not a silent drop. Selecting keys means
+// a new one no longer reaches the model on its own, so it has to be ruled on
+// rather than discovered missing.
 //
 // # As of the target week
 //
 // targetWeek dates the holds and open issues the same way Constraints does: a
 // hold from the week it was set, an issue from the week after it was reported.
-// On 2026-09-28 the first week-5 backtest sent the hold he set in week 7 --
-// "no increases" -- and the knee issue reported during week 5, and the model
-// obeyed both: it held nearly every load he had raised. 0 means the week is
-// unknown and everything is sent, which fails closed.
+// A hold set in week 7 or an issue reported during week 5 must not be sent for
+// a week-5 plan, or the model obeys an instruction that did not exist yet. 0
+// means the week is unknown and everything is sent, which fails closed.
 func Person(raw []byte, targetWeek int) (string, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return "", fmt.Errorf("person: %w", err)
 	}
 
-	// Ruled on 2026-09-07. Adding a key to the profile means adding it here,
-	// on one side or the other, with a reason.
+	// Adding a key to the profile means adding it here, on one side or the
+	// other, with a reason.
 	drop := map[string]string{
 		"note":            "the file's own docstring, addressed to whoever edits it",
 		"openIssuesNote":  "how to WRITE an openIssues entry. The generator never writes one",
@@ -178,7 +170,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	// are what holds his loads this week, and rule 4 is an override that the
 	// model has to be able to read. `illness`, `history`, `observedOnNote` and
 	// the rest are the argument for the entry rather than the entry — written
-	// for him, and ~180 tokens of it.
+	// for him.
 	if len(p.OpenIssues) > 0 {
 		b.WriteString("\nOPEN ISSUES — live pain overrides. Hold, do not increase, prefer a gentler variant.\n")
 		for _, is := range p.OpenIssues {
@@ -192,9 +184,9 @@ func Person(raw []byte, targetWeek int) (string, error) {
 			fmt.Fprintf(&b, "  clears when: %s\n", oneLine(is.ClearsWhen))
 		}
 	}
-	// Retired issues are one line each. They hold nothing, but the
-	// front-shoulder entry cleared and came back at a higher load, which is
-	// the whole reason retired entries are kept rather than deleted.
+	// Retired issues are one line each. They hold nothing, but an entry can
+	// clear and come back at a higher load, which is why retired entries are
+	// kept rather than deleted.
 	if len(p.RetiredIssues) > 0 {
 		b.WriteString("\nRETIRED (not holding anything; listed so a recurrence is recognisable)\n")
 		for _, is := range p.RetiredIssues {
@@ -209,9 +201,8 @@ func Person(raw []byte, targetWeek int) (string, error) {
 
 // ExcludedMovements is the patternIds that must never be prescribed. It is
 // read out of the profile by the builder and applied to the LIBRARY, not sent
-// as a rule: §6's "these four are not to be prescribed" becomes a filter, and
-// a movement the model cannot see is a guarantee where an instruction was a
-// hope.
+// as a rule: an exclusion becomes a filter, and a movement the model cannot see
+// is a guarantee where an instruction is a hope.
 func ExcludedMovements(raw []byte) (map[string]bool, error) {
 	var p struct {
 		Excluded []struct {

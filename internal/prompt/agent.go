@@ -11,11 +11,11 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// What the agent's tools return. Since 2026-09-28 the week is planned by a
-// model that fetches its facts through tools (docs/agent-design.md); these are
-// the same blocks the one-shot request carried, served on request instead of
-// stuffed into one prompt. Rules are not among them: they go in whole, in the
-// system prompt, because a rule the model did not think to fetch fails silently.
+// What the agent's tools return. The week is planned by a model that fetches
+// its facts through tools (docs/agent-design.md); these blocks are served on
+// request instead of stuffed into one prompt. Rules are not among them: they go
+// in whole, in the system prompt, because a rule the model did not think to
+// fetch fails silently.
 
 // Rules is RULES_OF_CREATION.md as read, for the system prompt.
 func (c *Context) Rules() string { return c.rules }
@@ -109,9 +109,9 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 
 // neverTrained is the candidates with no history at all. The table marks them;
 // there is no list of its own. Facts only: the rules say how many new movements
-// a week takes and how a first session is loaded. On 2026-09-29 this line said
-// "welcome for variety" and the model built a day of five new movements,
-// dropping every lift he was progressing.
+// a week takes and how a first session is loaded. Encouraging variety here
+// would push the model to build a day of new movements and drop every lift he
+// is progressing.
 func (c *Context) neverTrained(lib model.Library) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range lib.Patterns {
@@ -123,10 +123,9 @@ func (c *Context) neverTrained(lib model.Library) map[string]bool {
 }
 
 // dayLimits states what the anchor warning and the first-load refusal would
-// otherwise say after a submission, each ~4.5k a turn. On the week 5 backtest of
-// 2026-09-30 every day took one repair, and the facts were already in the
-// message as OPENED lines and a NEW marker: the model does not derive them. The
-// mid-week limits, stated the same way the same day, stopped their refusals.
+// otherwise say after a submission, and each refusal costs a whole extra turn.
+// The facts are also in the message as OPENED lines and a NEW marker, but the
+// model does not derive the limit from them, so the limit is stated.
 func (c *Context) dayLimits(day int, ids map[string]bool) string {
 	f := c.Facts()
 	var b strings.Builder
@@ -192,9 +191,7 @@ func (c *Context) muscleSets() string {
 
 // opened is which movement opened this day type in each of the last three
 // weeks: the anchor the rules say holds for three or four weeks. The history
-// lines cannot show it; they merge a week's days and say nothing of order. On
-// 2026-09-29 the agent dropped seated_chest_press, which had opened every push
-// day since week 3.
+// lines cannot show it; they merge a week's days and say nothing of order.
 func (c *Context) opened(day int) string {
 	var parts []string
 	for w := c.target - 3; w < c.target; w++ {

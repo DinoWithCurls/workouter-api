@@ -11,8 +11,8 @@ import (
 // movement appended to the library is offered with no code change. Groq
 // documents no constrained decoding for tool arguments on gpt-oss, so the enums
 // steer and submit_day is still the gate. get_history takes no enum: the ids are
-// in MOVEMENTS already, it was not called once in week 5, and the list cost ~120
-// tokens on every turn; an id it does not know is answered, not fatal.
+// in MOVEMENTS already, and the list would be re-sent on every turn; an id it
+// does not know is answered, not fatal.
 func toolDefs(movements, implements []string) []groq.Tool {
 	mv, _ := json.Marshal(movements)
 	im, _ := json.Marshal(implements)

@@ -14,23 +14,22 @@ import (
 
 // ProjectLibrary drops everything the generator cannot act on.
 //
-// Cues, "how to spot it" and the YouTube link are ~8.7k tokens of the ~9.9k the
-// full library costs, and the app already renders all three from its own bundled
-// copy. The model needs to know a movement exists, what it trains, and how it
-// can be loaded here. Loading comes from the gym profile, folded in below, so a
+// Cues, "how to spot it" and the YouTube link are most of what the full library
+// costs, and the app already renders all three from its own bundled copy. The
+// model needs to know a movement exists, what it trains, and how it can be
+// loaded here. Loading comes from the gym profile, folded in below, so a
 // projected entry is the whole of what a generator needs to choose a movement.
-// excluded is applied here rather than sent as a rule. §6: a movement the
-// model cannot see is a guarantee; "do not prescribe these four" is a hope.
+// excluded is applied here rather than sent as a rule: a movement the model
+// cannot see is a guarantee; "do not prescribe these" is a hope.
 //
 // No display name: the id is what the model writes and the app shows the name
-// from its own copy, so the column was ~150 tokens of repetition. A movement
-// with no history is marked NEW in the last column, which is also where the
-// day's list of never-trained movements used to be.
+// from its own copy. A movement with no history is marked NEW in the last
+// column.
 func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map[string]bool) string {
 	var b strings.Builder
 	// The store does not carry a library version — `movements` is append-only,
 	// so "which version" is answered by what is in the table. The file path
-	// still has one, and printing it when it exists costs 3 tokens.
+	// has one, and it is printed when it exists.
 	if lib.Version > 0 {
 		fmt.Fprintf(&b, "MOVEMENTS (library v%d) — id | muscle | implements | NEW = never trained\n", lib.Version)
 	} else {
@@ -97,16 +96,14 @@ func Ladders(gym model.GymProfile) string {
 
 // shortBasis keeps the first n sentences of an implement's basis.
 //
-// §2 named this block a year ago -- "the `basis` prose is the block" -- and it
-// is: 481 tokens of ladders, of which the rungs are ~90. But the prose cannot
-// simply go. "The weight of one dumbbell, not the pair" and "it goes DOWN as
-// you get stronger" are the difference between a legal load and an absurd one.
+// The basis prose is most of the ladders block, but it cannot simply go. "The
+// weight of one dumbbell, not the pair" and "it goes DOWN as you get stronger"
+// are the difference between a legal load and an absurd one.
 //
 // The basis strings are written definition-first and justification-second, so
 // two sentences keep every semantic clause and drop the argument for it. This
-// is prose surgery on his data file and it is not where this belongs long
-// term -- a `basisShort` authored where the data lives would be honest, and
-// is in review_doc.md. Two sentences is what Phase 3 costs.
+// is prose surgery on his data file; a `basisShort` authored where the data
+// lives would be the honest form.
 func shortBasis(s string, max int) string {
 	kept, n := 0, 0
 	for i, r := range s {

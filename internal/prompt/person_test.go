@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The first week-5 backtest (2026-09-28) was sent a hold set in week 7 and an
-// issue reported during week 5, and held nearly every load he had raised.
+// A plan for week 5 must not be sent a hold set in week 7 or an issue reported
+// during week 5: the model would obey instructions that did not exist yet.
 func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 	raw := []byte(`{
 		"holds": [{"id": "hold-all", "week": 7, "level": "hold", "scope": "everything", "text": "no increases"}],

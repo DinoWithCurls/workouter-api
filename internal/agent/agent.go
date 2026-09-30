@@ -9,10 +9,9 @@
 //
 // Tokens are the budget. Each turn re-sends the whole conversation, so: one
 // fresh conversation per day that opens with the day's facts, the decided days
-// held here and summarised in those facts rather than carried along, and the conversation ends the
-// moment a submit is accepted. The model's reasoning is not sent back; that
-// saves its tokens on every later turn, and whether the model misses it is one
-// of the things the spike measures.
+// held here and summarised in those facts rather than carried along, and the
+// conversation ends the moment a submit is accepted. The model's reasoning is
+// not sent back, which saves its tokens on every later turn.
 package agent
 
 import (
@@ -62,9 +61,8 @@ type Agent struct {
 	// MaxTurns ends a conversation that is not converging.
 	MaxTurns int
 	// Cap is the most a run may spend, across every day it plans; a turn that
-	// could take it past the cap is not sent. 0 is no cap. Added 2026-09-29,
-	// when a day stuck on a refusal it could not satisfy spent 10k before it
-	// was stopped by hand.
+	// could take it past the cap is not sent. 0 is no cap. It stops a day stuck
+	// on a refusal it cannot satisfy from spending without limit.
 	Cap   int
 	Spent int
 	Log   func(string)
@@ -110,9 +108,8 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		return out, fmt.Errorf("day %d: no candidate movements", day)
 	}
 	// The day's facts go in the first message. Every day needs all of them, so
-	// a turn spent fetching them bought nothing and cost the whole prompt again
-	// (2.3k a day, measured 2026-09-29). Ruled by him that day. The tools are
-	// for what a day may or may not need, and for the gate.
+	// a turn spent fetching them would buy nothing and cost the whole prompt
+	// again. The tools are for what a day may or may not need, and for the gate.
 	dayCtx, err := a.Week.DayContext(day, decided)
 	if err != nil {
 		return out, err
@@ -145,10 +142,9 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			if errors.As(err, &api) && api.Status == 400 && strings.Contains(api.Body, "tool_use_failed") {
 				// The model wrote a call that did not parse. Sampled, so the same
 				// request can succeed; it counts as a turn and is logged. Groq
-				// charges it: on 2026-09-30 the retry after one read "Used 4105"
-				// on an empty minute. The response carries no usage, so it is
-				// charged here at the prompt estimate plus what it generated, and
-				// the cap and the run totals see it.
+				// charges it, but the response carries no usage, so it is charged
+				// here at the prompt estimate plus what it generated, and the cap
+				// and the run totals see it.
 				t.Err = err.Error()
 				gen := tokens.Count(failedGeneration(api.Body))
 				t.Usage.PromptTokens, t.Usage.CompletionTokens = t.Estimate, gen
@@ -179,16 +175,13 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		result, accepted, pd, findings := a.run(ctx, day, decided, call)
 		// Warnings go back in one round per day, whichever submission first
 		// trips one. Warnings are the checks that are judgement, not arithmetic (a
-		// day that copies the other day of its type), so they do not refuse; but on
-		// 2026-09-29 an accepted day 4 was an exact copy of day 1, and the model
-		// never saw the warning because the conversation ended on accept. A day
-		// that passes with warnings goes back once: submitting again as it is
-		// keeps it, the model decides, informed. A refusal carries the warnings
-		// too, so the fix and the second thoughts come in one turn, not two (week
-		// 5 day 3: an anchor warning tripped by the refused submission was held
-		// back and cost a turn after the fix). After that round every warning
-		// passes silently: once per check cost week 5 day 5 a second round
-		// (variety, then novelty from the swap), ~5k for a judgement call.
+		// day that copies the other day of its type), so they do not refuse; but the
+		// conversation ends on accept, so without this round the model never sees
+		// them. A day that passes with warnings goes back once: submitting again as
+		// it is keeps it, the model decides, informed. A refusal carries the
+		// warnings too, so the fix and the second thoughts come in one turn, not two.
+		// After that round every warning passes silently: a round per check would
+		// cost a further turn for each judgement call.
 		if fresh := warnings(findings); !warned && len(fresh) > 0 {
 			var b strings.Builder
 			switch {
@@ -360,8 +353,8 @@ func toolTokens(tools []groq.Tool) int {
 	return tokens.Count(string(raw))
 }
 
-// estimate is what a request will count at admission, locally: within ~30 of
-// Groq's prompt_tokens on every turn measured 2026-09-29.
+// estimate is what a request will count at admission, locally, close to
+// Groq's prompt_tokens.
 func estimate(msgs []groq.Message, toolTok int) int {
 	n := toolTok + tokens.AdmissionOverhead + 16*len(msgs)
 	for _, m := range msgs {

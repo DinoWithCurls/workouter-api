@@ -11,25 +11,21 @@ import (
 
 // HistoryCap is how many weeks of each movement the history block carries.
 //
-// Three is the number the ledger is sized on. It is not a token-saving
-// compromise: two exposures is what rule 3 needs to see a consolidation, and
-// the third is what distinguishes "held once" from "stuck". A fourth adds
-// weeks that no rule reads.
+// Three is not a token-saving compromise: two exposures is what rule 3 needs to
+// see a consolidation, and the third is what distinguishes "held once" from
+// "stuck". A fourth adds weeks that no rule reads.
 //
 // A var and not a const solely so `go run ./cmd/budget -cap N` can price the
-// alternatives -- cap 2 costs 1,499 and cap 1 costs 892, measured 2026-09-07.
-// Nothing else writes it and nothing else should: the cap is a design decision,
-// not a runtime knob.
+// alternatives. Nothing else writes it and nothing else should: the cap is a
+// design decision, not a runtime knob.
 var HistoryCap = 3
 
 // Source is everything the context builder needs, and the only thing it is
 // allowed to read.
 //
-// Rules are a []byte rather than a store read, and that is the honest state of
-// affairs: nothing has ever written a row to the `rules` table, and nothing
-// will until RULES_OF_CREATION.md exists at Phase 4. Naming it here as the one
-// file-shaped input keeps that visible instead of burying a os.ReadFile inside
-// the builder.
+// Rules are a []byte rather than a store read: they come from a file, and
+// naming that one file-shaped input here keeps it visible instead of burying an
+// os.ReadFile inside the builder.
 type Source struct {
 	Rules []byte
 	DB    *store.DB
@@ -38,9 +34,8 @@ type Source struct {
 // History renders the digest: one line per movement, oldest exposure first.
 //
 // Compact on purpose — this is the block that would grow every week if it were
-// not capped, and prose here is paid for forever. Two of the digest's stored
-// columns are rendered and two are not, and the split is the whole argument of
-// the 2026-09-07 ingest rewrite:
+// not capped, and prose here is paid for on every turn. Of the digest's stored
+// columns, some are rendered and some are not:
 //
 //	dropped    RENDERED. It is computed exposure-to-exposure, across exposures
 //	           that collapsed into one row, so a reader comparing the loads on
@@ -55,11 +50,10 @@ type Source struct {
 //	rep_slope  NOT rendered. It is a fit over the reps, and the reps are on the
 //	           line. Sending both is sending the same fact twice.
 //	implement  RENDERED as @implement, only where it is not the movement's
-//	           first listed implement. The rules tell agent 1 to keep the
-//	           implement his history shows, and until 0005 no line showed one.
-//	           The first listed one is what the app falls back to when nothing
-//	           was recorded, so leaving it off costs no information and most
-//	           lines nothing.
+//	           first listed implement. The rules tell the agent to keep the
+//	           implement his history shows. The first listed one is what the
+//	           app falls back to when nothing was recorded, so leaving it off
+//	           costs no information and most lines nothing.
 //
 // implementsOf is each movement's implements in the order MOVEMENTS lists
 // them.
@@ -72,15 +66,15 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "HISTORY — one line per movement, oldest first, last %d weeks of each\n", HistoryCap)
-	// A legend, because the compaction is not self-evident and the first real
-	// generation guessed at shapes nobody had given it. Facts belong in the
-	// block; the rules stay judgment.
+	// A legend, because the compaction is not self-evident and the model
+	// guesses at shapes nobody has given it. Facts belong in the block; the
+	// rules stay judgment.
 	b.WriteString("w5d2 = week 5 day 2 | xN = N exposures that week on one line | " +
 		"of R = the rep target, latest week | dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried | " +
 		"Nkg@x = lifted on implement x; no @ = on the first implement MOVEMENTS lists for it\n")
 	for _, id := range ids {
 		rows := byMovement[id]
-		// The id alone: the name repeated it, ~3 tokens a line.
+		// The id alone: a name would repeat it.
 		fmt.Fprintf(&b, "%s:", id)
 		for ri, g := range rows {
 			b.WriteString(" | ")
@@ -96,9 +90,8 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			}
 			fmt.Fprintf(&b, " %s", repList(g.Reps))
 			// The target, on the latest exposure only: rule 3 steps on reps
-			// measured against it, and until 2026-09-30 it was not here, so
-			// 15/15/15 could not be read as the top of 12-15. His weeks 1-6 took
-			// the step after every set reached the top 17 times of 27.
+			// measured against it, and without it 15/15/15 cannot be read as the
+			// top of 12-15.
 			if ri == len(rows)-1 && g.PrescribedReps != nil && *g.PrescribedReps != "" {
 				fmt.Fprintf(&b, " of %s", *g.PrescribedReps)
 			}
@@ -136,14 +129,12 @@ type Parked struct {
 	Note string
 }
 
-// OutForPain is the evidence for the return rule, ruled 2026-09-15.
+// OutForPain is the evidence for the return rule.
 //
-// Until then nothing brought such an exercise back. Rule 4's override ends only
-// on a clean exposure, and an exercise that is no longer prescribed never gets
-// one: lying_triceps_extension had been out since week 4, with no entry anywhere
-// saying why or when it would return. A rule whose evidence is not in the prompt
-// cannot be followed, so the candidates are listed rather than left for the
-// model to notice.
+// Rule 4's override ends only on a clean exposure, and an exercise that is no
+// longer prescribed never gets one, so without this nothing brings it back. A
+// rule whose evidence is not in the prompt cannot be followed, so the
+// candidates are listed rather than left for the model to notice.
 //
 // It is an index, not a ruling. pain_flag is a keyword match on the note, which
 // is why the heading says "mentions pain", and the note itself sits on the

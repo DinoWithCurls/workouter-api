@@ -117,8 +117,7 @@ func TestToolEnumsAreTheDaysCandidates(t *testing.T) {
 	if !strings.Contains(names["submit_day"], `"enum":["incline_chest_press","lat_pulldown"]`) {
 		t.Errorf("movement enum is not the candidates: %s", names["submit_day"])
 	}
-	// MOVEMENTS lists the ids already; the enum was ~120 tokens a turn for a
-	// tool week 5 never called.
+	// MOVEMENTS lists the ids already; the enum would be re-sent on every turn.
 	if strings.Contains(names["get_history"], "enum") {
 		t.Errorf("get_history repeats the movement list: %s", names["get_history"])
 	}
@@ -173,9 +172,9 @@ func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
 	}
 }
 
-// Week 5 day 3: a refused submission tripped the anchor warning, the refusal
-// hid it, and the fixed day then came back for that same warning, one more turn
-// at ~5k. The refusal carries it now, and it is not sent a second time.
+// A refused submission that trips the anchor warning carries it in the refusal,
+// so the fixed day does not come back for that same warning, and it is not sent
+// a second time.
 func TestARefusalCarriesTheWarningsAndTheFixedDayPassesSilently(t *testing.T) {
 	f := facts()
 	f.ExercisesPerDay = map[int]int{1: 1} // a two-exercise day 1 trips session-budget

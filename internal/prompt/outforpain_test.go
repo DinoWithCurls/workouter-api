@@ -8,8 +8,9 @@ import (
 	"workouter-api/internal/store"
 )
 
-// The return rule (2026-09-15) needs to know what is out for pain. Before it,
-// lying_triceps_extension sat out from week 4 with nothing anywhere saying so.
+// The return rule needs to know what is out for pain: an exercise no longer
+// prescribed after a pain note never gets the clean exposure that would end its
+// override.
 func TestOutForPainListsWhatPainTookOutAndNothingElse(t *testing.T) {
 	note := "Wrists started hurting"
 	row := func(week int, pain bool) store.Digest { return store.Digest{Week: week, PainFlag: pain, Note: &note} }

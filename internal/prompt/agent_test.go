@@ -89,7 +89,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, s)
 		}
 	}
-	// 2026-09-29: "welcome for variety" here made a day of five new movements.
+	// Encouraging variety here makes a day of new movements.
 	for _, bad := range []string{"welcome", "variety", "cable_crossover", "NEVER TRAINED"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("day context says %q", bad)

@@ -1,0 +1,162 @@
+package validate
+
+import "workouter-api/internal/model"
+
+type Facts struct {
+	// Movements is every legal patternId.
+	Movements map[string]bool
+	// MovementImplements is what each movement can be loaded on.
+	MovementImplements map[string][]string
+	// Implements is the ladders. A load must land on a rung of one of them.
+	Implements map[string]model.Implement
+	// Excluded is patternIds that must never be prescribed.
+	Excluded map[string]bool
+	// NeverFirst is deferredInPractice: fine mid-session, never leading.
+	NeverFirst map[string]bool
+	// HeldAt is the ceiling rule 4 imposes: the last load carried on a movement
+	// he reported an open issue on, before the week being judged, and the week
+	// that issue was reported.
+	//
+	// The week matters: an issue reported during week 5 must not judge week 5's
+	// plan, which was written before the issue existed. Checking a plan against
+	// an issue that did not exist yet marks a week wrong for failing to see the
+	// future.
+	HeldAt map[string]Hold
+	// ExercisesPerDay is the session budget by day number. A day not in the
+	// map is not checked, because a missing budget is not a violated one.
+	ExercisesPerDay map[int]int
+	// Days is how many days the week should have.
+	Days int
+	// Constraints is what he or an open issue has limited, already resolved to
+	// movements by the caller. See Constraint.
+	Constraints []Constraint
+	// LastCarried is what each movement was last logged at before the week being
+	// judged. It is what `hold` holds at, what `light` must come in under, and
+	// what the step cap is a percentage OF. A movement absent from it has no
+	// history, so there is no number to check against -- a first prescription is
+	// not a progression.
+	LastCarried map[string]Carried
+	// BodyweightKg is what he weighs, and it exists here for one reason: an
+	// assist stack is a counterweight, so the real load on it is bodyweight
+	// MINUS the number on the pin. 0 leaves inverted implements uncompared
+	// rather than compared backwards.
+	BodyweightKg float64
+	// MaxSteps is the most rungs a load may climb between weeks, counted on the
+	// ladder of the implement it is on. 0 switches the check off.
+	//
+	// A step count rather than a percentage, because a percentage cannot be met
+	// by the smallest step on a light load: 5kg is +20% on a 25kg pin stack,
+	// 2.5kg is +50% on a 5kg dumbbell, so a percentage cap freezes every light
+	// load. A step count is what the gym can actually make.
+	MaxSteps int
+
+	// Trained is every movement with any history. nil switches the novelty
+	// check off (a caller that does not know).
+	Trained map[string]bool
+
+	// Anchors is, by day number of the week being judged, the movement that
+	// opened every day of that day's type in each of the last Weeks weeks.
+	Anchors map[int]Anchor
+}
+
+// Anchor is a day type's opening compound and how long it has held. The rules
+// hold an anchor three or four weeks: it carries the progression thread.
+type Anchor struct {
+	ID    string
+	Weeks int
+}
+
+// AnchorHoldWeeks is how long an anchor holds before it may rotate out.
+const AnchorHoldWeeks = 3
+
+// MaxNewPerWeek is the rules' "at most two or three movements in the week
+// should be ones they have never done", at its upper end.
+const MaxNewPerWeek = 3
+
+// Carried is a load and the ladder it was on.
+//
+// The implement is here because a comparison across two ladders means nothing:
+// overhead_triceps_extension at 7.5 on a dumbbell against 20 on a pin stack
+// reads as +167% and is not an increase at all, it is a different setup. Where
+// either side does not say which implement it was (most logged rows do not),
+// the comparison is skipped rather than guessed.
+type Carried struct {
+	LoadKg    float64
+	Implement string
+	// TopKg is the heaviest load of that last week, on the same implement.
+	// LoadKg is the last session's, which on a heavy/light split is the light
+	// one. A step is counted from TopKg. Zero means "same as LoadKg".
+	TopKg float64
+	// Outgrown says the history named an implement the library no longer
+	// allows, so the number's basis is unknown and no load is compared to it.
+	Outgrown bool
+	// Pain and Difficulty are the two things that justify a load going DOWN.
+	// Without them a reduction cannot be told apart from a drift, and rule 1
+	// exists precisely because drift is what a missing signal looks like.
+	Pain       bool
+	Difficulty string
+	// Incomplete says the last exposure was logged "couldn't complete". It
+	// justifies a reduction the way "hard" does: the load was not finished.
+	Incomplete bool
+}
+
+// Constraint is one limit on what may be prescribed, from an open issue's
+// handling or from something he asked for directly.
+//
+// # Why the movements are resolved before they get here
+//
+// An issue's handling says things like "avoid deep loaded knee flexion", which
+// only means something once resolved against the movements, and left to the
+// reader to resolve it gets resolved wrongly. The labels live in the store
+// (movement_load_patterns) and the caller turns a label into a set of movement
+// ids, so neither this package nor the model ever resolves one. A check is a
+// guarantee; a label the reader must apply is an instruction.
+//
+// # Why there are three levels and not one
+//
+// The levels are the difference between a constraint and a ratchet. `block` is
+// the only one that removes a movement, and it is used only when he says the
+// word block. `light` keeps prescribing it, lower. `hold` keeps prescribing it
+// at the same load. Holding by deleting is rule 1's downward ratchet wearing a
+// caution's clothes.
+type Constraint struct {
+	// ID is the issue or hold this came from, quoted in the finding.
+	ID string
+	// Level is "block", "light" or "hold".
+	Level string
+	// Movements is what it applies to. Empty with All false constrains nothing.
+	Movements map[string]bool
+	// All is scope "everything": every movement, whatever it loads.
+	All bool
+	// FromWeek is the first week this constraint judges, INCLUSIVE, and the
+	// caller does the arithmetic because the two sources date differently.
+	//
+	// An issue reported in week 5 must not judge week 5's plan: the plan was
+	// written before the pain was reported, and marking it wrong is marking it
+	// wrong for failing to see the future. So an issue's FromWeek is its week
+	// PLUS ONE.
+	//
+	// A hold he states now for week 7 must judge week 7, or it does nothing in
+	// the only week he asked about. So a hold's FromWeek is its week.
+	FromWeek int
+}
+
+// Levels, named so a typo is a compile error rather than a check that silently
+// never fires.
+const (
+	LevelBlock = "block"
+	LevelLight = "light"
+	LevelHold  = "hold"
+)
+
+func (c Constraint) applies(patternID string) bool {
+	return c.All || c.Movements[patternID]
+}
+
+// Hold is one movement's rule-4 ceiling and when it started applying.
+type Hold struct {
+	LoadKg float64
+	// SinceWeek is the week the issue was reported. The check applies to a
+	// plan for a LATER week only.
+	SinceWeek int
+}
