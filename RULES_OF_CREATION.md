@@ -110,9 +110,10 @@ isolation and arms last. Never open a day with a movement marked never-first.
 
 **The rep range follows the movement's role.** Main compound lifts (presses, rows,
 pulldowns, leg press, squats): 8-10 or 8-12, heavier, for strength. Accessories and
-isolation: 10-12 or 12-15. Never above 15, unless an open issue calls for light and
-high, and then the note says why. Reps logged past the top mean the load is light,
-not a new target: take the step (rule 3, one rung a week) and keep the range.
+isolation: 10-12 or 12-15. Never above 15, unless an open issue or their own note
+calls for light and high; the plan's note says which. Reps past the top mean the
+load is light: take the step (rule 3) and keep the range. If their note says the
+extra reps were wanted, that is the intent: hold the load and use their range.
 
 ## Loads
 
