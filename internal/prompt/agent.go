@@ -69,7 +69,7 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
-	b.WriteString(weekState(c.split, []int{day}, decided))
+	b.WriteString(c.weekState(day, ids, decided))
 	b.WriteString(c.constraintText(ids))
 	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
 	b.WriteString(c.opened(day))

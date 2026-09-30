@@ -275,37 +275,85 @@ func (c *Context) constraintText(ids map[string]bool) string {
 }
 
 // weekState is what a request needs from the days already decided this week:
-// any day of the same type in full, so this one is a variation and not a copy,
-// and the movements every other day uses, for the week's count of new ones.
-func weekState(split []string, days []int, decided []model.PlanDay) string {
+// any day of the same type, one line each, so this one is a variation and not a
+// copy; the movements every other day uses, for the week's count of new ones;
+// and the loads those days fix for this one.
+//
+// The limits are the same arithmetic the mid-week-rise check does, stated. Until
+// 2026-09-30 the decided days went as raw JSON and the model was left to work
+// the limit out; week 5 day 4 was refused twice for it (face_pull, then
+// incline_chest_press), ~5k a refusal. Only candidates of this day are listed,
+// from earlier days, first prescription wins, as the check reads it.
+func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDay) string {
 	if len(decided) == 0 {
 		return "No other day of this week is decided yet.\n"
 	}
-	var same []model.PlanDay
+	ds := append([]model.PlanDay(nil), decided...)
+	sort.SliceStable(ds, func(i, j int) bool { return ds[i].DayNumber < ds[j].DayNumber })
+	var b strings.Builder
 	others := map[string]bool{}
-	for _, d := range decided {
-		if d.DayNumber > 0 && d.DayNumber < len(split) && split[d.DayNumber] == split[days[0]] {
-			same = append(same, d)
+	for _, d := range ds {
+		if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] {
+			parts := make([]string, len(d.Exercises))
+			for i, e := range d.Exercises {
+				parts[i] = fmt.Sprintf("%s %dx%s", e.PatternID, e.TargetSets, e.TargetReps)
+				if e.TargetWeightKg != nil {
+					parts[i] += " " + trimFloat(*e.TargetWeightKg)
+					if e.Implement != "" {
+						parts[i] += "@" + e.Implement
+					}
+				}
+			}
+			fmt.Fprintf(&b, "Already decided, same day type, day %d: %s\n", d.DayNumber, strings.Join(parts, " | "))
 			continue
 		}
 		for _, e := range d.Exercises {
 			others[e.PatternID] = true
 		}
 	}
-	var b strings.Builder
-	if len(same) > 0 {
-		js, _ := json.Marshal(same)
-		fmt.Fprintf(&b, "Already decided, same day type: %s\n", js)
-	}
 	if len(others) > 0 {
-		ids := make([]string, 0, len(others))
+		names := make([]string, 0, len(others))
 		for id := range others {
-			ids = append(ids, id)
+			names = append(names, id)
 		}
-		sort.Strings(ids)
-		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(ids, ", "))
+		sort.Strings(names)
+		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(names, ", "))
+	}
+	var limits []string
+	seen := map[string]bool{}
+	for _, d := range ds {
+		if d.DayNumber >= day {
+			continue
+		}
+		for _, e := range d.Exercises {
+			if seen[e.PatternID] || e.TargetWeightKg == nil || (ids != nil && !ids[e.PatternID]) {
+				continue
+			}
+			seen[e.PatternID] = true
+			w := trimFloat(*e.TargetWeightKg)
+			if c.inverted(e) {
+				limits = append(limits, fmt.Sprintf("%s assist at least %s", e.PatternID, w))
+			} else {
+				limits = append(limits, fmt.Sprintf("%s at most %s", e.PatternID, w))
+			}
+		}
+	}
+	if len(limits) > 0 {
+		fmt.Fprintf(&b, "Loads fixed by earlier days (a load does not rise inside a week): %s\n", strings.Join(limits, ", "))
 	}
 	return b.String()
+}
+
+// inverted is whether a slot's number runs backwards: the implement it names,
+// or the only one its movement has.
+func (c *Context) inverted(e model.PlanExercise) bool {
+	name := e.Implement
+	if name == "" {
+		if names := c.gym.Movements[e.PatternID]; len(names) == 1 {
+			name = names[0]
+		}
+	}
+	return c.gym.Implements[name].Inverted
 }
 
 // Facts is what internal/validate checks this week's days against, from the same

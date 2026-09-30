@@ -168,3 +168,37 @@ func TestPainHistoryOfAnotherDayTypeIsNotSent(t *testing.T) {
 		t.Error("the validator's facts lost leg_press")
 	}
 }
+
+// The decided days go as lines, and the loads they fix for this day are stated:
+// at most the earlier load, or for an assist at least it. Another day type's
+// movement is named but fixes nothing here.
+func TestDecidedDaysStateTheLimitsTheyFix(t *testing.T) {
+	c := agentFixture()
+	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "assisted_dip", Muscle: "chest"})
+	c.gym.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	c.gym.Movements["assisted_dip"] = []string{"assist_stack"}
+	kg := func(f float64) *float64 { return &f }
+	decided := []model.PlanDay{
+		{DayNumber: 2, Exercises: []model.PlanExercise{{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "10", TargetWeightKg: kg(30)}}},
+		{DayNumber: 1, Exercises: []model.PlanExercise{
+			{PatternID: "seated_chest_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(20), Implement: "pin_stack", Notes: "not sent"},
+			{PatternID: "assisted_dip", TargetSets: 3, TargetReps: "6", TargetWeightKg: kg(40)},
+		}},
+	}
+	got, err := c.DayContext(4, decided)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Already decided, same day type, day 1: seated_chest_press 3x8-10 20@pin_stack | assisted_dip 3x6 40\n",
+		"Other days this week use: lat_pulldown\n",
+		"Loads fixed by earlier days (a load does not rise inside a week): seated_chest_press at most 20, assisted_dip assist at least 40\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "not sent") || strings.Contains(got, "lat_pulldown at most") {
+		t.Errorf("notes or another day type's limit leaked:\n%s", got)
+	}
+}
