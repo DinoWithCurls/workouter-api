@@ -19,7 +19,9 @@ requests **4,778-5,251** (were 5,729-6,136). Week 5 backtest: **6 of 6 days, cle
 agent too; the L3 run's 53.6k was really ~66k. ~173k Groq spent today. Numbers: `../PLANS.md` §1.
 
 **Quality is the gap now:** loads his way 27% (4/15) against 34% for repeating last week. The agent
-holds where he went up, in every run; nothing in the prompt told it to.
+held where he went up, in every run. Cause found the same day: rule 3 stepped only on reps *over* the
+target (his weeks 1-6 did that once) and the history never showed the target. Rule 3 is now "top of
+the range" (his ruling, `8cf55ea`) and the target is on each latest exposure (`777aae5`). Not yet run.
 
 ## 2026-09-30: week 7, by hand, and one validator fix
 
@@ -88,7 +90,11 @@ then `DATABASE_URL=<…/workouter_e2e…> go run ./cmd/dbmigrate && … dbseed &
 
 ## Next, in order
 
-0. **Why the agent holds where he went up** (B12), then the cleanup for going public (C1): `../PLANS.md`. API hardening (B26) goes with EC2.
+0. **`go run ./cmd/eval -week 5 -n 1 -cap 60000`** (~55k Groq): the first run under the new rule 3
+   (step at the top of the rep range, his ruling 2026-09-30) and with the target on each history line.
+   If loads move his way clearly above 34%, apply the same rule 3 to `../skill-v2/SKILL.md` (back it up
+   first) and the live copy. Then the cleanup for going public (C1): `../PLANS.md`. API hardening (B26)
+   goes with EC2.
 1. **EC2, Postgres on AWS, backups (A8).** Decide RDS vs Postgres on the instance; nightly
    `pg_dump` to S3 before his history lives only there; restore from the local DB.
 2. **The app (A2 + A4)**: design update with per-day generation, log sync by `PUT`, library
