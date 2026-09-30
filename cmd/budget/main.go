@@ -29,8 +29,10 @@ import (
 )
 
 // rulesCeiling is what RULES_OF_CREATION.md may cost: it is re-sent on every
-// turn of every day, so it grows only with a ruling that earns it.
-const rulesCeiling = 1600
+// turn of every day, so it grows only with a ruling that earns it. 1600 -> 1720
+// on 2026-09-30 for rep ranges by role (his ruling), the same day the day facts
+// shrank by ~800.
+const rulesCeiling = 1720
 
 func main() {
 	week := flag.Int("week", 0, "week to measure; 0 is one past the last stored plan")

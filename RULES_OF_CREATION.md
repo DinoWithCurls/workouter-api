@@ -108,6 +108,12 @@ is a variation on the first, not a duplicate of it.
 **Order inside a day is load-bearing.** Big compound presses and pulls first,
 isolation and arms last. Never open a day with a movement marked never-first.
 
+**The rep range follows the movement's role.** Main compound lifts (presses, rows,
+pulldowns, leg press, squats): 8-10 or 8-12, heavier, for strength. Accessories and
+isolation: 10-12 or 12-15. Never above 15, unless an open issue calls for light and
+high, and then the note says why. Reps logged past the top mean the load is light,
+not a new target: take the step (rule 3, one rung a week) and keep the range.
+
 ## Loads
 
 Every load lands on a rung of the implement the movement is loaded with; the step
