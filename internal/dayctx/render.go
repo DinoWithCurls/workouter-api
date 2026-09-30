@@ -1,8 +1,8 @@
-// Package prompt reads what the agent is told from the store: the rules, and
-// each day's facts (agent.go), rendered compactly. Every token here is re-sent
-// on every turn of a day's conversation, so the renderers keep only what the
-// agent can act on.
-package prompt
+// Package dayctx builds what the agent is told about one training day: it reads
+// the store once per target week (Source.Load), loads the rules, and renders
+// the day's facts compactly. Every token here is re-sent on every turn of a
+// day's conversation, so the renderers keep only what the agent can act on.
+package dayctx
 
 import (
 	"fmt"
@@ -12,13 +12,13 @@ import (
 	"workouter-api/internal/model"
 )
 
-// ProjectLibrary drops everything the generator cannot act on.
+// ProjectLibrary drops everything the agent cannot act on.
 //
 // Cues, "how to spot it" and the YouTube link are most of what the full library
 // costs, and the app already renders all three from its own bundled copy. The
 // model needs to know a movement exists, what it trains, and how it can be
 // loaded here. Loading comes from the gym profile, folded in below, so a
-// projected entry is the whole of what a generator needs to choose a movement.
+// projected entry is the whole of what the agent needs to choose a movement.
 // excluded is applied here rather than sent as a rule: a movement the model
 // cannot see is a guarantee; "do not prescribe these" is a hope.
 //
@@ -27,9 +27,9 @@ import (
 // column.
 func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map[string]bool) string {
 	var b strings.Builder
-	// The store does not carry a library version — `movements` is append-only,
-	// so "which version" is answered by what is in the table. The file path
-	// has one, and it is printed when it exists.
+	// The store does not carry a library version: `movements` is append-only,
+	// so "which version" is answered by what is in the table. A library read
+	// from a file has one, and it is printed when it exists.
 	if lib.Version > 0 {
 		fmt.Fprintf(&b, "MOVEMENTS (library v%d) — id | muscle | implements | NEW = never trained\n", lib.Version)
 	} else {
@@ -50,7 +50,7 @@ func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map
 }
 
 // Ladders renders the rungs. Every prescribed load must land on one, so this is
-// the one part of the gym profile the generator cannot work without.
+// the one part of the gym profile the agent cannot work without.
 //
 // Each implement keeps the first sentence of its basis, which says what the
 // number counts ("both sides added together", "the bar is not counted"). A
@@ -102,7 +102,7 @@ func Ladders(gym model.GymProfile) string {
 //
 // The basis strings are written definition-first and justification-second, so
 // two sentences keep every semantic clause and drop the argument for it. This
-// is prose surgery on his data file; a `basisShort` authored where the data
+// is prose surgery on the data file; a `basisShort` authored where the data
 // lives would be the honest form.
 func shortBasis(s string, max int) string {
 	kept, n := 0, 0

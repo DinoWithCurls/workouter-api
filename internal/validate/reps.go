@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-// repShape is every targetReps shape his real weeks use, and nothing the app
+// repShape is every targetReps shape real weeks use, and nothing the app
 // would misread.
 var repShape = regexp.MustCompile(`^\d+(\s*-\s*\d+)?(\s*(s|sec|secs|seconds|min|mins|minutes)|\s+each side)?$`)
 

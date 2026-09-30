@@ -5,8 +5,8 @@
 //
 // Configuration is the environment or .env: DATABASE_URL, GROQ_API_KEY, and
 // API_TOKEN. Without a token the server refuses to listen anywhere but
-// loopback: an open /v1 on a public address would let anyone spend his Groq
-// budget and read his medical notes.
+// loopback: an open /v1 on a public address would let anyone spend the Groq
+// budget and read the user's profile and notes.
 package main
 
 import (

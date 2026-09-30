@@ -1,16 +1,12 @@
 // Package groq is a minimal client for Groq's OpenAI-compatible chat API.
 //
-// No SDK. The whole surface this project needs is one POST to
-// /chat/completions, and an SDK would be the first dependency in a module
-// that currently has none.
+// No SDK. The whole surface needed is one POST to /chat/completions.
 //
 // Two decisions worth knowing:
 //
 // The error body is returned verbatim. A 413 or a 429 from this endpoint is
 // not a failure to be wrapped and hidden -- it carries the real token count
-// and the real limit, which is the number milestone 1 is waiting on. Every
-// estimate in docs/prompt-composition.md is bytes/4 until one of these
-// replies lands.
+// and the real limit.
 //
 // Usage is always returned, including on the paths that do not care about it,
 // for the same reason.
@@ -43,8 +39,8 @@ func New(key string) *Client {
 	return &Client{
 		Key:     key,
 		BaseURL: DefaultBaseURL,
-		// Generous: a 120B model assembling a six-day week is not fast, and a
-		// timeout that fires mid-generation looks exactly like a bad model.
+		// Generous: a 120B model is not fast, and a timeout that fires
+		// mid-generation looks exactly like a bad model.
 		HTTP: &http.Client{Timeout: 180 * time.Second},
 	}
 }
@@ -102,15 +98,14 @@ type Chat struct {
 	ToolChoice string `json:"tool_choice,omitempty"`
 }
 
-// Usage is the point of the exercise. PromptTokens is the number that retires
-// every bytes/4 estimate in the design docs.
+// Usage is what the provider billed. PromptTokens is the exact count that
+// local counting (internal/tokens) is checked against.
 type Usage struct {
 	PromptTokens int `json:"prompt_tokens"`
-	// PromptTokensDetails carries cached_tokens when the provider reports it.
-	// Phase 0.2 exists to find out whether it is ever non-zero on the second
-	// call of a run -- prefix caching buys cost, and this is the only evidence
-	// it is happening at all. A nil pointer means the field was absent, which
-	// is a different finding from a present zero.
+	// PromptTokensDetails carries cached_tokens when the provider reports it,
+	// which is the only evidence that prefix caching is happening. A nil
+	// pointer means the field was absent, which is different from a present
+	// zero.
 	PromptTokensDetails *TokenDetails `json:"prompt_tokens_details,omitempty"`
 	CompletionTokens    int           `json:"completion_tokens"`
 	TotalTokens         int           `json:"total_tokens"`
@@ -153,8 +148,8 @@ func (e *APIError) Error() string {
 }
 
 // RateLimits mirrors the x-ratelimit-* headers. Groq reports them on success
-// as well as on a 429, so a single successful call tells us how much headroom
-// the free tier actually leaves.
+// as well as on a 429, so a single successful call shows how much headroom the
+// tier leaves.
 type RateLimits struct {
 	LimitRequests     string `json:"limitRequests,omitempty"`
 	RemainingRequests string `json:"remainingRequests,omitempty"`

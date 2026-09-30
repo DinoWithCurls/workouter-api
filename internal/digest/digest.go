@@ -1,11 +1,9 @@
-// Package digest compacts training history into what the generator needs.
+// Package digest compacts training history into what the agent needs.
 //
-// Raw logs are the growth term in a request: ~1.7-2.2k tokens per logged week,
-// so a naive prompt passes the rules in weight around week 8 and keeps going.
-// The generator does not need every set. It needs, per movement: what load was
-// last carried, how the reps went, how hard it felt, and anything the person
-// said. That is a per-movement history, not a per-week one — the same lookup
-// the app's unplanned-exercise picker will need.
+// Raw logs are the growth term in a request: ~1.7-2.2k tokens per logged week.
+// The agent does not need every set. It needs, per movement: what load was last
+// carried, how the reps went, how hard it felt, and anything the person said.
+// That is a per-movement history, not a per-week one.
 package digest
 
 import (
@@ -43,7 +41,7 @@ type Movement struct {
 // Build walks plans and logs together. The plan supplies the target, the log
 // supplies what happened; an exercise that was planned and never logged is
 // carried as skipped rather than dropped, because a movement that keeps being
-// skipped is information the generator should act on.
+// skipped is information the agent should act on.
 func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Movement {
 	byID := map[string]*Movement{}
 	get := func(id string) *Movement {
@@ -101,9 +99,8 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 				}
 				get(pe.PatternID).Exposures = append(get(pe.PatternID).Exposures, ex)
 			}
-			// Anything logged that the plan did not prescribe. The app cannot
-			// record this yet (it is an open item in the review queue), but the
-			// digest should not silently drop it the day it can.
+			// Anything logged that the plan did not prescribe is kept, not
+			// dropped.
 			for id, le := range logged {
 				if !plannedIn(pd, id) && len(le.SetsLogged) > 0 {
 					get(id).Exposures = append(get(id).Exposures, Exposure{

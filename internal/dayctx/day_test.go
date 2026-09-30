@@ -1,4 +1,4 @@
-package prompt
+package dayctx
 
 import (
 	"strings"
@@ -212,14 +212,14 @@ func TestDayLimitsStateTheAnchorAndTheFirstAssist(t *testing.T) {
 	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "assisted_dip", Muscle: "chest"})
 	c.gym.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
 	c.gym.Movements["assisted_dip"] = []string{"assist_stack"}
-	c.bodyweight = 91
+	c.bodyweight = 90
 	got, err := c.DayContext(1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		"Open the day with seated_chest_press: it has opened every push day for 2 week(s), and an anchor holds three or four.\n",
-		"assisted_dip is NEW: a first session starts at 60 assist or more, below 91.\n",
+		"assisted_dip is NEW: a first session starts at 60 assist or more, below 90.\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)

@@ -38,14 +38,14 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 
 	// A warning: a real trained week can have fewer days than the schedule (a
 	// first week back), and a validator that calls it illegal is wrong about what
-	// the schedule is. It is what he aims at, not a contract.
+	// the schedule is. It is what the user aims at, not a contract.
 	if f.Days > 0 && len(p.Days) != f.Days {
 		add(Warn, "week-shape", "week", "%d days, the schedule says %d", len(p.Days), f.Days)
 	}
 
-	// Numbered 1 to N, each once. The app's import refuses anything else
-	// (src/schema/index.ts), so a week that passed here and failed there would
-	// be judged legal and never reach the phone.
+	// Numbered 1 to N, each once. The app's import refuses anything else, so a
+	// week that passed here and failed there would be judged legal and never
+	// reach the phone.
 	if msg := dayNumbering(p.Days); msg != "" {
 		add(Error, "week-shape", "week", "%s", msg)
 	}
@@ -160,8 +160,8 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 				}
 			}
 
-			// "15", "8-10", "20 min", "45s" and "10 each side" are the shapes his
-			// real weeks prescribe, and all are legal: a fixed count is a fixed
+			// "15", "8-10", "20 min", "45s" and "10 each side" are the shapes real
+			// weeks prescribe, and all are legal: a fixed count is a fixed
 			// count, and a plank is measured in seconds. Empty is an error, and
 			// so is any other shape, because the app prefills the last number it
 			// finds -- "12-10-8", meant as three sets, would prefill 8 on every

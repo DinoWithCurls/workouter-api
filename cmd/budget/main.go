@@ -22,24 +22,22 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/config"
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/model"
-	"workouter-api/internal/prompt"
 	"workouter-api/internal/store"
 	"workouter-api/internal/tokens"
 )
 
 // rulesCeiling is what RULES_OF_CREATION.md may cost: it is re-sent on every
-// turn of every day, so it grows only with a ruling that earns it. 1600 -> 1720
-// on 2026-09-30 for rep ranges by role (his ruling), the same day the day facts
-// shrank by ~800.
+// turn of every day, so it grows only with a rule that earns it.
 const rulesCeiling = 1720
 
 func main() {
 	week := flag.Int("week", 0, "week to measure; 0 is one past the last stored plan")
 	rulesPath := flag.String("rules", "RULES_OF_CREATION.md", "the rules document")
-	// The largest reply measured on 2026-09-29, over twenty-odd turns, was
-	// 1,152 tokens, reasoning included; 1,800 is that and a margin. Below the
-	// agent's own floor of 800 a turn is not sent at all.
+	// The largest reply measured, over twenty-odd turns, was 1,152 tokens,
+	// reasoning included; 1,800 is that and a margin. Below the agent's own
+	// floor of 800 a turn is not sent at all.
 	reserve := flag.Int("reserve", 1800, "tokens the reply needs, reasoning included")
 	flag.Parse()
 	ok, err := run(*week, *rulesPath, *reserve)
@@ -82,7 +80,7 @@ func run(week int, rulesPath string, reserve int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	c, err := prompt.Source{Rules: rules, DB: db}.Load(ctx, "default", week)
+	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, "default", week)
 	if err != nil {
 		return false, err
 	}

@@ -8,16 +8,14 @@ import (
 	"time"
 )
 
-// Retrying waits out what is Groq's to recover from -- a 429, a 5xx, a dropped
-// connection -- instead of losing the week to it. Any other reply, including a
-// 413, is returned: a request the gate refuses on size will be refused again.
-// Connections were added on 2026-09-28 when "no route to host" ended an eval
-// run's last pair, and 5xx the same evening when "over capacity" (503) ended
-// another. A 5xx waits twice as long each time, as Groq's own error asks.
 // retryWait is the pause before a retry when Groq names none. A var so a test
 // need not sleep.
 var retryWait = 20 * time.Second
 
+// Retrying waits out what is Groq's to recover from -- a 429, a 5xx, a dropped
+// connection -- instead of losing the run to it. Any other reply, including a
+// 413, is returned: a request the gate refuses on size will be refused again.
+// A 5xx waits twice as long each time, as Groq's own error asks.
 type Retrying struct {
 	C *Client
 	// Log receives a line per wait. nil is silent.

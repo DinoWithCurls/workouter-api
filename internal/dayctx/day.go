@@ -1,4 +1,4 @@
-package prompt
+package dayctx
 
 import (
 	"context"
@@ -11,11 +11,10 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// What the agent's tools return. The week is planned by a model that fetches
-// its facts through tools (docs/agent-design.md); these blocks are served on
-// request instead of stuffed into one prompt. Rules are not among them: they go
-// in whole, in the system prompt, because a rule the model did not think to
-// fetch fails silently.
+// What the agent's tools return. The agent fetches its facts through tools, so
+// these blocks are served on request instead of stuffed into one prompt. Rules
+// are not among them: they go in whole, in the system prompt, because a rule the
+// model did not think to fetch fails silently.
 
 // Rules is RULES_OF_CREATION.md as read, for the system prompt.
 func (c *Context) Rules() string { return c.rules }
@@ -110,7 +109,7 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 // neverTrained is the candidates with no history at all. The table marks them;
 // there is no list of its own. Facts only: the rules say how many new movements
 // a week takes and how a first session is loaded. Encouraging variety here
-// would push the model to build a day of new movements and drop every lift he
+// would push the model to build a day of new movements and drop every lift that
 // is progressing.
 func (c *Context) neverTrained(lib model.Library) map[string]bool {
 	out := map[string]bool{}

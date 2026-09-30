@@ -16,7 +16,7 @@ import (
 //
 // A reduction is legitimate for three reasons and they are all visible here: a
 // constraint covering the movement (`light` asks for lighter, and that is the
-// whole point of it), pain on the last exposure, or a last exposure he called
+// whole point of it), pain on the last exposure, or a last exposure logged as
 // hard. Anything else is the ratchet.
 //
 // A lighter SECOND slot is not a reduction when another slot of the same

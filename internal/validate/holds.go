@@ -40,7 +40,7 @@ func heldNotDropped(ds []model.PlanDay, f Facts) []Finding {
 				found++
 			}
 		}
-		// Nothing he has ever trained: there is no habit to have dropped.
+		// Nothing ever trained: there is no habit to have dropped.
 		if trained == 0 || found > 0 {
 			continue
 		}

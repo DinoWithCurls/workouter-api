@@ -1,4 +1,4 @@
-package prompt
+package dayctx
 
 import (
 	"fmt"
@@ -14,11 +14,7 @@ import (
 // Three is not a token-saving compromise: two exposures is what rule 3 needs to
 // see a consolidation, and the third is what distinguishes "held once" from
 // "stuck". A fourth adds weeks that no rule reads.
-//
-// A var and not a const solely so `go run ./cmd/budget -cap N` can price the
-// alternatives. Nothing else writes it and nothing else should: the cap is a
-// design decision, not a runtime knob.
-var HistoryCap = 3
+const HistoryCap = 3
 
 // Source is everything the context builder needs, and the only thing it is
 // allowed to read.
@@ -51,7 +47,7 @@ type Source struct {
 //	           line. Sending both is sending the same fact twice.
 //	implement  RENDERED as @implement, only where it is not the movement's
 //	           first listed implement. The rules tell the agent to keep the
-//	           implement his history shows. The first listed one is what the
+//	           implement the history shows. The first listed one is what the
 //	           app falls back to when nothing was recorded, so leaving it off
 //	           costs no information and most lines nothing.
 //
@@ -125,7 +121,7 @@ type Parked struct {
 	MovementID string
 	LastWeek   int
 	WeeksAway  int
-	// Note is what he wrote that week, which says what hurt.
+	// Note is what the user wrote that week, which says what hurt.
 	Note string
 }
 

@@ -1,4 +1,4 @@
-package prompt
+package dayctx
 
 import (
 	"context"
@@ -12,11 +12,10 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// DayMuscles is the muscle groups each day type trains, read off his real
-// weeks: push days train chest, shoulders and arms; pull days back, arms and
-// shoulders; leg days legs, core and cardio. forearms appear in no real week
-// and go with pull. A day type not listed is not filtered: the whole library
-// goes to it.
+// DayMuscles is the muscle groups each day type trains: push days chest,
+// shoulders and arms; pull days back, arms, shoulders and forearms; leg days
+// legs, core and cardio. A day type not listed is not filtered: the whole
+// library goes to it.
 //
 // A push day needs only push movements, their ladders and their history, which
 // keeps the prompt small.
@@ -62,9 +61,9 @@ type openIssue struct {
 	Level        string   `json:"level"`
 }
 
-// hold is something he asked for, as opposed to something an injury imposes.
-// `scope` is "everything" or "patterns"; `level` is his word and the code never
-// escalates it -- see validate.Constraint.
+// hold is something the user asked for, as opposed to something an injury
+// imposes. `scope` is "everything" or "patterns"; `level` is the user's word and
+// the code never escalates it -- see validate.Constraint.
 type hold struct {
 	ID           string   `json:"id"`
 	Text         string   `json:"text"`
@@ -124,7 +123,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	c.budget = map[int]int{}
 	for d := 1; d < len(c.split); d++ {
 		n := p.Schedule.SessionBudget.Weekday.Exercises
-		// Saturday is the last training day of the six and is the long one.
+		// The last training day of the week is the long one.
 		if d == len(c.split)-1 {
 			n = p.Schedule.SessionBudget.Saturday.Exercises
 		}
@@ -140,7 +139,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	c.holds = p.Holds
 	// Only the assist stack needs it: its number is a counterweight, so the real
 	// load is bodyweight minus the pin. A single figure in the profile rather
-	// than a per-week log, so it drifts as he does and nothing notices.
+	// than a per-week log, so it can go stale.
 	c.bodyweight = p.Body.WeightKg
 
 	c.hist = map[string][]store.Digest{}
@@ -357,10 +356,10 @@ func (c *Context) inverted(e model.PlanExercise) bool {
 }
 
 // Facts is what internal/validate checks this week's days against, from the same
-// store read as the requests, so the generator and cmd/validate cannot judge a
-// week by two different sets of facts. Rule 4's ceilings are as of the target
-// week: for a movement he reported an open issue on, the load last carried before
-// it. `observedOn` and nothing wider -- it is explicitly not a risk list.
+// store read as the requests, so the agent and cmd/validate cannot judge a week
+// by two different sets of facts. Rule 4's ceilings are as of the target week:
+// for a movement an open issue was observed on, the load last carried before it.
+// `observedOn` and nothing wider -- it is explicitly not a risk list.
 func (c *Context) Facts() validate.Facts {
 	f := validate.Facts{
 		Movements:          map[string]bool{},
@@ -396,7 +395,7 @@ func (c *Context) Facts() validate.Facts {
 	return f
 }
 
-// Constraints resolves what he asked for and what his open issues impose into
+// Constraints resolves what the user asked for and what open issues impose into
 // sets of movement ids, so validate never has to resolve a label and the model
 // is never asked to.
 //
@@ -430,8 +429,8 @@ func (c *Context) Constraints() []validate.Constraint {
 		if lv == "" {
 			continue
 		}
-		// A hold applies from the week he set it, inclusive: he said it about
-		// this week.
+		// A hold applies from the week it was set, inclusive: it was said about
+		// that week.
 		cs := validate.Constraint{ID: h.ID, Level: lv, FromWeek: h.Week}
 		if strings.EqualFold(h.Scope, "everything") {
 			cs.All = true
@@ -502,7 +501,7 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 const MaxSteps = 1
 
 // Phase is the phase of the latest stored plan before the target week, which a
-// generated week carries on until something decides a phase change.
+// generated week carries on.
 func (c *Context) Phase() string {
 	best, phase := 0, "build"
 	for w, p := range c.plans {
@@ -513,9 +512,9 @@ func (c *Context) Phase() string {
 	return phase
 }
 
-// Rest is how long to rest between sets of a movement: what his latest stored
-// plan that prescribed it said, and otherwise what his real weeks 3-6 used for
-// that muscle group.
+// Rest is how long to rest between sets of a movement: what the latest stored
+// plan that prescribed it said, and otherwise the usual rest for its muscle
+// group.
 func (c *Context) Rest(patternID string) int {
 	best, rest := 0, -1
 	for w, p := range c.plans {
@@ -536,9 +535,9 @@ func (c *Context) Rest(patternID string) int {
 	return restByMuscle[c.lib.ByID()[patternID].Muscle]
 }
 
-// restByMuscle is the rest his weeks 3-6 gave each muscle group most often,
-// except legs, whose most common value (45s) belongs to the abduction and calf
-// machines and is too short for a new compound.
+// restByMuscle is the usual rest per muscle group in the stored weeks, except
+// legs, whose most common value (45s) belongs to the abduction and calf machines
+// and is too short for a new compound.
 var restByMuscle = map[string]int{
 	"arms": 60, "shoulders": 60, "core": 60, "forearms": 60,
 	"back": 90, "chest": 90, "legs": 90, "cardio": 0,

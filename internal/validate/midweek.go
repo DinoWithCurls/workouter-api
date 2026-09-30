@@ -10,7 +10,7 @@ import (
 // midWeekIncreases finds a movement prescribed twice in one week at a higher
 // load the second time.
 //
-// His own weeks never do it: a movement on two days of a week is at the same
+// Real weeks never do it: a movement on two days of a week is at the same
 // load both times. A load goes up between weeks, on evidence, not inside one,
 // so a rise decided before the first session has been lifted is an error.
 //

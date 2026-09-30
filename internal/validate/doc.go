@@ -9,10 +9,11 @@
 //
 // # The calibration rule
 //
-// The checks are calibrated against weeks he actually trained. If a check fails
-// a known-good week, the check is wrong, not the week: a validator never run
-// against real weeks is a list of opinions. `go run ./cmd/validate -all` runs it
-// against every stored one.
+// The checks are calibrated against weeks that were actually trained. If a
+// check fails a known-good week, the check is wrong, not the week: a validator
+// never run against real weeks is a list of opinions. `go run ./cmd/validate
+// -all -pins <file>` runs it against every stored week and compares the errors
+// with the reviewed set pinned in the file.
 //
 // # What is deliberately not checked
 //

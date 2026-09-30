@@ -1,4 +1,4 @@
-package prompt
+package dayctx
 
 import (
 	"encoding/json"
@@ -12,8 +12,8 @@ import (
 //
 // # What is sent, and what is dropped, and why
 //
-// The test is not "is this true about him". It is "can the agent do anything
-// different because of it". Everything here is one of three things:
+// The test is not "is this true about the user". It is "can the agent do
+// anything different because of it". Everything here is one of three things:
 //
 //	SENT      it changes a load, a movement choice or a rep target
 //	DROPPED   code owns it, so the model must not be asked to remember it
@@ -46,10 +46,10 @@ func Person(raw []byte, targetWeek int) (string, error) {
 		"note":            "the file's own docstring, addressed to whoever edits it",
 		"openIssuesNote":  "how to WRITE an openIssues entry. The generator never writes one",
 		"holdsNote":       "how to WRITE a hold, and who may set `block`. Addressed to the editor",
-		"inventoryStatus": "probe policy — code counts probes (§6)",
+		"inventoryStatus": "probe policy — code counts probes",
 		"ruledOutEquipment": "unreachable by construction: an implement not in the store " +
 			"cannot be prescribed, so 'do not suggest' is a rule with nothing to bind to",
-		"excludedMovements": "code owns it (§6) — excluded movements are filtered out of the " +
+		"excludedMovements": "code owns it — excluded movements are filtered out of the " +
 			"library block, so the model never sees one to prescribe",
 	}
 	known := map[string]bool{
@@ -66,7 +66,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
 		return "", fmt.Errorf("person: unruled key(s) %s in the profile. "+
-			"Every key is either sent or dropped with a reason — see prompt.Person. "+
+			"Every key is either sent or dropped with a reason — see dayctx.Person. "+
 			"A key nobody has ruled on must not reach the model by accident",
 			strings.Join(unknown, ", "))
 	}
@@ -134,7 +134,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 		fmt.Fprintf(&b, "Away until %s. A gap in the calendar is not a training signal.\n", p.Availability.AwayUntil)
 	}
 
-	// What he has ASKED for, above the issues, because it outranks them: an
+	// What the user has ASKED for, above the issues, because it outranks them: an
 	// issue is evidence the model weighs, a hold is an instruction it follows.
 	// One line each -- the resolved movements go in the task block, filtered to
 	// the day type, where they cost a fraction of what they cost here.
@@ -167,10 +167,10 @@ func Person(raw []byte, targetWeek int) (string, error) {
 
 	// The openIssues entries are the reason this block exists at all. `text`,
 	// `handling` and `clearsWhen` are sent whole and are not summarised: they
-	// are what holds his loads this week, and rule 4 is an override that the
-	// model has to be able to read. `illness`, `history`, `observedOnNote` and
-	// the rest are the argument for the entry rather than the entry — written
-	// for him.
+	// are what holds loads this week, and rule 4 is an override that the model
+	// has to be able to read. `illness`, `history`, `observedOnNote` and the
+	// rest are the argument for the entry rather than the entry — written for
+	// the user.
 	if len(p.OpenIssues) > 0 {
 		b.WriteString("\nOPEN ISSUES — live pain overrides. Hold, do not increase, prefer a gentler variant.\n")
 		for _, is := range p.OpenIssues {

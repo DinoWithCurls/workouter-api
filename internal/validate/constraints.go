@@ -6,12 +6,13 @@ import (
 	"workouter-api/internal/model"
 )
 
-// constraints checks every slot against what he or an open issue has limited.
+// constraints checks every slot against what the user or an open issue has
+// limited.
 //
 // A movement already covered by rule 4's own ceiling (`HeldAt`, from an issue's
 // `observedOn`) is not checked again at `hold`: the two would fire on the same
 // slot for the same reason and say it twice, and the older message names the
-// movement he actually reported it on.
+// movement it was actually reported on.
 func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
@@ -75,13 +76,13 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					continue
 				}
 				if e.TargetWeightKg == nil {
-					// He has logged it, and this week it carries no load at all.
+					// It has been logged, and this week it carries no load at all.
 					// Nothing to hold and nothing to lighten -- a bodyweight
 					// slot is what "prefer a gentler variant" asks for, not a
 					// violation of it. Checked AFTER the no-history branch on
 					// purpose: a movement that is both new and unloaded is still
-					// new, and a bodyweight step-up bends the knee he is
-					// resting under his own weight.
+					// new, and a bodyweight step-up still bends a knee that is
+					// being rested.
 					continue
 				}
 				w, okNow := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)

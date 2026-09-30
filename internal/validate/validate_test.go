@@ -8,10 +8,10 @@ import (
 )
 
 // These pin holes that let a week the validator should refuse through without
-// a finding. The numbers are this gym's real ladders, reduced to what
-// each test needs; the calibration against his six real weeks stays with
-// `go run ./cmd/validate -all`, because a test that hardcoded those weeks would
-// be one more copy of them to go stale.
+// a finding. The numbers are real ladders, reduced to what each test needs; the
+// calibration against stored weeks stays with `go run ./cmd/validate -all`,
+// because a test that hardcoded those weeks would be one more copy of them to
+// go stale.
 
 func kgp(x float64) *float64 { return &x }
 
@@ -203,8 +203,8 @@ func TestRepsAreAShapeTheAppReadsTheWayTheyWereMeant(t *testing.T) {
 
 // --- constraints -----------------------------------------------------------
 //
-// These pin two holes a constraint check can have: a hold dated to the week he
-// set it must judge that week, and a movement with no history must not be
+// These pin two holes a constraint check can have: a hold dated to the week it
+// was set must judge that week, and a movement with no history must not be
 // waved through by a constraint that has no number to compare it against.
 
 func constrained() Facts {
@@ -225,7 +225,7 @@ func constrained() Facts {
 
 func knee(level string) Constraint {
 	return Constraint{
-		ID:        "knee-and-achilles-2026-08",
+		ID:        "knee-issue",
 		Level:     level,
 		Movements: map[string]bool{"leg_press": true, "step_up": true, "seated_calf_raise": true},
 		FromWeek:  6,
@@ -235,8 +235,8 @@ func knee(level string) Constraint {
 func TestAHoldAppliesInTheWeekItWasSet(t *testing.T) {
 	// The bug: FromWeek was compared the way rule 4's ceilings are, which are
 	// deliberately exclusive because a plan predates the pain it is judged by.
-	// A hold is the opposite -- he says it ABOUT the week being written -- so an
-	// exclusive comparison switched it off in the only week he cared about.
+	// A hold is the opposite -- it is said ABOUT the week being written -- so an
+	// exclusive comparison would switch it off in the only week it was for.
 	all := Constraint{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}
 	f := constrained()
 	f.Constraints = []Constraint{all}
@@ -278,7 +278,7 @@ func TestANewMovementIsRefusedByAConstraintThatHasNoHistoryForIt(t *testing.T) {
 	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 1 {
 		t.Errorf("a new movement under a knee constraint: %d findings, want 1", got)
 	}
-	// A blanket hold on LOADS is not a ban on new movements: he asked for no
+	// A blanket hold on LOADS is not a ban on new movements: it asks for no
 	// increases, not for nothing to change.
 	f.Constraints = []Constraint{{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}}
 	if got := count(Plan(slot(7, e), 7, f), "constraint"); got != 0 {
@@ -342,8 +342,8 @@ func TestALoadDoesNotRiseBetweenTwoDaysOfOneWeek(t *testing.T) {
 	if got := count(Plan(rises, 7, f), "mid-week-rise"); got != 1 {
 		t.Errorf("a load rising from day 1 to day 2: %d findings, want 1", got)
 	}
-	// Held across the week is his own weeks' shape: hip_abduction on days 3
-	// and 6 at 45 both times.
+	// Held across the week is the usual shape: hip_abduction on days 3 and 6 at
+	// 45 both times.
 	same := model.Plan{Week: 7, Days: []model.PlanDay{day(1, 30), day(2, 30)}}
 	if got := count(Plan(same, 7, f), "mid-week-rise"); got != 0 {
 		t.Errorf("the same load twice: %d findings, want 0", got)
@@ -378,7 +378,7 @@ func TestAHoldDoesNotRemoveTheMovementItHolds(t *testing.T) {
 	// Never trained: there is no habit to have dropped.
 	f.LastCarried = map[string]Carried{"leg_press": {LoadKg: 80}}
 	if got := count(Plan(absent, 7, f), "held-not-dropped"); got != 0 {
-		t.Errorf("a held movement he has never logged: %d findings, want 0", got)
+		t.Errorf("a held movement never logged: %d findings, want 0", got)
 	}
 }
 
@@ -447,7 +447,7 @@ func TestALoadClimbsAtMostOneStepOnItsOwnLadder(t *testing.T) {
 		t.Errorf("multi-ladder movement, history ladder unknown: %d findings, want 0", got)
 	}
 	// But a movement this gym loads ONE way is unambiguous even with nothing
-	// recorded -- otherwise the check would be off on 99 of 122 rows.
+	// recorded -- otherwise the check would be off on most logged rows.
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30}
 	single := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(40), Implement: "pin_stack"}
 	if got := count(Plan(slot(7, single), 7, f), "step-size"); got != 1 {
@@ -457,19 +457,18 @@ func TestALoadClimbsAtMostOneStepOnItsOwnLadder(t *testing.T) {
 
 func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 	// The assist stack is a counterweight, so a bigger number is a SMALLER load.
-	// A comparison that ignores that is backwards on it, and his history cannot
-	// catch a regression here because he has never logged one of the three
-	// movements that use it.
+	// A comparison that ignores that is backwards on it, and history alone would
+	// not catch the regression.
 	f := gym()
 	f.HeldAt = nil
-	f.BodyweightKg = 91
+	f.BodyweightKg = 90
 	f.MaxSteps = 1
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.Implements["assist_stack"] = model.Implement{
 		Rungs: []float64{5}, BeyondStep: 5, Inverted: true,
 	}
-	// 30kg of assist at 91kg bodyweight is 61kg of real load.
+	// 30kg of assist at 90kg bodyweight is 60kg of real load.
 	f.LastCarried = map[string]Carried{"assisted_pullup": {LoadKg: 30, Implement: "assist_stack"}}
 
 	at := func(assist float64) model.Plan {
@@ -526,7 +525,7 @@ func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 
 func TestAMidWeekRiseOnTheAssistStackIsLessAssistNotMore(t *testing.T) {
 	f := gym()
-	f.HeldAt, f.BodyweightKg = nil, 91
+	f.HeldAt, f.BodyweightKg = nil, 90
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
@@ -569,11 +568,11 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
 		t.Errorf("a drop after a hard session: %d findings, want 0", got)
 	}
-	// Week 6's hammer_curl: 7.5kg, 10/4, "couldn't complete" -- which the
-	// difficulty channel cannot hold, so it arrives with no difficulty at all.
+	// A hammer_curl at 7.5kg, 10/4, "couldn't complete" -- which the difficulty
+	// channel cannot hold, so it arrives with no difficulty at all.
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack", Incomplete: true}
 	if got := count(Plan(slot(7, down), 7, f), "reduction"); got != 0 {
-		t.Errorf("a drop after a session he couldn't complete: %d findings, want 0", got)
+		t.Errorf("a drop after a session that could not be completed: %d findings, want 0", got)
 	}
 	f.LastCarried["lat_pulldown"] = Carried{LoadKg: 30, Implement: "pin_stack"}
 	f.Constraints = []Constraint{{
@@ -594,11 +593,11 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 
 func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T) {
 	// "The lightest sensible rung" is what the rules say, and on an assist stack
-	// the lightest NUMBER is the most work: 5kg of assist at 91kg is an 86kg
+	// the lightest NUMBER is the most work: 5kg of assist at 90kg is an 85kg
 	// pull-up for someone who has never logged one. A first prescription has
 	// no history, so no comparison check could catch it.
 	f := gym()
-	f.HeldAt, f.BodyweightKg = nil, 91
+	f.HeldAt, f.BodyweightKg = nil, 90
 	f.Movements["pull_up"] = true
 	f.MovementImplements["pull_up"] = []string{"assist_stack"}
 	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
@@ -609,9 +608,9 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 		})
 	}
 	if got := count(Plan(at(5), 7, f), "first-load"); got != 1 {
-		t.Errorf("5kg of assist (86kg to lift): %d first-load findings, want 1", got)
+		t.Errorf("5kg of assist (85kg to lift): %d first-load findings, want 1", got)
 	}
-	// His ruling: around 60kg at 91kg. 50 is under the floor, 60 and 67.5 pass.
+	// Around 60kg at 90kg. 50 is under the floor, 60 and 67.5 pass.
 	if got := count(Plan(at(50), 7, f), "first-load"); got != 1 {
 		t.Errorf("50kg of assist, under the 65%% floor: %d findings, want 1", got)
 	}
@@ -620,11 +619,11 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 			t.Errorf("%vkg of assist: %d findings, want 0", a, got)
 		}
 	}
-	// Assist at or past bodyweight leaves nothing to lift (100kg on a 91kg
+	// Assist at or past bodyweight leaves nothing to lift (100kg on a 90kg
 	// person), first prescription or not.
-	for _, a := range []float64{91, 100} {
+	for _, a := range []float64{90, 100} {
 		if got := count(Plan(at(a), 7, f), "first-load"); got != 1 {
-			t.Errorf("%vkg of assist at 91kg: %d findings, want 1", a, got)
+			t.Errorf("%vkg of assist at 90kg: %d findings, want 1", a, got)
 		}
 	}
 	// Once it has been logged it is no longer a first prescription, and the
@@ -645,13 +644,13 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	}
 }
 
-func TestCalibrationFalseAlarmsOf20260916(t *testing.T) {
+func TestCalibrationFalseAlarms(t *testing.T) {
 	f := constrained()
 	f.HeldAt, f.Constraints = nil, nil
 	f.MaxSteps = 1
 
-	// Week 3 lat pulldown: 30 on the heavy day, 20 on the light day, and the
-	// row describes the light one. 35 is one step from the top, not three.
+	// Lat pulldown: 30 on the heavy day, 20 on the light day, and the row
+	// describes the light one. 35 is one step from the top, not three.
 	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 20, TopKg: 30}}
 	e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
 	if got := count(Plan(slot(4, e), 4, f), "step-size"); got != 0 {
@@ -662,8 +661,8 @@ func TestCalibrationFalseAlarmsOf20260916(t *testing.T) {
 		t.Errorf("two steps above the week's top: %d step-size findings, want 1", got)
 	}
 
-	// Week 3 Smith squat, logged on an implement the library has since taken
-	// away from it: the number's basis is unknown, so nothing is compared.
+	// A Smith squat logged on an implement the library has since taken away
+	// from it: the number's basis is unknown, so nothing is compared.
 	f.Movements["smith_machine_squat"] = true
 	f.MovementImplements["smith_machine_squat"] = []string{"smith_bar"}
 	f.Implements["smith_bar"] = model.Implement{Rungs: []float64{0, 5}, BeyondStep: 5}
@@ -673,7 +672,7 @@ func TestCalibrationFalseAlarmsOf20260916(t *testing.T) {
 		t.Errorf("history on an outgrown implement: %d step-size findings, want 0", got)
 	}
 
-	// Week 5 triceps pushdown: held at 30 on day 1, a lighter second slot on
+	// Triceps pushdown: held at 30 on day 1, a lighter second slot on
 	// day 4. The movement did not come down.
 	f.Movements["triceps_pushdown"] = true
 	f.MovementImplements["triceps_pushdown"] = []string{"pin_stack"}

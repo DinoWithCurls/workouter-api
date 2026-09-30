@@ -8,7 +8,7 @@ CREATE TABLE jobs (
     id          text PRIMARY KEY,
     week        int  NOT NULL CHECK (week > 0),
     days        int[] NOT NULL,
-    -- A backtest plans a week that already has his real plan, to measure the
+    -- A backtest plans a week that already has a real plan, to measure the
     -- agent against it. It never writes to `weeks`.
     backtest    boolean NOT NULL DEFAULT false,
     status      text NOT NULL DEFAULT 'queued'
@@ -19,9 +19,8 @@ CREATE TABLE jobs (
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- Every day a job planned, accepted or not, with every turn it took. This is
--- the record `cmd/eval` and the token ledger read; nothing here is ever
--- rewritten.
+-- Every day a job planned, accepted or not, with every turn it took. Nothing
+-- here is ever rewritten.
 CREATE TABLE generated_days (
     job_id      text NOT NULL REFERENCES jobs (id),
     week        int  NOT NULL,
@@ -37,7 +36,7 @@ CREATE TABLE generated_days (
 
 -- A week's log or generated plan can be replaced; the version it replaces is
 -- kept here first. The app exports the whole week each time, so a later export
--- is normally a superset -- and "normally" is why the old one is kept.
+-- is normally a superset, and "normally" is why the old one is kept.
 CREATE TABLE week_history (
     week        int  NOT NULL,
     kind        text NOT NULL,

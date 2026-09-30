@@ -1,12 +1,11 @@
 // Package api is the HTTP surface the app plugs into.
 //
-// The app shows a Plan and records a Log; the agent decides. So the API does
-// four things: serves the library and the weeks, takes a log, starts the agent
-// on some days of a week and reports how that is going, and serves the
-// profile. Generation is asynchronous and per day: a request returns a job at
-// once, the job plans its days one at a time, and each accepted day is in the
-// week's plan as soon as it is accepted, so the app can show day 1 while day 2
-// is still being planned.
+// The app shows a Plan and records a Log; the agent decides. The API serves the
+// library and the weeks, takes a log, starts the agent on some days of a week
+// and reports how that is going, and serves the profile. Generation is
+// asynchronous and per day: a request returns a job at once, the job plans its
+// days one at a time, and each accepted day is in the week's plan as soon as it
+// is accepted, so the app can show day 1 while day 2 is still being planned.
 package api
 
 import (
@@ -24,13 +23,13 @@ import (
 	"strings"
 	"time"
 
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/ingest"
 	"workouter-api/internal/model"
-	"workouter-api/internal/prompt"
 	"workouter-api/internal/store"
 )
 
-// PersonID is the only person until the users table lands (B6).
+// PersonID is the only person: the store has no users table.
 const PersonID = "default"
 
 // Store is what the handlers read and write. *store.DB is one.
@@ -270,7 +269,7 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source == "migrated" && !req.Backtest {
-		writeErr(w, http.StatusConflict, fmt.Sprintf("week %d is a week he trained; plan it only as a backtest (\"backtest\": true), which never writes to it", week))
+		writeErr(w, http.StatusConflict, fmt.Sprintf("week %d is a week that was trained; plan it only as a backtest (\"backtest\": true), which never writes to it", week))
 		return
 	}
 	now := time.Now().UTC()
@@ -331,11 +330,11 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "not JSON")
 		return
 	}
-	if _, err := prompt.Person(raw, 0); err != nil {
+	if _, err := dayctx.Person(raw, 0); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
 	}
-	if _, err := prompt.ExcludedMovements(raw); err != nil {
+	if _, err := dayctx.ExcludedMovements(raw); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
 	}

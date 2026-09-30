@@ -1,12 +1,11 @@
-// Package eval measures generated weeks against each other and against the
-// week he actually trained.
+// Package eval measures generated weeks against each other and against a week
+// that was actually trained.
 //
 // The validator answers "can this week be trained as written". It cannot answer
-// the two questions milestone 1 turns on: does the same input give the same
-// week (repeatability), and does the week agree with the decisions he made
-// himself (a backtest). Two runs on 2026-09-16 with identical 4,656-token Push
-// prompts shared 2 of 10 exercises, and both passed every check. This package
-// is what puts a number on that.
+// two other questions: does the same input give the same week (repeatability),
+// and does the week agree with the decisions a person made for themselves (a
+// backtest). Two runs with identical prompts can share few exercises and both
+// pass every check. This package puts a number on that.
 //
 // Everything here is arithmetic over decided days. No database, no model, no
 // filesystem: cmd/eval gathers the samples and the facts and prints the result.
@@ -45,8 +44,7 @@ type Sample struct {
 	Tokens int
 }
 
-// Clean is a week that came back whole with no validator errors: the only kind
-// cmd/generate writes out as a plan.
+// Clean is a week that came back whole with no validator errors.
 func (s Sample) Clean() bool { return s.Complete && s.Errors == 0 }
 
 // DaySpread is how alike one day is across samples.
@@ -198,7 +196,7 @@ type DayMatch struct {
 	Overlap Ratio
 }
 
-// Backtest is a generated week beside the plan he actually trained from.
+// Backtest is a generated week beside the plan that was actually trained from.
 type Backtest struct {
 	Week        int
 	Days        []DayMatch
@@ -210,7 +208,7 @@ type Backtest struct {
 	Rows      []Row
 	// SameLoad counts rows with the same load, out of Rows.
 	SameLoad int
-	// SameMove counts rows where the generated load moved the same way his did
+	// SameMove counts rows where the generated load moved the same way the real one did
 	// (up, hold, down, or both new), out of MoveCompared: rows where both sides
 	// have a direction.
 	SameMove     int
@@ -227,7 +225,7 @@ func (b Backtest) LoadMatch() float64 { return ratio(b.SameLoad, len(b.Rows)) }
 func (b Backtest) MoveMatch() float64 { return ratio(b.SameMove, b.MoveCompared) }
 
 // Compare puts a generated week beside the real one. f must be the facts as of
-// that week, so LastCarried is what he had lifted before it, not after.
+// that week, so LastCarried is what had been lifted before it, not after.
 func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 	b := Backtest{Week: week}
 	realSet, genSet := map[string]bool{}, map[string]bool{}
@@ -287,7 +285,6 @@ func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 // Up, Hold, Down, or New for a movement with no history. last is the load it is
 // measured from. ok is false when there is no telling: no load prescribed, or
 // history on a different ladder, or history whose ladder nobody can vouch for.
-// Agent 2's facts use it too, so a note and the eval agree on what "up" means.
 func Direction(e model.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
 	c, seen := f.LastCarried[e.PatternID]
 	if !seen {
@@ -315,8 +312,8 @@ func Direction(e model.PlanExercise, f validate.Facts) (last *float64, move stri
 		base = c.LoadKg
 	}
 	diff := *e.TargetWeightKg - base
-	// On an assist stack a bigger number is less help from the machine's
-	// point of view and an easier set from his.
+	// On an assist stack a bigger number is more help from the machine, which
+	// is an easier set, so the direction is reversed.
 	if f.Implements[have].Inverted {
 		diff = -diff
 	}

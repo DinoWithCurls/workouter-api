@@ -14,7 +14,7 @@ type Facts struct {
 	// NeverFirst is deferredInPractice: fine mid-session, never leading.
 	NeverFirst map[string]bool
 	// HeldAt is the ceiling rule 4 imposes: the last load carried on a movement
-	// he reported an open issue on, before the week being judged, and the week
+	// an open issue was reported on, before the week being judged, and the week
 	// that issue was reported.
 	//
 	// The week matters: an issue reported during week 5 must not judge week 5's
@@ -27,7 +27,7 @@ type Facts struct {
 	ExercisesPerDay map[int]int
 	// Days is how many days the week should have.
 	Days int
-	// Constraints is what he or an open issue has limited, already resolved to
+	// Constraints is what the user or an open issue has limited, already resolved to
 	// movements by the caller. See Constraint.
 	Constraints []Constraint
 	// LastCarried is what each movement was last logged at before the week being
@@ -36,7 +36,7 @@ type Facts struct {
 	// history, so there is no number to check against -- a first prescription is
 	// not a progression.
 	LastCarried map[string]Carried
-	// BodyweightKg is what he weighs, and it exists here for one reason: an
+	// BodyweightKg is the user's weight, and it exists here for one reason: an
 	// assist stack is a counterweight, so the real load on it is bodyweight
 	// MINUS the number on the pin. 0 leaves inverted implements uncompared
 	// rather than compared backwards.
@@ -101,7 +101,7 @@ type Carried struct {
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's
-// handling or from something he asked for directly.
+// handling or from something the user asked for directly.
 //
 // # Why the movements are resolved before they get here
 //
@@ -115,8 +115,8 @@ type Carried struct {
 // # Why there are three levels and not one
 //
 // The levels are the difference between a constraint and a ratchet. `block` is
-// the only one that removes a movement, and it is used only when he says the
-// word block. `light` keeps prescribing it, lower. `hold` keeps prescribing it
+// the only one that removes a movement, and it is used only when the user says
+// the word block. `light` keeps prescribing it, lower. `hold` keeps prescribing it
 // at the same load. Holding by deleting is rule 1's downward ratchet wearing a
 // caution's clothes.
 type Constraint struct {
@@ -136,8 +136,8 @@ type Constraint struct {
 	// wrong for failing to see the future. So an issue's FromWeek is its week
 	// PLUS ONE.
 	//
-	// A hold he states now for week 7 must judge week 7, or it does nothing in
-	// the only week he asked about. So a hold's FromWeek is its week.
+	// A hold stated now for week 7 must judge week 7, or it does nothing in the
+	// only week it was asked about. So a hold's FromWeek is its week.
 	FromWeek int
 }
 

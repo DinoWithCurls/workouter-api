@@ -5,13 +5,11 @@
 //	go run ./cmd/dbingest -up-to 4     only weeks 1-4
 //	go run ./cmd/dbingest -dry-run     compute and report, write nothing
 //
-// This is Phase 2, and it is the first code that WRITES to the store rather
-// than reading files. Everything it produces is derivable from `weeks`, which
-// is what makes -reset safe and what makes week_digests the only table that
-// can be thrown away without losing anything.
-//
-// The judgement it makes and stores is the drop classification: when a load
-// came down, was that pain, a deliberate hold, or silence. See internal/classify.
+// Everything it produces is derivable from `weeks`, which is what makes -reset
+// safe and what makes week_digests the only table that can be thrown away
+// without losing anything. What it stores are facts, not rulings: whether a
+// load came down, whether the note mentions pain, and the rep slope. See
+// internal/classify.
 package main
 
 import (
@@ -105,9 +103,9 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 
 	fmt.Println()
 	fmt.Printf("the load came down in %d of them.\n", c.Dropped)
-	fmt.Println("  Why it came down is NOT stored. It is in `note`, in his words, and")
-	fmt.Println("  a model reads it at generation time. Three attempts to classify the")
-	fmt.Println("  reason from keywords were wrong three different ways; see 0004.")
+	fmt.Println("  Why it came down is NOT stored. It is in `note`, in the user's words,")
+	fmt.Println("  and a model reads it at generation time. Keywords cannot classify the")
+	fmt.Println("  reason reliably.")
 
 	if len(c.Pains) > 0 {
 		fmt.Println()
@@ -115,11 +113,11 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 		for _, s := range c.Pains {
 			fmt.Println("  ", s)
 		}
-		fmt.Println("  These are flags for you to read, in any load direction. The digest")
-		fmt.Println("  does not decide what they mean: `openIssues` in user-profile.json is")
-		fmt.Println("  where a pain report becomes a dated entry with a clearsWhen, and that")
-		fmt.Println("  is yours to write. Anything here that is not already in openIssues is")
-		fmt.Println("  either not worth an entry or is one you have not made yet.")
+		fmt.Println("  These are flags to read, in any load direction. The digest does not")
+		fmt.Println("  decide what they mean: `openIssues` in the user profile is where a pain")
+		fmt.Println("  report becomes a dated entry with a clearsWhen. Anything here that is")
+		fmt.Println("  not already in openIssues is either not worth an entry or has not been")
+		fmt.Println("  made yet.")
 	}
 
 	if len(c.Orphans) > 0 {
@@ -129,7 +127,7 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 		}
 		sort.Strings(names)
 		fmt.Println()
-		fmt.Printf("skipped %d retired patternIds -- in the documents, not in the library:\n", len(names))
+		fmt.Printf("skipped %d unknown patternIds -- in the documents, not in the library:\n", len(names))
 		fmt.Println("  ", strings.Join(names, ", "))
 	}
 
@@ -137,7 +135,6 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 		fmt.Println()
 		fmt.Printf("%d rows had \"couldn't complete\" in the difficulty field.\n", c.OutcomeInDifficulty)
 		fmt.Println("  Stored as NULL difficulty; the raw value is still in the document.")
-		fmt.Println("  One outcome channel is still owed by the app.")
 	}
 	fmt.Println()
 }

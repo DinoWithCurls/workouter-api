@@ -3,8 +3,8 @@
 // any time: every digest is derivable from `weeks`, and a digest is keyed by
 // (week, movement), so a rerun replaces rather than duplicates.
 //
-// The judgement it makes and stores is the drop classification: when a load
-// came down, was that pain, a deliberate hold, or silence. See internal/classify.
+// What it stores are facts, not rulings: whether a load came down, whether the
+// note mentions pain, and the rep slope. See internal/classify.
 package ingest
 
 import (
@@ -27,8 +27,8 @@ type Counts struct {
 	Orphans   map[string]int
 	Dropped   int
 	Collapsed int
-	// Pains is every pain_override, in the order found, so the run can be read
-	// against what he remembers happening.
+	// Pains is every pain flag, in the order found, so the run can be read
+	// against what the user remembers happening.
 	Pains []string
 	// OutcomeInDifficulty counts rows whose difficulty said "couldn't complete",
 	// which is an outcome and not a difficulty. Stored as NULL here; the raw
@@ -67,17 +67,15 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 
 	for _, m := range movements {
 		if !known[m.PatternID] {
-			// A retired patternId, sitting inside a stored document. The
-			// document keeps it; the digest cannot reference it.
+			// A movement id no longer in the store, sitting inside a stored
+			// document. The document keeps it; the digest cannot reference it.
 			c.Orphans[m.PatternID]++
 			continue
 		}
 
-		// One flat list, oldest first. The comparison that classifies a drop
-		// is exposure-to-exposure, not week-to-week: 5kg on Monday and 2.5kg
-		// on Thursday is a drop, and the week-to-week version of this could
-		// not see it. That is exactly how the week 2 lateral_raise flare was
-		// missed on the first run.
+		// One flat list, oldest first. A drop is judged exposure-to-exposure,
+		// not week-to-week: 5kg on Monday and 2.5kg on Thursday is a drop, and
+		// a week-to-week comparison cannot see it.
 		var all []digest.Exposure
 		for _, e := range m.Exposures {
 			if e.Skipped || len(e.Reps) == 0 {
@@ -120,9 +118,8 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			}
 
 			note := joinNotes(exs)
-			// ANY exposure in the week, not just the last one. incline_chest_press
-			// week 2 fell 10 to 5 on day 1 and held at 5 on day 4; reading only
-			// the final exposure called that week "no change".
+			// ANY exposure in the week, not just the last one: a load that fell
+			// 10 to 5 on day 1 and held at 5 on day 4 still dropped.
 			dropped := droppedAt[w]
 			if dropped {
 				c.Dropped++
@@ -144,10 +141,8 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			incomplete := false
 			if diff == "couldn't complete" {
 				// An outcome wearing a difficulty. The CHECK on this column
-				// only knows easy/moderate/hard, and reconciling the two
-				// channels is the app's job, not this command's. The outcome
-				// itself is kept in `incomplete` (0010): dropped, it hid two
-				// failed weeks from the reduction check.
+				// only knows easy/moderate/hard, so the outcome is kept in
+				// `incomplete` instead, where the reduction check can see it.
 				c.OutcomeInDifficulty++
 				diff = ""
 				incomplete = true
@@ -158,11 +153,9 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			// describe a different number.
 			//
 			// History is read in today's library, not the one the week was
-			// logged under. The library evolves -- on 2026-07-26 the Smith machine
-			// got its own implement, and week 3 still calls a Smith squat "barbell"
-			// -- and a line naming an implement the movement can no longer use
-			// would tell agent 1 to keep something the validator refuses. Weeks
-			// logged against the current library never hit this.
+			// logged under. The library evolves, and a line naming an implement
+			// the movement can no longer use would tell the agent to keep
+			// something the validator refuses.
 			impl := last.Implement
 			outgrown := false
 			if impl != "" {
@@ -199,7 +192,7 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				PainSite:           nilIfEmpty(site),
 				RepSlope:           classify.Slope(last.Reps),
 				Exposures:          len(exs),
-				// 3: rows carry the implement (0005). 4: and the outcome (0010).
+				// 3: rows carry the implement. 4: and the outcome.
 				DigestVersion: 4,
 			}
 			if !dryRun {

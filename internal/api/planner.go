@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	"workouter-api/internal/agent"
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/model"
-	"workouter-api/internal/prompt"
 	"workouter-api/internal/store"
 )
 
@@ -25,7 +25,7 @@ type AgentPlanner struct {
 }
 
 func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) (int, error) {
-	c, err := prompt.Source{Rules: p.Rules, DB: p.DB}.Load(ctx, PersonID, j.Week)
+	c, err := dayctx.Source{Rules: p.Rules, DB: p.DB}.Load(ctx, PersonID, j.Week)
 	if err != nil {
 		return 0, err
 	}
@@ -72,7 +72,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			x.Error = err.Error()
 		}
 		if got.Accepted {
-			// Rest is what his latest stored plan gave the movement: one legal
+			// Rest is what the latest stored plan gave the movement: one legal
 			// value, so code fills it.
 			for i := range got.Day.Exercises {
 				if got.Day.Exercises[i].RestSeconds == 0 {

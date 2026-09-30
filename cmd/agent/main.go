@@ -21,9 +21,9 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/config"
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/model"
-	"workouter-api/internal/prompt"
 	"workouter-api/internal/store"
 	"workouter-api/internal/tokens"
 )
@@ -76,19 +76,21 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	if err != nil {
 		return err
 	}
-	c, err := prompt.Source{Rules: rules, DB: store.New(conn)}.Load(ctx, personID, week)
+	c, err := dayctx.Source{Rules: rules, DB: store.New(conn)}.Load(ctx, personID, week)
 	if err != nil {
 		return err
 	}
 
-	key, err := config.APIKey()
-	if err != nil {
-		return err
-	}
 	a := &agent.Agent{
 		Week: c, Facts: c.Facts(), Effort: effort, MaxOut: maxOut, MaxTurns: turns, Cap: budget,
-		LLM: groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }},
 		Log: func(s string) { fmt.Println(s) },
+	}
+	if !dry {
+		key, err := config.APIKey()
+		if err != nil {
+			return err
+		}
+		a.LLM = groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
 	}
 	stamp := time.Now().Format("20060102-150405")
 	var decided []model.PlanDay

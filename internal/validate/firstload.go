@@ -11,16 +11,15 @@ import (
 // stack may start at, as a share of bodyweight. Published guidance starts
 // assistance at 50-80% of bodyweight, whatever allows 8-10 clean reps. It is a
 // minimum, so more assist always passes. A share, not a kilogram figure, so it
-// holds for someone who is not him. A var so a caller can try another value
-// (cmd/validate -assist-share).
-var FirstAssistShare = 0.65
+// holds for any body size.
+const FirstAssistShare = 0.65
 
 // firstLoads refuses a first prescription that starts at the hard end of a
 // counterweighted machine.
 //
 // The rules tell the model a new movement gets "the lightest sensible rung", and
-// on an assist stack the lightest NUMBER is the most work: 5kg of assist at 91kg
-// bodyweight is an 86kg pull-up, for a man who has never logged one. A first
+// on an assist stack the lightest NUMBER is the most work: 5kg of assist at 90kg
+// bodyweight is an 85kg pull-up, for someone who has never logged one. A first
 // prescription has no history to compare against, so only this check catches it.
 func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 	var out []Finding

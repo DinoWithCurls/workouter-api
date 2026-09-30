@@ -1,33 +1,26 @@
 # The key lives here and never leaves the machine.
 .env
 .env.local
+.env.*
+!.env.example
 
 # Scratch output from -out flags.
 /tmp/
 *.prompt.txt
 
-# Every measurement, kept.
+# Agent and eval run output.
 /runs/
 
 # Postgres data directory, if the compose volume is ever bind-mounted.
 /pgdata/
 
-# Compiled binaries. `go build ./cmd/probe0` drops a 9MB Mach-O here, and it is
-# architecture-specific, rebuildable in one command, and larger than the entire
-# rest of the repo. Named per command rather than a blanket rule, because a
-# blanket binary pattern in a Go repo eventually swallows a package directory.
-/probe0
+# Compiled binaries, named per command rather than by a blanket rule, which in
+# a Go repo eventually swallows a package directory.
 /dbmigrate
 /dbseed
 /dbingest
 /server
-/measure
 /budget
 /validate
-/generate
 /eval
-
-# Backups of the environment file. .env is ignored above; a dated copy of it is
-# the same secret with a different name.
-.env.*
-!.env.example
+/agent

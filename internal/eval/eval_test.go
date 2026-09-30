@@ -36,7 +36,7 @@ func TestRepeatIdenticalSamplesAgreeCompletely(t *testing.T) {
 	}
 }
 
-// The 2026-09-16 shape: two runs, same prompt, 2 of 5 movements in common on a day.
+// Two runs with the same prompt can share few movements on a day.
 func TestRepeatCountsOverlapAndLoads(t *testing.T) {
 	a := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 5, ""))}
 	b := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 25, ""), ex("d", 5, ""))}

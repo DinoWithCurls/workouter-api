@@ -29,7 +29,7 @@ func TestRetryingWaitsOutA429(t *testing.T) {
 	}
 }
 
-// 2026-09-28: "no route to host" ended an eval run instead of being retried.
+// A dropped connection is retried, not returned.
 func TestRetryingRetriesADroppedConnection(t *testing.T) {
 	retryWait = time.Millisecond
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -79,7 +79,7 @@ func TestRetryingReturnsA413(t *testing.T) {
 	}
 }
 
-// 2026-09-28: "over capacity" (503) ended an eval run instead of being retried.
+// A 503 "over capacity" is retried, not returned.
 func TestRetryingBacksOffA503(t *testing.T) {
 	retryWait = time.Millisecond
 	var calls atomic.Int32

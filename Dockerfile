@@ -7,8 +7,8 @@
 # runs:
 #   docker run --rm --entrypoint /app/dbmigrate -e DATABASE_URL=... workouter-api
 # The migrations are embedded in the binary. Seeding is not in here: the seed
-# reads his files from ../skill-v2 and ../plans and logs, and a deployed
-# database is restored from the local one (A8), not re-seeded.
+# reads data files from outside the repo, so a deployed database is restored
+# from a dump rather than re-seeded.
 
 FROM golang:1.27-alpine AS build
 WORKDIR /src

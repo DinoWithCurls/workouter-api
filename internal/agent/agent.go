@@ -1,5 +1,5 @@
 // Package agent is the planning agent: a model with tools over the store that
-// decides one training day per conversation (docs/agent-design.md).
+// decides one training day per conversation.
 //
 // The model decides; this package serves the tools, runs them one at a time
 // (gpt-oss-120b on Groq does not make parallel calls), and refuses a day that
@@ -27,7 +27,7 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// Week is what the tools read. *prompt.Context is one.
+// Week is what the tools read. *dayctx.Context is one.
 type Week interface {
 	Target() int
 	Label(day int) string
@@ -174,14 +174,14 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		t.Tool, t.Args = call.Function.Name, call.Function.Arguments
 		result, accepted, pd, findings := a.run(ctx, day, decided, call)
 		// Warnings go back in one round per day, whichever submission first
-		// trips one. Warnings are the checks that are judgement, not arithmetic (a
-		// day that copies the other day of its type), so they do not refuse; but the
-		// conversation ends on accept, so without this round the model never sees
-		// them. A day that passes with warnings goes back once: submitting again as
-		// it is keeps it, the model decides, informed. A refusal carries the
-		// warnings too, so the fix and the second thoughts come in one turn, not two.
-		// After that round every warning passes silently: a round per check would
-		// cost a further turn for each judgement call.
+		// trips one. Warnings are the checks that are judgement, not arithmetic
+		// (a day that copies the other day of its type), so they do not refuse;
+		// but the conversation ends on accept, so without this round the model
+		// never sees them. A day that passes with warnings goes back once:
+		// submitting again as it is keeps it. A refusal carries the warnings
+		// too, so the fix and the second thoughts come in one turn, not two.
+		// After that round every warning passes silently: a round per check
+		// would cost a further turn for each judgement call.
 		if fresh := warnings(findings); !warned && len(fresh) > 0 {
 			var b strings.Builder
 			switch {

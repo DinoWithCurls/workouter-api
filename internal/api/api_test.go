@@ -331,7 +331,7 @@ func TestAProfileMustReadTheWayTheAgentReadsIt(t *testing.T) {
 	if _, ok := m.docs["person"]; ok {
 		t.Fatal("a refused profile was stored")
 	}
-	good := `{"body":{"weightKg":91},"openIssues":[{"id":"x","text":"t","week":5,"observedOn":["leg_press"],"clearsWhen":"no pain for 2 weeks"}]}`
+	good := `{"body":{"weightKg":90},"openIssues":[{"id":"x","text":"t","week":5,"observedOn":["leg_press"],"clearsWhen":"no pain for 2 weeks"}]}`
 	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", good); c != 200 {
 		t.Fatalf("a valid profile: %d %v", c, body)
 	}

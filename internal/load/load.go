@@ -1,9 +1,9 @@
-// Package load reads the inputs from disk.
+// Package load reads the seed inputs from disk: the movement library, the gym
+// profile, the user profile, and the stored plan and log files.
 //
-// Every input lives outside this repo, in the workout folder that also holds
-// the app and the skill. Nothing here writes; nothing here is copied in. The
-// files on disk are the only copy, and a stale duplicate inside this repo is
-// exactly the drift the app's sync-skill-data script exists to prevent.
+// The inputs live outside this repo, in a data folder next to it. Nothing here
+// writes, and nothing is copied in: the files on disk are the only copy, and a
+// stale duplicate inside the repo would drift.
 package load
 
 import (
@@ -18,19 +18,23 @@ import (
 	"workouter-api/internal/model"
 )
 
-// Paths resolves everything from the workout folder root (the parent of this
-// repo by default), so a different checkout only changes one flag.
+// Paths resolves everything from the data folder root (the parent of this repo
+// by default), so a different checkout only changes one flag.
 type Paths struct {
 	Root string
 }
 
-func (p Paths) skill(name string) string {
-	return filepath.Join(p.Root, "skill-v2", "references", name)
+// The movement library and gym profile are maintained in the app, which bundles
+// them; the user profile is the one input the app does not carry.
+func (p Paths) app(name string) string {
+	return filepath.Join(p.Root, "workouter", "src", "data", name)
 }
-func (p Paths) logsDir() string     { return filepath.Join(p.Root, "plans and logs") }
-func (p Paths) Library() string     { return p.skill("movement-library.json") }
-func (p Paths) GymProfile() string  { return p.skill("gym-profile.json") }
-func (p Paths) UserProfile() string { return p.skill("user-profile.json") }
+func (p Paths) logsDir() string    { return filepath.Join(p.Root, "plans and logs") }
+func (p Paths) Library() string    { return p.app("movement-library.json") }
+func (p Paths) GymProfile() string { return p.app("gym-profile.json") }
+func (p Paths) UserProfile() string {
+	return filepath.Join(p.Root, "skill-v2", "references", "user-profile.json")
+}
 
 func readJSON[T any](path string, out *T) error {
 	b, err := os.ReadFile(path)
@@ -56,8 +60,8 @@ func GymProfile(p Paths) (model.GymProfile, error) {
 }
 
 // UserProfile is passed through as raw JSON on purpose. It is the one input
-// whose shape is still moving — openIssues was reshaped on 2026-08-11 — and
-// the generator sends it verbatim rather than reading fields out of it.
+// whose shape still moves, so it is stored verbatim rather than read field by
+// field.
 func UserProfile(p Paths) ([]byte, error) { return os.ReadFile(p.UserProfile()) }
 
 var (
@@ -117,10 +121,8 @@ func SortedWeeks[T any](m map[int]T) []int {
 //
 // The typed readers above are for code that needs to look inside a week. This
 // is for code that needs to STORE one. A struct round-trip drops every field
-// the struct does not know about, and the fields model.Plan and model.Log do
-// not know about are exactly the ones the app still owes -- day notes, the
-// effective implement. Storing the bytes means they arrive the day the app
-// sends them rather than being discarded on the way in.
+// the struct does not know about, such as day notes or the effective
+// implement. Storing the bytes keeps them.
 type WeekFile struct {
 	Week int
 	Kind string // "plan" or "log"
@@ -168,22 +170,4 @@ func WeekFiles(p Paths) ([]WeekFile, error) {
 		return out[i].Kind < out[j].Kind
 	})
 	return out, nil
-}
-
-// Days reads decided days from a plan (runs/*-plan.json, or a week file) or a
-// bare array of days (runs/*-decisions.json).
-func Days(path string) ([]model.PlanDay, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var p model.Plan
-	if err := json.Unmarshal(b, &p); err == nil && len(p.Days) > 0 {
-		return p.Days, nil
-	}
-	var days []model.PlanDay
-	if err := json.Unmarshal(b, &days); err == nil && len(days) > 0 {
-		return days, nil
-	}
-	return nil, fmt.Errorf("%s: neither a plan nor a list of days", path)
 }

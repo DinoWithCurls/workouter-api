@@ -1,9 +1,8 @@
 // Package store is the only thing that talks to Postgres.
 //
-// It reads weeks back into the shapes the rest of the code already speaks --
-// model.Plan and model.Log -- so nothing downstream of here knows or cares
-// that the weeks are stored as documents. If the grain ever has to change,
-// this package is where it changes.
+// It reads weeks back into the shapes the rest of the code speaks -- model.Plan
+// and model.Log -- so nothing downstream knows that the weeks are stored as
+// documents.
 package store
 
 import (
@@ -76,8 +75,8 @@ func (d *DB) Weeks(ctx context.Context) (map[int]model.Plan, map[int]model.Log, 
 }
 
 // MovementIDs is every id in the library. Ingest needs it because the weeks
-// are documents and a document has no foreign keys: a retired patternId sits
-// happily inside a stored week and would only fail on the way into
+// are documents and a document has no foreign keys: an id no longer in the
+// library can sit inside a stored week and would only fail on the way into
 // week_digests, which does have one.
 func (d *DB) MovementIDs(ctx context.Context) (map[string]bool, error) {
 	out := map[string]bool{}
@@ -115,24 +114,24 @@ type Digest struct {
 	DigestVersion      int
 	// Implement is what CarriedLoadKg was lifted on, as recorded -- the log's,
 	// else the plan's. Nil when neither said, or when today's library no longer
-	// allows it for the movement (0005).
+	// allows it for the movement.
 	Implement *string
 	// TopLoadKg is the heaviest load carried in the week on the same implement
 	// as the row's exposure; CarriedLoadKg is the last. They differ when a week
-	// has a heavy and a light day of one movement (0007).
+	// has a heavy and a light day of one movement.
 	TopLoadKg *float64
 	// ImplementOutgrown says the exposure named an implement today's library
-	// refuses, so Implement is nil and the load's basis is unknown (0007).
+	// refuses, so Implement is nil and the load's basis is unknown.
 	ImplementOutgrown bool
 	// Incomplete says the exposure's log called it "couldn't complete" -- an
-	// outcome the difficulty column cannot hold, so it is kept here (0010).
+	// outcome the difficulty column cannot hold, so it is kept here.
 	Incomplete bool
 }
 
 // PutDigest writes one row, replacing any previous distillation of the same
 // movement-week. Upsert and not insert-only: re-running ingest after a change
-// to the classifier must produce the current judgement, and `digest_version`
-// is what says which rule produced it.
+// to the classifier must produce the current result, and `digest_version` says
+// which rule produced it.
 func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 	if g.DigestVersion == 0 {
 		g.DigestVersion = 1
@@ -202,21 +201,11 @@ func intArray(xs []int) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// ---------------------------------------------------------------- the reads
-// that build a prompt
-//
-// Everything below exists so internal/prompt never touches a file. Until
-// today the context builder read skill-v2 and "plans and logs" straight off
-// disk, which was right while the store did not exist and is wrong now that
-// it does: two readers of the same facts drift, and the one that drifts
-// silently is the one nobody runs.
-//
-// One exception remains and it is deliberate: the rules still come from
-// skill-v2/SKILL.md. The `rules` table has never had a row written to it and
-// will not until RULES_OF_CREATION.md exists, which is Phase 4 and is last on
-// purpose.
+// The reads below feed internal/dayctx, so the context builder never touches a
+// file: two readers of the same facts drift. The one exception is the rules,
+// which come from RULES_OF_CREATION.md.
 
-// Library is every movement, in the projected shape the generator needs.
+// Library is every movement, in the projected shape the agent needs.
 // `cues`, `spot_it` and `youtube` are stored but are not selected: they are
 // ~8.7k tokens the model cannot act on, and the app renders them from its own
 // bundled copy.
@@ -239,9 +228,8 @@ func (d *DB) Library(ctx context.Context) (model.Library, error) {
 	}
 
 	// Load patterns come from their own table and are attached here rather than
-	// joined above: the join would repeat a movement's row once per label, and
-	// nine movements carry two. Two queries and a map is the cheaper shape at 72
-	// rows and the clearer one at any size.
+	// joined above: the join would repeat a movement's row once per label.
+	// Two queries and a map is the clearer shape.
 	lp, err := d.loadPatterns(ctx)
 	if err != nil {
 		return lib, err
@@ -272,8 +260,7 @@ func (d *DB) loadPatterns(ctx context.Context) (map[string][]string, error) {
 }
 
 // GymProfile reassembles the two halves of the gym: the ladders, and which
-// ladder each movement can be loaded on. They were one file modelled as two
-// and are now two tables read as one.
+// ladder each movement can be loaded on: two tables read as one.
 func (d *DB) GymProfile(ctx context.Context) (model.GymProfile, error) {
 	g := model.GymProfile{Implements: map[string]model.Implement{}, Movements: map[string][]string{}}
 
@@ -318,8 +305,8 @@ func (d *DB) GymProfile(ctx context.Context) (model.GymProfile, error) {
 }
 
 // Person is the profile as raw JSON, passed through untouched for the same
-// reason load.UserProfile did: its shape is still moving, and a struct
-// round-trip drops every field the struct has not heard of yet.
+// reason load.UserProfile is: its shape still moves, and a struct round-trip
+// drops every field the struct does not know.
 func (d *DB) Person(ctx context.Context, id string) ([]byte, error) {
 	var doc []byte
 	err := d.Conn.QueryRow(ctx, `SELECT profile FROM person WHERE id = $1`, id).Scan(&doc)
@@ -334,8 +321,7 @@ func (d *DB) Person(ctx context.Context, id string) ([]byte, error) {
 //
 // The cap is the reason the history block is not a growth term. It is applied
 // here, in SQL, rather than by the renderer: a builder that assembles
-// everything and then trims has already paid for the thing it is discarding,
-// and at week 40 that is the whole difference.
+// everything and then trims has already paid for what it discards.
 func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[string][]Digest, error) {
 	if perMovement <= 0 {
 		return nil, fmt.Errorf("history: cap must be positive, got %d", perMovement)

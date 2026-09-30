@@ -16,8 +16,8 @@ import (
 // ErrNotFound is a row that is not there. The API answers it with a 404.
 var ErrNotFound = errors.New("not found")
 
-// ErrMigrated refuses to overwrite a plan he actually trained from.
-var ErrMigrated = errors.New("this week's plan is his real one and is never overwritten")
+// ErrMigrated refuses to overwrite a plan that was trained from.
+var ErrMigrated = errors.New("this week's plan is a migrated one and is never overwritten")
 
 // WeekInfo is one row of the week index.
 type WeekInfo struct {
@@ -90,8 +90,8 @@ func (d *DB) PutLog(ctx context.Context, week int, doc []byte) error {
 }
 
 // PutPlanDay stores one accepted day in the week's plan, replacing that day if
-// the plan has it. A plan migrated from his files is his real week and is never
-// touched: ErrMigrated.
+// the plan has it. A migrated plan is a week that was actually trained and is
+// never touched: ErrMigrated.
 func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase string) error {
 	raw, source, err := d.WeekDoc(ctx, week, "plan")
 	var p model.Plan

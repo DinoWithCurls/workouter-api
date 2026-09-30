@@ -1,39 +1,32 @@
 -- 0006_movement_load_patterns.sql -- what a movement asks of a joint.
 --
--- The gap this closes, in one sentence: the knee-and-achilles issue's handling
--- names "deep loaded knee flexion", "open-chain knee extension" and "driving
--- off the toes" in prose and then says *resolve those against the movements
--- yourself -- there is no list*. Six weeks of generated plans resolved them
--- wrongly, putting step-ups, lunges, goblet squats and loaded calf raises into
--- leg day, six or seven a week, and the validator saw nothing because it checks
--- only `observedOn`. This is the list.
+-- An open issue's handling names things like "deep loaded knee flexion",
+-- "open-chain knee extension" and "driving off the toes" in prose. Left to the
+-- reader to resolve against the movements, they get resolved wrongly, and the
+-- validator saw nothing because it checked only `observedOn`. This table is the
+-- list: each movement is labelled with the load patterns it carries, and a
+-- constraint resolves to the movements that carry its pattern.
 --
 -- # Why a table and not a column on `movements`
 --
 -- `movements` is append-only, enforced by a trigger, because the app bundles a
 -- copy of it and additive-only is what makes a stale bundle harmless. Adding a
--- column and back-filling 40 rows is an UPDATE: the trigger refuses it, and the
--- hard rule in AGENTS.md refuses it louder. A row per (movement, pattern) means
--- a new label is an INSERT, which is the shape the rule asks for. It is also the
--- honest cardinality -- nine movements carry two patterns.
+-- column and back-filling it is an UPDATE, which the trigger refuses. A row per
+-- (movement, pattern) means a new label is an INSERT. It is also the honest
+-- cardinality: some movements carry two patterns.
 --
 -- # Where the labels come from
 --
--- `movement-library.json`, seeded by `cmd/dbseed`, not written here. Ruled
--- 2026-09-16: the file is the source of truth while the skill is still writing
--- his weeks, because the skill reads files and cannot query this database. When
--- the skill retires, this table stops being derived and starts being the
--- original. Seeding rather than hard-coding the rows here is what makes that
--- flip a deletion rather than a migration.
+-- `movement-library.json`, seeded by `cmd/dbseed`, not written here. Seeding
+-- rather than hard-coding the rows keeps the file the source of truth and this
+-- table a copy of it.
 
 BEGIN;
 
 CREATE TABLE movement_load_patterns (
     movement_id  text NOT NULL REFERENCES movements (id),
     -- A closed vocabulary on purpose. An open text column would let a label
-    -- that no issue can name be added, which is a label nothing reads: every
-    -- one of these nine is named by an open issue's handling or by an exclusion
-    -- already in the profile.
+    -- that nothing reads be added.
     pattern      text NOT NULL CHECK (pattern IN (
         'deep_knee_flexion',
         'knee_extension_open_chain',
