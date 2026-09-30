@@ -24,3 +24,6 @@
 /validate
 /eval
 /agent
+
+# Claude Code settings are per machine.
+.claude/
