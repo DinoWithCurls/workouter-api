@@ -1,16 +1,12 @@
 // Package groq is a minimal client for Groq's OpenAI-compatible chat API.
 //
-// No SDK. The whole surface this project needs is one POST to
-// /chat/completions, and an SDK would be the first dependency in a module
-// that currently has none.
+// No SDK. The whole surface needed is one POST to /chat/completions.
 //
 // Two decisions worth knowing:
 //
 // The error body is returned verbatim. A 413 or a 429 from this endpoint is
 // not a failure to be wrapped and hidden -- it carries the real token count
-// and the real limit, which is the number milestone 1 is waiting on. Every
-// estimate in docs/prompt-composition.md is bytes/4 until one of these
-// replies lands.
+// and the real limit.
 //
 // Usage is always returned, including on the paths that do not care about it,
 // for the same reason.
@@ -43,46 +39,80 @@ func New(key string) *Client {
 	return &Client{
 		Key:     key,
 		BaseURL: DefaultBaseURL,
-		// Generous: a 120B model assembling a six-day week is not fast, and a
-		// timeout that fires mid-generation looks exactly like a bad model.
+		// Generous: a 120B model is not fast, and a timeout that fires
+		// mid-generation looks exactly like a bad model.
 		HTTP: &http.Client{Timeout: 180 * time.Second},
 	}
 }
 
 // Message is one turn. Content is the whole payload; nothing here streams.
+//
+// An assistant turn that calls a tool carries ToolCalls and may have empty
+// Content; the reply to it is a "tool" turn naming the call it answers.
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+// Tool is one function the model may call. Parameters is a JSON schema.
+// Groq documents no constrained decoding for tool arguments on gpt-oss, so an
+// enum here steers the model and the check behind the tool is still the gate.
+type Tool struct {
+	Type     string       `json:"type"`
+	Function ToolFunction `json:"function"`
+}
+
+type ToolFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+// ToolCall is the model asking for one function. Arguments is a JSON string,
+// as the model wrote it, and may not parse.
+type ToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 // Chat is a request. Anything left at its zero value is omitted, so the
 // provider default applies rather than a default invented here.
 type Chat struct {
-	Model           string          `json:"model"`
-	Messages        []Message       `json:"messages"`
-	Temperature     *float64        `json:"temperature,omitempty"`
+	Model       string    `json:"model"`
+	Messages    []Message `json:"messages"`
+	Temperature *float64  `json:"temperature,omitempty"`
+	// Seed asks for the same sample twice. Groq calls it best effort.
+	Seed            *int            `json:"seed,omitempty"`
 	MaxTokens       int             `json:"max_completion_tokens,omitempty"`
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
 	Stop            []string        `json:"stop,omitempty"`
+	Tools           []Tool          `json:"tools,omitempty"`
+	// ToolChoice is "auto", "none" or "required"; empty leaves the default.
+	ToolChoice string `json:"tool_choice,omitempty"`
 }
 
-// Usage is the point of the exercise. PromptTokens is the number that retires
-// every bytes/4 estimate in the design docs.
+// Usage is what the provider billed. PromptTokens is the exact count that
+// local counting (internal/tokens) is checked against.
 type Usage struct {
-	PromptTokens     int     `json:"prompt_tokens"`
-	// PromptTokensDetails carries cached_tokens when the provider reports it.
-	// Phase 0.2 exists to find out whether it is ever non-zero on the second
-	// call of a run -- prefix caching buys cost, and this is the only evidence
-	// it is happening at all. A nil pointer means the field was absent, which
-	// is a different finding from a present zero.
+	PromptTokens int `json:"prompt_tokens"`
+	// PromptTokensDetails carries cached_tokens when the provider reports it,
+	// which is the only evidence that prefix caching is happening. A nil
+	// pointer means the field was absent, which is different from a present
+	// zero.
 	PromptTokensDetails *TokenDetails `json:"prompt_tokens_details,omitempty"`
-	CompletionTokens int     `json:"completion_tokens"`
-	TotalTokens      int     `json:"total_tokens"`
-	QueueTime        float64 `json:"queue_time,omitempty"`
-	PromptTime       float64 `json:"prompt_time,omitempty"`
-	CompletionTime   float64 `json:"completion_time,omitempty"`
-	TotalTime        float64 `json:"total_time,omitempty"`
+	CompletionTokens    int           `json:"completion_tokens"`
+	TotalTokens         int           `json:"total_tokens"`
+	QueueTime           float64       `json:"queue_time,omitempty"`
+	PromptTime          float64       `json:"prompt_time,omitempty"`
+	CompletionTime      float64       `json:"completion_time,omitempty"`
+	TotalTime           float64       `json:"total_time,omitempty"`
 }
 
 // TokenDetails is the prompt_tokens_details sub-object. Only cached_tokens
@@ -93,12 +123,13 @@ type TokenDetails struct {
 
 // Completion is the flattened reply: one choice, because n is never set.
 type Completion struct {
-	ID           string `json:"id"`
-	Model        string `json:"model"`
-	Content      string `json:"content"`
-	Reasoning    string `json:"reasoning,omitempty"`
-	FinishReason string `json:"finishReason"`
-	Usage        Usage  `json:"usage"`
+	ID           string     `json:"id"`
+	Model        string     `json:"model"`
+	Content      string     `json:"content"`
+	Reasoning    string     `json:"reasoning,omitempty"`
+	ToolCalls    []ToolCall `json:"toolCalls,omitempty"`
+	FinishReason string     `json:"finishReason"`
+	Usage        Usage      `json:"usage"`
 }
 
 // APIError is a non-2xx reply, carrying the upstream body untouched.
@@ -117,8 +148,8 @@ func (e *APIError) Error() string {
 }
 
 // RateLimits mirrors the x-ratelimit-* headers. Groq reports them on success
-// as well as on a 429, so a single successful call tells us how much headroom
-// the free tier actually leaves.
+// as well as on a 429, so a single successful call shows how much headroom the
+// tier leaves.
 type RateLimits struct {
 	LimitRequests     string `json:"limitRequests,omitempty"`
 	RemainingRequests string `json:"remainingRequests,omitempty"`
@@ -147,8 +178,9 @@ type chatResponse struct {
 	Choices []struct {
 		FinishReason string `json:"finish_reason"`
 		Message      struct {
-			Content   string `json:"content"`
-			Reasoning string `json:"reasoning"`
+			Content   string     `json:"content"`
+			Reasoning string     `json:"reasoning"`
+			ToolCalls []ToolCall `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
 	Usage Usage `json:"usage"`
@@ -216,6 +248,7 @@ func (c *Client) Complete(ctx context.Context, chat Chat) (Completion, RateLimit
 		Model:        parsed.Model,
 		Content:      parsed.Choices[0].Message.Content,
 		Reasoning:    parsed.Choices[0].Message.Reasoning,
+		ToolCalls:    parsed.Choices[0].Message.ToolCalls,
 		FinishReason: parsed.Choices[0].FinishReason,
 		Usage:        parsed.Usage,
 	}, limits, nil
@@ -226,32 +259,4 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
-}
-
-// JSONObjectFormat asks for syntactically valid JSON without naming a schema.
-// Widely supported; the weaker of the two guarantees.
-func JSONObjectFormat() json.RawMessage {
-	return json.RawMessage(`{"type":"json_object"}`)
-}
-
-// JSONSchemaFormat asks for a schema-constrained reply. Whether gpt-oss-120b
-// on Groq honours this is listed as unverified in the architecture review; a
-// 400 here is a real answer, not a bug.
-func JSONSchemaFormat(name string, schema json.RawMessage) json.RawMessage {
-	wrapper := struct {
-		Type       string `json:"type"`
-		JSONSchema struct {
-			Name   string          `json:"name"`
-			Strict bool            `json:"strict"`
-			Schema json.RawMessage `json:"schema"`
-		} `json:"json_schema"`
-	}{Type: "json_schema"}
-	wrapper.JSONSchema.Name = name
-	wrapper.JSONSchema.Strict = true
-	wrapper.JSONSchema.Schema = schema
-	out, err := json.Marshal(wrapper)
-	if err != nil {
-		return nil
-	}
-	return out
 }

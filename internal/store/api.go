@@ -1,0 +1,271 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"workouter-api/internal/model"
+)
+
+// ErrNotFound is a row that is not there. The API answers it with a 404.
+var ErrNotFound = errors.New("not found")
+
+// ErrMigrated refuses to overwrite a plan that was trained from.
+var ErrMigrated = errors.New("this week's plan is a migrated one and is never overwritten")
+
+// WeekInfo is one row of the week index.
+type WeekInfo struct {
+	Week     int    `json:"week"`
+	Plan     string `json:"plan,omitempty"` // the source, or empty when there is none
+	Log      string `json:"log,omitempty"`
+	PlanDays int    `json:"planDays"`
+}
+
+// WeekIndex is every week with what it holds.
+func (d *DB) WeekIndex(ctx context.Context) ([]WeekInfo, error) {
+	rows, err := d.Conn.Query(ctx, `SELECT week, kind, source, COALESCE(jsonb_array_length(doc->'days'), 0) FROM weeks ORDER BY week`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	by := map[int]*WeekInfo{}
+	for rows.Next() {
+		var w, n int
+		var kind, source string
+		if err := rows.Scan(&w, &kind, &source, &n); err != nil {
+			return nil, err
+		}
+		if by[w] == nil {
+			by[w] = &WeekInfo{Week: w}
+		}
+		if kind == "plan" {
+			by[w].Plan, by[w].PlanDays = source, n
+		} else {
+			by[w].Log = source
+		}
+	}
+	out := make([]WeekInfo, 0, len(by))
+	for _, v := range by {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Week < out[j].Week })
+	return out, rows.Err()
+}
+
+// WeekDoc is one stored document, verbatim, and where it came from.
+func (d *DB) WeekDoc(ctx context.Context, week int, kind string) (json.RawMessage, string, error) {
+	var doc []byte
+	var source string
+	err := d.Conn.QueryRow(ctx, `SELECT doc, source FROM weeks WHERE week = $1 AND kind = $2`, week, kind).Scan(&doc, &source)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrNotFound
+	}
+	return doc, source, err
+}
+
+// archive keeps the version about to be replaced.
+func (d *DB) archive(ctx context.Context, week int, kind string) error {
+	_, err := d.Conn.Exec(ctx, `
+		INSERT INTO week_history (week, kind, source, doc)
+		SELECT week, kind, source, doc FROM weeks WHERE week = $1 AND kind = $2`, week, kind)
+	return err
+}
+
+// PutLog stores the app's export of a week's log, replacing the one before
+// it, which is archived first.
+func (d *DB) PutLog(ctx context.Context, week int, doc []byte) error {
+	if err := d.archive(ctx, week, "log"); err != nil {
+		return err
+	}
+	_, err := d.Conn.Exec(ctx, `
+		INSERT INTO weeks (week, kind, source, doc) VALUES ($1, 'log', 'app', $2::jsonb)
+		ON CONFLICT (week, kind) DO UPDATE SET doc = EXCLUDED.doc, source = 'app'`, week, string(doc))
+	return err
+}
+
+// PutPlanDay stores one accepted day in the week's plan, replacing that day if
+// the plan has it. A migrated plan is a week that was actually trained and is
+// never touched: ErrMigrated.
+func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase string) error {
+	raw, source, err := d.WeekDoc(ctx, week, "plan")
+	var p model.Plan
+	switch {
+	case errors.Is(err, ErrNotFound):
+		p = model.Plan{Week: week}
+	case err != nil:
+		return err
+	case source == "migrated":
+		return ErrMigrated
+	default:
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return fmt.Errorf("week %d plan: %w", week, err)
+		}
+		if err := d.archive(ctx, week, "plan"); err != nil {
+			return err
+		}
+	}
+	kept := p.Days[:0]
+	for _, x := range p.Days {
+		if x.DayNumber != day.DayNumber {
+			kept = append(kept, x)
+		}
+	}
+	p.Days = append(kept, day)
+	sort.Slice(p.Days, func(i, j int) bool { return p.Days[i].DayNumber < p.Days[j].DayNumber })
+	p.Week, p.GeneratedAt = week, time.Now().UTC().Format(time.RFC3339)
+	if phase != "" {
+		p.Phase = phase
+	}
+	doc, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = d.Conn.Exec(ctx, `
+		INSERT INTO weeks (week, kind, source, doc) VALUES ($1, 'plan', 'generated', $2::jsonb)
+		ON CONFLICT (week, kind) DO UPDATE SET doc = EXCLUDED.doc WHERE weeks.source = 'generated'`, week, string(doc))
+	return err
+}
+
+// Catalog is the library as the app bundles it: every movement with its cues,
+// and every implement with its ladder.
+func (d *DB) Catalog(ctx context.Context) (json.RawMessage, error) {
+	var doc []byte
+	err := d.Conn.QueryRow(ctx, `
+		SELECT jsonb_build_object(
+			'movements', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+				'id', id, 'muscle', muscle, 'name', name, 'implements', implements,
+				'spotIt', spot_it, 'youtube', youtube, 'cues', cues) ORDER BY id), '[]'::jsonb) FROM movements),
+			'implements', (SELECT COALESCE(jsonb_object_agg(id, jsonb_build_object(
+				'label', label, 'basis', basis, 'rungs', rungs, 'beyondStep', beyond_step, 'inverted', inverted)), '{}'::jsonb) FROM implements))`).Scan(&doc)
+	return doc, err
+}
+
+// Job is one request to plan days of a week.
+type Job struct {
+	ID        string    `json:"id"`
+	Week      int       `json:"week"`
+	Days      []int     `json:"days"`
+	Backtest  bool      `json:"backtest"`
+	Status    string    `json:"status"`
+	Spent     int       `json:"spent"`
+	Error     string    `json:"error,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// JobDay is what a job did with one day.
+type JobDay struct {
+	Day      int             `json:"day"`
+	Accepted bool            `json:"accepted"`
+	Doc      json.RawMessage `json:"plan,omitempty"`
+	Turns    json.RawMessage `json:"-"`
+	Tokens   int             `json:"tokens"`
+	Error    string          `json:"error,omitempty"`
+}
+
+func (d *DB) CreateJob(ctx context.Context, j Job) error {
+	_, err := d.Conn.Exec(ctx, `INSERT INTO jobs (id, week, days, backtest) VALUES ($1, $2, $3, $4)`,
+		j.ID, j.Week, j.Days, j.Backtest)
+	return err
+}
+
+func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText string) error {
+	_, err := d.Conn.Exec(ctx, `UPDATE jobs SET status = $2, spent = $3, error = NULLIF($4, ''), updated_at = now() WHERE id = $1`,
+		id, status, spent, errText)
+	return err
+}
+
+func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
+	var j Job
+	var errText *string
+	err := d.Conn.QueryRow(ctx, `SELECT id, week, days, backtest, status, spent, error, created_at, updated_at FROM jobs WHERE id = $1`, id).
+		Scan(&j.ID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &errText, &j.CreatedAt, &j.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return j, nil, ErrNotFound
+	}
+	if err != nil {
+		return j, nil, err
+	}
+	if errText != nil {
+		j.Error = *errText
+	}
+	rows, err := d.Conn.Query(ctx, `SELECT day, accepted, day_doc, tokens, COALESCE(error, '') FROM generated_days WHERE job_id = $1 ORDER BY created_at`, id)
+	if err != nil {
+		return j, nil, err
+	}
+	defer rows.Close()
+	var days []JobDay
+	for rows.Next() {
+		var x JobDay
+		var doc []byte
+		if err := rows.Scan(&x.Day, &x.Accepted, &doc, &x.Tokens, &x.Error); err != nil {
+			return j, nil, err
+		}
+		x.Doc = doc
+		days = append(days, x)
+	}
+	return j, days, rows.Err()
+}
+
+// PendingJobs is every job not finished, oldest first: what a restarted server
+// picks up again.
+func (d *DB) PendingJobs(ctx context.Context) ([]string, error) {
+	rows, err := d.Conn.Query(ctx, `SELECT id FROM jobs WHERE status IN ('queued', 'running') ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (d *DB) PutJobDay(ctx context.Context, jobID string, week int, x JobDay) error {
+	turns := x.Turns
+	if len(turns) == 0 {
+		turns = json.RawMessage("[]")
+	}
+	var doc any
+	if len(x.Doc) > 0 {
+		doc = string(x.Doc)
+	}
+	_, err := d.Conn.Exec(ctx, `
+		INSERT INTO generated_days (job_id, week, day, accepted, day_doc, turns, tokens, error)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, NULLIF($8, ''))
+		ON CONFLICT (job_id, day) DO UPDATE SET accepted = EXCLUDED.accepted, day_doc = EXCLUDED.day_doc,
+			turns = EXCLUDED.turns, tokens = EXCLUDED.tokens, error = EXCLUDED.error`,
+		jobID, week, x.Day, x.Accepted, doc, string(turns), x.Tokens, x.Error)
+	return err
+}
+
+// Ping is the health check's question: is Postgres answering.
+func (d *DB) Ping(ctx context.Context) error {
+	var one int
+	return d.Conn.QueryRow(ctx, `SELECT 1`).Scan(&one)
+}
+
+// PutPerson replaces the profile with one edited in the app. The version it
+// replaces is kept first.
+func (d *DB) PutPerson(ctx context.Context, id string, raw []byte) error {
+	if _, err := d.Conn.Exec(ctx, `
+		INSERT INTO person_history (id, profile, source)
+		SELECT id, profile, source FROM person WHERE id = $1`, id); err != nil {
+		return err
+	}
+	_, err := d.Conn.Exec(ctx, `
+		INSERT INTO person (id, profile, source) VALUES ($1, $2::jsonb, 'app')
+		ON CONFLICT (id) DO UPDATE SET profile = EXCLUDED.profile, source = 'app', updated_at = now()`, id, string(raw))
+	return err
+}

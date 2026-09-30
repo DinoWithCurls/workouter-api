@@ -63,15 +63,3 @@ func APIKey() (string, error) {
 	}
 	return key, nil
 }
-
-// Redact renders a key for logs and health checks. Enough to tell two keys
-// apart; not enough to use one.
-func Redact(key string) string {
-	if key == "" {
-		return "missing"
-	}
-	if len(key) <= 10 {
-		return "present"
-	}
-	return key[:4] + "..." + key[len(key)-4:]
-}

@@ -1,20 +1,15 @@
 # Local Postgres for workouter-api.
 #
-# One service, on purpose. The API is not in here: running it in a container
-# during development buys nothing and costs a rebuild on every edit, and the
-# thing that actually needs to be reproducible is the database.
+# Local Postgres, one service. The API is not in here: running it in a container
+# during development costs a rebuild on every edit, and the database is what
+# needs to be reproducible.
 #
 #   docker compose up -d          start it
 #   docker compose down           stop it, keep the data
 #   docker compose down -v        stop it and throw the data away
 #
-# The last one is the point of the whole file. The schema will be wrong several
-# times before it is right, and a database you can delete in three seconds is
-# what makes rewriting a migration cheap instead of a decision.
-#
-# The port is 5433, not 5432: if there is already a Postgres on this machine,
-# a clash here looks like a mysterious authentication failure rather than a
-# port conflict, and that is an hour nobody gets back.
+# The port is 5433, not 5432: if there is already a Postgres on the machine, a
+# clash looks like an authentication failure rather than a port conflict.
 
 services:
   db:
@@ -22,20 +17,22 @@ services:
     container_name: workouter-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: workouter
-      POSTGRES_PASSWORD: workouter
-      POSTGRES_DB: workouter
-      # Deterministic collation. Ordering that changes with the host locale is
-      # the kind of difference that shows up as a flaky test three months on.
+      POSTGRES_USER: ${POSTGRES_DB_ADMIN}
+      POSTGRES_PASSWORD: ${POSTGRES_DB_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB_NAME}
+      # Deterministic collation: ordering must not change with the host locale.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     ports:
-      - "5433:5432"
+      # Bound to the loopback, not to every interface: Docker publishes to
+      # 0.0.0.0 by default, which would expose the database on every network the
+      # machine joins.
+      - "127.0.0.1:5433:5432"
     volumes:
       - workouter-pgdata:/var/lib/postgresql/data
     healthcheck:
       # Without this, `up -d` returns before Postgres accepts connections and
-      # the first migrate run fails for no visible reason.
-      test: ["CMD-SHELL", "pg_isready -U workouter -d workouter"]
+      # the first migrate run fails.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_DB_ADMIN} -d ${POSTGRES_DB_NAME}"]
       interval: 2s
       timeout: 3s
       retries: 30

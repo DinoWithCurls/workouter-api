@@ -1,13 +1,29 @@
 # The key lives here and never leaves the machine.
 .env
 .env.local
+.env.*
+!.env.example
 
 # Scratch output from -out flags.
 /tmp/
 *.prompt.txt
 
-# Every measurement, kept.
+# Agent and eval run output.
 /runs/
 
 # Postgres data directory, if the compose volume is ever bind-mounted.
 /pgdata/
+
+# Compiled binaries, named per command rather than by a blanket rule, which in
+# a Go repo eventually swallows a package directory.
+/dbmigrate
+/dbseed
+/dbingest
+/server
+/budget
+/validate
+/eval
+/agent
+
+# Claude Code settings are per machine.
+.claude/

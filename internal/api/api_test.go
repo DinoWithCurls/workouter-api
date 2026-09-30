@@ -1,0 +1,341 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"workouter-api/internal/ingest"
+	"workouter-api/internal/store"
+)
+
+type doc struct {
+	raw    string
+	source string
+}
+
+type memStore struct {
+	mu      sync.Mutex
+	pingErr error
+	docs    map[string]doc // "5/plan"
+	jobs    map[string]store.Job
+	days    map[string][]store.JobDay
+	logs    int
+}
+
+func newMem() *memStore {
+	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}}
+}
+
+func key(w int, k string) string { return strings.Join([]string{itoa(w), k}, "/") }
+func itoa(n int) string          { b, _ := json.Marshal(n); return string(b) }
+
+func (m *memStore) Ping(context.Context) error { return m.pingErr }
+func (m *memStore) Catalog(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`{"movements":[],"implements":{}}`), nil
+}
+func (m *memStore) WeekIndex(context.Context) ([]store.WeekInfo, error) { return nil, nil }
+func (m *memStore) WeekDoc(_ context.Context, w int, k string) (json.RawMessage, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.docs[key(w, k)]
+	if !ok {
+		return nil, "", store.ErrNotFound
+	}
+	return json.RawMessage(d.raw), d.source, nil
+}
+func (m *memStore) PutLog(_ context.Context, w int, raw []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.docs[key(w, "log")] = doc{string(raw), "app"}
+	m.logs++
+	return nil
+}
+func (m *memStore) Person(context.Context, string) ([]byte, error) { return []byte(`{"body":{}}`), nil }
+func (m *memStore) PutPerson(_ context.Context, _ string, raw []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.docs["person"] = doc{string(raw), "app"}
+	return nil
+}
+func (m *memStore) CreateJob(_ context.Context, j store.Job) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.jobs[j.ID] = j
+	return nil
+}
+func (m *memStore) SetJob(_ context.Context, id, status string, spent int, e string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j := m.jobs[id]
+	j.Status, j.Spent, j.Error = status, spent, e
+	m.jobs[id] = j
+	return nil
+}
+func (m *memStore) Job(_ context.Context, id string) (store.Job, []store.JobDay, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j, ok := m.jobs[id]
+	if !ok {
+		return j, nil, store.ErrNotFound
+	}
+	return j, m.days[id], nil
+}
+func (m *memStore) PendingJobs(context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []string
+	for id, j := range m.jobs {
+		if j.Status == "queued" || j.Status == "running" {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+func (m *memStore) status(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.jobs[id].Status
+}
+
+type fakePlanner struct {
+	err  error
+	runs chan store.Job
+	done chan map[int]bool
+}
+
+func (f *fakePlanner) Run(_ context.Context, j store.Job, done map[int]bool) (int, error) {
+	f.runs <- j
+	if f.done != nil {
+		f.done <- done
+	}
+	return 1234, f.err
+}
+
+func setup(t *testing.T, token string) (*memStore, *fakePlanner, *httptest.Server, *int) {
+	t.Helper()
+	m, p := newMem(), &fakePlanner{runs: make(chan store.Job, 8)}
+	ingested := 0
+	s := &Server{Store: m, Planner: p, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Ingest: func(context.Context) (ingest.Counts, error) {
+			ingested++
+			return ingest.Counts{Written: 9, Pains: []string{"week 2 d4  lateral_raise  shoulder  old", "week 7 d1  leg_press  knee  new"}}, nil
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	return m, p, srv, &ingested
+}
+
+func call(t *testing.T, srv *httptest.Server, method, path, token, body string) (int, map[string]any, http.Header) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out, res.Header
+}
+
+func TestTheTokenGuardsV1AndNotHealth(t *testing.T) {
+	_, _, srv, _ := setup(t, "s3cret")
+	if c, _, _ := call(t, srv, "GET", "/healthz", "", ""); c != 200 {
+		t.Errorf("healthz without a token: %d", c)
+	}
+	for _, tok := range []string{"", "wrong", "s3cre"} {
+		if c, _, _ := call(t, srv, "GET", "/v1/library", tok, ""); c != 401 {
+			t.Errorf("token %q: %d, want 401", tok, c)
+		}
+	}
+	if c, _, _ := call(t, srv, "GET", "/v1/library", "s3cret", ""); c != 200 {
+		t.Errorf("right token: %d", c)
+	}
+}
+
+func TestHealthSaysWhenTheDatabaseIsDown(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	m.pingErr = errors.New("down")
+	if c, _, _ := call(t, srv, "GET", "/healthz", "", ""); c != 503 {
+		t.Errorf("database down: %d, want 503", c)
+	}
+}
+
+func TestPlansAreServedVerbatimWithTheirSource(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	if c, _, _ := call(t, srv, "GET", "/v1/weeks/7/plan", "", ""); c != 404 {
+		t.Errorf("no plan: %d", c)
+	}
+	m.docs[key(5, "plan")] = doc{`{"week":5,"days":[]}`, "migrated"}
+	c, body, h := call(t, srv, "GET", "/v1/weeks/5/plan", "", "")
+	if c != 200 || body["week"] != float64(5) || h.Get("X-Source") != "migrated" {
+		t.Errorf("plan: %d %v %q", c, body, h.Get("X-Source"))
+	}
+	for _, bad := range []string{"0", "-1", "x", "9999"} {
+		if c, _, _ := call(t, srv, "GET", "/v1/weeks/"+bad+"/plan", "", ""); c != 400 {
+			t.Errorf("week %q: %d, want 400", bad, c)
+		}
+	}
+}
+
+func TestALogIsCheckedStoredAndIngested(t *testing.T) {
+	m, _, srv, ingested := setup(t, "")
+	cases := []struct {
+		body string
+		want int
+	}{
+		{`not json`, 400},
+		{`{"week":6,"days":[]}`, 400},                // path says 7
+		{`{"week":7,"days":[{"dayNumber":0}]}`, 400}, // a day with no number
+		{`{"week":7,"days":[{"dayNumber":1,"exercises":[]}]}`, 200},
+	}
+	for _, tc := range cases {
+		c, body, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", tc.body)
+		if c != tc.want {
+			t.Errorf("%s: %d %v, want %d", tc.body, c, body, tc.want)
+		}
+		if c == 200 {
+			if pains, _ := body["painNotes"].([]any); len(pains) != 1 || !strings.HasPrefix(pains[0].(string), "week 7 ") {
+				t.Errorf("pain notes are not this week's only: %v", body["painNotes"])
+			}
+		}
+	}
+	if m.logs != 1 || *ingested != 1 {
+		t.Errorf("stored %d logs and ingested %d times; only the valid one should count", m.logs, *ingested)
+	}
+	big := `{"week":7,"days":[],"pad":"` + strings.Repeat("x", maxBody) + `"}`
+	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", big); c != 413 {
+		t.Errorf("oversized log: %d, want 413", c)
+	}
+}
+
+func TestHisRealWeeksArePlannedOnlyAsBacktests(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	m.docs[key(5, "plan")] = doc{`{"week":5,"days":[]}`, "migrated"}
+	if c, _, _ := call(t, srv, "POST", "/v1/weeks/5/generate", "", `{"days":[1]}`); c != 409 {
+		t.Errorf("generate over a real week: %d, want 409", c)
+	}
+	c, body, h := call(t, srv, "POST", "/v1/weeks/5/generate", "", `{"days":[1],"backtest":true}`)
+	if c != 202 || body["backtest"] != true || h.Get("Location") == "" {
+		t.Fatalf("backtest: %d %v", c, body)
+	}
+	select {
+	case j := <-p.runs:
+		if !j.Backtest || j.Week != 5 || len(j.Days) != 1 {
+			t.Errorf("planner got %+v", j)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the job never ran")
+	}
+}
+
+func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	for _, bad := range []string{`{"days":[0]}`, `{"days":[8]}`, `{"days":[1,1]}`, `{"days":"x"}`} {
+		if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", bad); c != 400 {
+			t.Errorf("%s: %d, want 400", bad, c)
+		}
+	}
+	c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", "")
+	if c != 202 {
+		t.Fatalf("generate with no body: %d %v", c, body)
+	}
+	id := body["id"].(string)
+	<-p.runs
+	waitFor(t, func() bool { return m.status(id) == "done" })
+	c, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", "")
+	if c != 200 || body["job"].(map[string]any)["spent"] != float64(1234) {
+		t.Errorf("job: %d %v", c, body)
+	}
+
+	p.err = errors.New("groq: 503")
+	_, body, _ = call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`)
+	id = body["id"].(string)
+	<-p.runs
+	waitFor(t, func() bool { return m.status(id) == "failed" })
+	if _, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", ""); body["job"].(map[string]any)["error"] != "groq: 503" {
+		t.Errorf("failed job does not say why: %v", body)
+	}
+	if c, _, _ := call(t, srv, "GET", "/v1/jobs/nope", "", ""); c != 404 {
+		t.Errorf("unknown job: %d", c)
+	}
+}
+
+// A job interrupted by a restart runs again, skipping the days it had
+// already got accepted.
+func TestARestartResumesUnfinishedJobs(t *testing.T) {
+	m := newMem()
+	m.jobs["j1"] = store.Job{ID: "j1", Week: 7, Days: []int{1, 4}, Status: "running"}
+	m.days["j1"] = []store.JobDay{{Day: 1, Accepted: true}}
+	m.jobs["j2"] = store.Job{ID: "j2", Week: 7, Status: "done"}
+	p := &fakePlanner{runs: make(chan store.Job, 8), done: make(chan map[int]bool, 8)}
+	s := &Server{Store: m, Planner: p, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case j := <-p.runs:
+		if j.ID != "j1" {
+			t.Errorf("resumed %s", j.ID)
+		}
+		if done := <-p.done; !done[1] || done[4] {
+			t.Errorf("days treated as done: %v, want only day 1", done)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the interrupted job was not resumed")
+	}
+	select {
+	case j := <-p.runs:
+		t.Errorf("a finished job ran again: %s", j.ID)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out")
+}
+
+func TestAProfileMustReadTheWayTheAgentReadsIt(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	for _, bad := range []string{`not json`, `{"surpriseKey":1}`} {
+		if c, _, _ := call(t, srv, "PUT", "/v1/profile", "", bad); c != 400 {
+			t.Errorf("%s: %d, want 400", bad, c)
+		}
+	}
+	if _, ok := m.docs["person"]; ok {
+		t.Fatal("a refused profile was stored")
+	}
+	good := `{"body":{"weightKg":90},"openIssues":[{"id":"x","text":"t","week":5,"observedOn":["leg_press"],"clearsWhen":"no pain for 2 weeks"}]}`
+	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", good); c != 200 {
+		t.Fatalf("a valid profile: %d %v", c, body)
+	}
+	if m.docs["person"].raw != good {
+		t.Error("the profile was not stored verbatim")
+	}
+}

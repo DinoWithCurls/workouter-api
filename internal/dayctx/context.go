@@ -1,0 +1,544 @@
+package dayctx
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"workouter-api/internal/model"
+	"workouter-api/internal/store"
+	"workouter-api/internal/validate"
+)
+
+// DayMuscles is the muscle groups each day type trains: push days chest,
+// shoulders and arms; pull days back, arms, shoulders and forearms; leg days
+// legs, core and cardio. A day type not listed is not filtered: the whole
+// library goes to it.
+//
+// A push day needs only push movements, their ladders and their history, which
+// keeps the prompt small.
+var DayMuscles = map[string][]string{
+	"push": {"chest", "shoulders", "arms"},
+	"pull": {"back", "arms", "shoulders", "forearms"},
+	"legs": {"legs", "core", "cardio"},
+}
+
+// Context is what the builder reads from the store for one target week. It is
+// read once, and every request for that week is assembled from it, so two
+// requests for the same week cannot be built from two different reads. The
+// validator's facts come from the same read for the same reason.
+type Context struct {
+	target     int
+	rules      string
+	lib        model.Library
+	gym        model.GymProfile
+	person     string
+	excluded   map[string]bool
+	neverFirst map[string]bool
+	issues     []openIssue
+	holds      []hold
+	bodyweight float64
+	hist       map[string][]store.Digest
+	plans      map[int]model.Plan
+	// db serves what a tool fetches beyond the first read: deeper history.
+	db *store.DB
+
+	// split is the day type by day number; split[0] is unused.
+	split []string
+	// budget is the session budget in exercises, by day number.
+	budget map[int]int
+}
+
+type openIssue struct {
+	ID           string   `json:"id"`
+	Text         string   `json:"text"`
+	Handling     string   `json:"handling"`
+	Week         int      `json:"week"`
+	ObservedOn   []string `json:"observedOn"`
+	LoadPatterns []string `json:"loadPatterns"`
+	Level        string   `json:"level"`
+}
+
+// hold is something the user asked for, as opposed to something an injury
+// imposes. `scope` is "everything" or "patterns"; `level` is the user's word and
+// the code never escalates it -- see validate.Constraint.
+type hold struct {
+	ID           string   `json:"id"`
+	Text         string   `json:"text"`
+	Week         int      `json:"week"`
+	Scope        string   `json:"scope"`
+	Level        string   `json:"level"`
+	LoadPatterns []string `json:"loadPatterns"`
+	Movements    []string `json:"movements"`
+}
+
+// Load reads the week. targetWeek 0 means the week is not known, and the latest
+// history is used; targetWeek 1 has no history before it.
+func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
+	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), db: s.DB}
+	var err error
+	if c.lib, err = s.DB.Library(ctx); err != nil {
+		return nil, fmt.Errorf("library: %w", err)
+	}
+	if c.gym, err = s.DB.GymProfile(ctx); err != nil {
+		return nil, fmt.Errorf("gym profile: %w", err)
+	}
+	raw, err := s.DB.Person(ctx, personID)
+	if err != nil {
+		return nil, err
+	}
+	if c.person, err = Person(raw, targetWeek); err != nil {
+		return nil, err
+	}
+	if c.excluded, err = ExcludedMovements(raw); err != nil {
+		return nil, err
+	}
+	var p struct {
+		Schedule struct {
+			Split         []string `json:"split"`
+			DaysPerWeek   int      `json:"daysPerWeek"`
+			SessionBudget struct {
+				Weekday  struct{ Exercises int } `json:"weekday"`
+				Saturday struct{ Exercises int } `json:"saturday"`
+			} `json:"sessionBudget"`
+		} `json:"schedule"`
+		Deferred struct {
+			PatternIDs []string `json:"patternIds"`
+		} `json:"deferredInPractice"`
+		OpenIssues []openIssue `json:"openIssues"`
+		Holds      []hold      `json:"holds"`
+		Body       struct {
+			WeightKg float64 `json:"weightKg"`
+		} `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("person: %w", err)
+	}
+	c.split = []string{""}
+	for d := 1; d <= p.Schedule.DaysPerWeek && d <= len(p.Schedule.Split); d++ {
+		c.split = append(c.split, strings.ToLower(p.Schedule.Split[d-1]))
+	}
+	c.budget = map[int]int{}
+	for d := 1; d < len(c.split); d++ {
+		n := p.Schedule.SessionBudget.Weekday.Exercises
+		// The last training day of the week is the long one.
+		if d == len(c.split)-1 {
+			n = p.Schedule.SessionBudget.Saturday.Exercises
+		}
+		if n > 0 {
+			c.budget[d] = n
+		}
+	}
+	c.neverFirst = map[string]bool{}
+	for _, id := range p.Deferred.PatternIDs {
+		c.neverFirst[id] = true
+	}
+	c.issues = p.OpenIssues
+	c.holds = p.Holds
+	// Only the assist stack needs it: its number is a counterweight, so the real
+	// load is bodyweight minus the pin. A single figure in the profile rather
+	// than a per-week log, so it can go stale.
+	c.bodyweight = p.Body.WeightKg
+
+	c.hist = map[string][]store.Digest{}
+	if targetWeek != 1 {
+		// History reads an upper bound of 0 or less as "no bound", which is what
+		// an unknown week wants.
+		if c.hist, err = s.DB.History(ctx, HistoryCap, targetWeek-1); err != nil {
+			return nil, fmt.Errorf("history: %w", err)
+		}
+	}
+	if c.plans, _, err = s.DB.Weeks(ctx); err != nil {
+		return nil, fmt.Errorf("weeks: %w", err)
+	}
+	return c, nil
+}
+
+// Target is the week being decided.
+func (c *Context) Target() int { return c.target }
+
+// Label is what a day is called: its day type, capitalised.
+func (c *Context) Label(day int) string {
+	if day <= 0 || day >= len(c.split) || c.split[day] == "" {
+		return fmt.Sprintf("Day %d", day)
+	}
+	t := c.split[day]
+	return strings.ToUpper(t[:1]) + t[1:]
+}
+
+// filter keeps the movements whose muscle group is in keep, their ladders, and
+// their history. A movement outside the day type keeps no history line, pain or
+// not: its note cannot change a day that cannot prescribe it, and the validator
+// reads the whole store, not this. nil keeps all.
+func (c *Context) filter(keep []string) (model.Library, model.GymProfile, map[string][]store.Digest, map[string]bool) {
+	if keep == nil {
+		return c.lib, c.gym, c.hist, nil
+	}
+	want := map[string]bool{}
+	for _, m := range keep {
+		want[m] = true
+	}
+	lib := model.Library{Version: c.lib.Version}
+	ids := map[string]bool{}
+	for _, p := range c.lib.Patterns {
+		if want[p.Muscle] {
+			lib.Patterns = append(lib.Patterns, p)
+			ids[p.ID] = true
+		}
+	}
+	gym := model.GymProfile{ID: c.gym.ID, Name: c.gym.Name, Implements: map[string]model.Implement{}, Movements: map[string][]string{}}
+	for id := range ids {
+		gym.Movements[id] = c.gym.Movements[id]
+		for _, im := range c.gym.Movements[id] {
+			gym.Implements[im] = c.gym.Implements[im]
+		}
+	}
+	hist := map[string][]store.Digest{}
+	for id, rows := range c.hist {
+		if ids[id] {
+			hist[id] = rows
+		}
+	}
+	return lib, gym, hist, ids
+}
+
+// outForPain is the OUT FOR PAIN list for a request: candidates this request
+// can prescribe, which ids limits; nil means every movement.
+func (c *Context) outForPain(hist map[string][]store.Digest, ids map[string]bool) []Parked {
+	candidates := hist
+	if ids != nil {
+		candidates = map[string][]store.Digest{}
+		for id, rows := range hist {
+			if ids[id] {
+				candidates[id] = rows
+			}
+		}
+	}
+	return OutForPain(candidates, c.plans, c.target)
+}
+
+// constraintText is the resolved form of every live constraint, narrowed to the
+// movements this request could actually prescribe.
+//
+// It sits in the day's facts and not in the person block for the same reason
+// the library does: a push day has no use for the movements a knee issue rules
+// out on leg day. Filtered, it costs a line or two.
+//
+// The list is the point. An entry's handling says "deep loaded knee flexion",
+// and a reader asked to resolve that itself resolves it wrongly. Naming the
+// movements makes it a fact rather than a judgement -- and the validator checks
+// the same resolved list, so the model cannot be marked wrong for a reading
+// nobody gave it.
+func (c *Context) constraintText(ids map[string]bool) string {
+	var lines []string
+	for _, cs := range c.Constraints() {
+		if c.target > 0 && cs.FromWeek > c.target {
+			continue
+		}
+		verb := map[string]string{
+			validate.LevelHold:  "do not go above what HISTORY shows for",
+			validate.LevelLight: "prescribe LIGHTER than history shows for",
+			validate.LevelBlock: "do not prescribe at all",
+		}[cs.Level]
+		if verb == "" {
+			continue
+		}
+		if cs.All {
+			lines = append(lines, fmt.Sprintf("- %s: %s any movement.", cs.ID, verb))
+			continue
+		}
+		var named []string
+		for id := range cs.Movements {
+			if ids == nil || ids[id] {
+				named = append(named, id)
+			}
+		}
+		if len(named) == 0 {
+			continue
+		}
+		sort.Strings(named)
+		lines = append(lines, fmt.Sprintf("- %s: %s %s.", cs.ID, verb, strings.Join(named, ", ")))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "CONSTRAINTS — already resolved to movements; do not re-interpret them.\n" +
+		strings.Join(lines, "\n") + "\n"
+}
+
+// weekState is what a request needs from the days already decided this week:
+// any day of the same type, one line each, so this one is a variation and not a
+// copy; the movements every other day uses, for the week's count of new ones;
+// and the loads those days fix for this one.
+//
+// The limits are the same arithmetic the mid-week-rise check does, stated: the
+// model left to work the limit out of raw decided days gets refused for it, and
+// each refusal costs a turn. Only candidates of this day are listed, from
+// earlier days, first prescription wins, as the check reads it.
+func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDay) string {
+	if len(decided) == 0 {
+		return "No other day of this week is decided yet.\n"
+	}
+	ds := append([]model.PlanDay(nil), decided...)
+	sort.SliceStable(ds, func(i, j int) bool { return ds[i].DayNumber < ds[j].DayNumber })
+	var b strings.Builder
+	others, same := map[string]bool{}, false
+	for _, d := range ds {
+		if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] {
+			parts := make([]string, len(d.Exercises))
+			for i, e := range d.Exercises {
+				parts[i] = fmt.Sprintf("%s %dx%s", e.PatternID, e.TargetSets, e.TargetReps)
+				if e.TargetWeightKg != nil {
+					parts[i] += " " + trimFloat(*e.TargetWeightKg)
+					if e.Implement != "" {
+						parts[i] += "@" + e.Implement
+					}
+				}
+			}
+			fmt.Fprintf(&b, "Already decided, same day type, day %d: %s\n", d.DayNumber, strings.Join(parts, " | "))
+			same = true
+			continue
+		}
+		for _, e := range d.Exercises {
+			others[e.PatternID] = true
+		}
+	}
+	// Stated, not left to the variety warning: a day of the same type is
+	// otherwise copied, and the refusal costs a repair turn.
+	if same {
+		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
+	}
+	if len(others) > 0 {
+		names := make([]string, 0, len(others))
+		for id := range others {
+			names = append(names, id)
+		}
+		sort.Strings(names)
+		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(names, ", "))
+	}
+	var limits []string
+	seen := map[string]bool{}
+	for _, d := range ds {
+		if d.DayNumber >= day {
+			continue
+		}
+		for _, e := range d.Exercises {
+			if seen[e.PatternID] || e.TargetWeightKg == nil || (ids != nil && !ids[e.PatternID]) {
+				continue
+			}
+			seen[e.PatternID] = true
+			w := trimFloat(*e.TargetWeightKg)
+			if c.inverted(e) {
+				limits = append(limits, fmt.Sprintf("%s assist at least %s", e.PatternID, w))
+			} else {
+				limits = append(limits, fmt.Sprintf("%s at most %s", e.PatternID, w))
+			}
+		}
+	}
+	if len(limits) > 0 {
+		fmt.Fprintf(&b, "Loads fixed by earlier days (a load does not rise inside a week): %s\n", strings.Join(limits, ", "))
+	}
+	return b.String()
+}
+
+// inverted is whether a slot's number runs backwards: the implement it names,
+// or the only one its movement has.
+func (c *Context) inverted(e model.PlanExercise) bool {
+	name := e.Implement
+	if name == "" {
+		if names := c.gym.Movements[e.PatternID]; len(names) == 1 {
+			name = names[0]
+		}
+	}
+	return c.gym.Implements[name].Inverted
+}
+
+// Facts is what internal/validate checks this week's days against, from the same
+// store read as the requests, so the agent and cmd/validate cannot judge a week
+// by two different sets of facts. Rule 4's ceilings are as of the target week:
+// for a movement an open issue was observed on, the load last carried before it.
+// `observedOn` and nothing wider -- it is explicitly not a risk list.
+func (c *Context) Facts() validate.Facts {
+	f := validate.Facts{
+		Movements:          map[string]bool{},
+		MovementImplements: c.gym.Movements,
+		Implements:         c.gym.Implements,
+		Excluded:           c.excluded,
+		NeverFirst:         c.neverFirst,
+		HeldAt:             map[string]validate.Hold{},
+		ExercisesPerDay:    c.budget,
+		Days:               len(c.split) - 1,
+	}
+	for _, p := range c.lib.Patterns {
+		f.Movements[p.ID] = true
+	}
+	for _, is := range c.issues {
+		for _, id := range is.ObservedOn {
+			if rows := c.hist[id]; len(rows) > 0 && rows[len(rows)-1].CarriedLoadKg != nil {
+				f.HeldAt[id] = validate.Hold{LoadKg: *rows[len(rows)-1].CarriedLoadKg, SinceWeek: is.Week}
+			}
+		}
+	}
+	f.Constraints = c.Constraints()
+	f.LastCarried = c.lastCarried()
+	f.MaxSteps = MaxSteps
+	f.BodyweightKg = c.bodyweight
+	f.Anchors = c.anchors()
+	f.Trained = map[string]bool{}
+	for id, rows := range c.hist {
+		if len(rows) > 0 {
+			f.Trained[id] = true
+		}
+	}
+	return f
+}
+
+// Constraints resolves what the user asked for and what open issues impose into
+// sets of movement ids, so validate never has to resolve a label and the model
+// is never asked to.
+//
+// An issue with no `loadPatterns` contributes nothing here and is still covered
+// by HeldAt: adding labels to an entry sharpens it, and leaving them off leaves
+// it exactly where it was. That is what lets the labels arrive one issue at a
+// time.
+func (c *Context) Constraints() []validate.Constraint {
+	byPattern := map[string][]string{}
+	for _, p := range c.lib.Patterns {
+		for _, lp := range p.LoadPatterns {
+			byPattern[lp] = append(byPattern[lp], p.ID)
+		}
+	}
+	resolve := func(patterns, movements []string) map[string]bool {
+		out := map[string]bool{}
+		for _, lp := range patterns {
+			for _, id := range byPattern[lp] {
+				out[id] = true
+			}
+		}
+		for _, id := range movements {
+			out[id] = true
+		}
+		return out
+	}
+
+	var out []validate.Constraint
+	for _, h := range c.holds {
+		lv := strings.ToLower(strings.TrimSpace(h.Level))
+		if lv == "" {
+			continue
+		}
+		// A hold applies from the week it was set, inclusive: it was said about
+		// that week.
+		cs := validate.Constraint{ID: h.ID, Level: lv, FromWeek: h.Week}
+		if strings.EqualFold(h.Scope, "everything") {
+			cs.All = true
+		} else {
+			cs.Movements = resolve(h.LoadPatterns, h.Movements)
+			if len(cs.Movements) == 0 {
+				continue
+			}
+		}
+		out = append(out, cs)
+	}
+	for _, is := range c.issues {
+		lv := strings.ToLower(strings.TrimSpace(is.Level))
+		if lv == "" || len(is.LoadPatterns) == 0 {
+			continue
+		}
+		ms := resolve(is.LoadPatterns, nil)
+		if len(ms) == 0 {
+			continue
+		}
+		// An issue applies from the week AFTER it was reported: the plan for the
+		// week it was reported in was written before the pain existed.
+		out = append(out, validate.Constraint{
+			ID: is.ID, Level: lv, Movements: ms, FromWeek: is.Week + 1,
+		})
+	}
+	return out
+}
+
+// lastCarried is the load each movement was last logged at before the target
+// week. It is the number a hold holds at and the one a lighter load must come in
+// under. Read from the same history the prompt carries, so the model and the
+// check are looking at the same figure.
+func (c *Context) lastCarried() map[string]validate.Carried {
+	out := map[string]validate.Carried{}
+	for id, rows := range c.hist {
+		for i := len(rows) - 1; i >= 0; i-- {
+			if rows[i].CarriedLoadKg != nil {
+				c := validate.Carried{
+					LoadKg:     *rows[i].CarriedLoadKg,
+					TopKg:      *rows[i].CarriedLoadKg,
+					Pain:       rows[i].PainFlag,
+					Outgrown:   rows[i].ImplementOutgrown,
+					Incomplete: rows[i].Incomplete,
+				}
+				if t := rows[i].TopLoadKg; t != nil && *t > c.TopKg {
+					c.TopKg = *t
+				}
+				if rows[i].Difficulty != nil {
+					c.Difficulty = *rows[i].Difficulty
+				}
+				// Usually null, because the app does not send it. An unknown
+				// ladder means the comparison is skipped, not assumed.
+				if rows[i].Implement != nil {
+					c.Implement = *rows[i].Implement
+				}
+				out[id] = c
+				break
+			}
+		}
+	}
+	return out
+}
+
+// MaxSteps is the most rungs a load may climb in one week, on its implement's
+// ladder. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to be
+// read together: the rules tell the model, this tells the repair loop.
+const MaxSteps = 1
+
+// Phase is the phase of the latest stored plan before the target week, which a
+// generated week carries on.
+func (c *Context) Phase() string {
+	best, phase := 0, "build"
+	for w, p := range c.plans {
+		if w < c.target && w > best && p.Phase != "" {
+			best, phase = w, p.Phase
+		}
+	}
+	return phase
+}
+
+// Rest is how long to rest between sets of a movement: what the latest stored
+// plan that prescribed it said, and otherwise the usual rest for its muscle
+// group.
+func (c *Context) Rest(patternID string) int {
+	best, rest := 0, -1
+	for w, p := range c.plans {
+		if w >= c.target || w <= best {
+			continue
+		}
+		for _, d := range p.Days {
+			for _, e := range d.Exercises {
+				if e.PatternID == patternID {
+					best, rest = w, e.RestSeconds
+				}
+			}
+		}
+	}
+	if rest >= 0 {
+		return rest
+	}
+	return restByMuscle[c.lib.ByID()[patternID].Muscle]
+}
+
+// restByMuscle is the usual rest per muscle group in the stored weeks, except
+// legs, whose most common value (45s) belongs to the abduction and calf machines
+// and is too short for a new compound.
+var restByMuscle = map[string]int{
+	"arms": 60, "shoulders": 60, "core": 60, "forearms": 60,
+	"back": 90, "chest": 90, "legs": 90, "cardio": 0,
+}

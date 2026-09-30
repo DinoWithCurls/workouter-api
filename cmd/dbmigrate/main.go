@@ -6,11 +6,10 @@
 //	go run ./cmd/dbmigrate -dry-run   name the files that would run
 //
 // Why hand-rolled: the whole tool is the schema_migrations table plus a loop.
-// Reaching for a migration framework here would add a binary to install on
-// every machine that ever touches this database, in exchange for features --
-// down-migrations, branching -- that a single-writer project with one
-// developer does not have a use for. If that stops being true, the SQL files
-// are already in the layout every framework expects.
+// A migration framework would add a binary to install on every machine that
+// touches the database, in exchange for features (down-migrations, branching)
+// a single-writer project does not use. The SQL files are already in the
+// layout every framework expects.
 //
 // Each file runs inside its own transaction, so a file that fails leaves the
 // database exactly as it was and the version is not recorded. Every file is
@@ -124,7 +123,7 @@ func run(status, dryRun bool) error {
 					"  recorded checksum %s\n"+
 					"  file checksum     %s\n"+
 					"An applied migration is history. Write a new numbered file with the change, "+
-					"or -- if this database is disposable -- `docker compose down -v` and start clean.",
+					"or -- if this database is disposable -- `docker compose down -v` and start clean",
 				m.Version, m.Name, sum[:12], m.Sum[:12])
 		}
 	}

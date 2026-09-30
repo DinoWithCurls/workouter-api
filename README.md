@@ -1,188 +1,155 @@
 # workouter-api
 
-The data layer for the workout system. The app is the view layer: it shows a
-Plan and records a Log. This decides what the Plan should be.
+The backend for a gym-tracker app. A tool-using planning agent (Groq's
+`openai/gpt-oss-120b`) plans each training day from a Postgres store: it fetches
+the history it needs through tools, writes the day, and submits it. A validator
+is the gate on submit, so a day that breaks a check is refused with findings that
+name what would pass. The app shows the plan and records what was lifted; it
+decides nothing.
 
-Nothing here is a server yet. Milestone 1 is a question, not a product:
+Go 1.27, Postgres 17, no framework. The only external services are Groq and the
+database.
 
-> Does a non-Claude model, constrained to the schema, produce something as good
-> as the week you actually trained?
+## How the agent works
 
-Everything else — routes, a DB keyed on device ID, EC2, Caddy — is plumbing that
-is worthless if the answer is no.
+One conversation per training day.
 
-## Where the data lives
+1. `internal/dayctx` reads the store once for the target week and builds the
+   day's facts: the day's movements and their implement ladders, recent history
+   per movement, open issues and constraints already resolved to movements, the
+   days of the week already decided, and the limits those days fix. The facts go
+   in the first message. The rules (`RULES_OF_CREATION.md`) are the system
+   prompt, sent whole.
+2. `internal/agent` offers two tools, `get_history` (a movement's older
+   exposures) and `submit_day`. The model calls them one at a time.
+3. `submit_day` is the gate. `internal/validate` judges the day beside the days
+   already decided. Errors refuse it and the findings come back in the tool
+   result; warnings (judgement calls such as a copied day) come back once and the
+   model may keep the day as it is.
+4. The conversation ends the moment a submit is accepted. The accepted day goes
+   into the week's plan, and the next day starts a fresh conversation.
 
-Outside this repo, in the workout folder above it:
+Tokens are the budget, not time. Every turn re-sends the whole conversation, so
+the design keeps the first message complete, tool results small, and state on the
+server rather than in the conversation. A clean day is one model turn of about
+5.5k tokens.
 
-| Input | Path |
+## Package map
+
+| path | what it is |
 |---|---|
-| Rules | `../skill-v2/SKILL.md` |
-| The person | `../skill-v2/references/user-profile.json` |
-| Movement library | `../skill-v2/references/movement-library.json` |
-| Loading ladders | `../skill-v2/references/gym-profile.json` |
-| Plans and logs | `../plans and logs/` |
+| `cmd/server`, `internal/api` | HTTP API: library, weeks, logs, profile, asynchronous per-day generation ([docs/api.md](docs/api.md)) |
+| `cmd/agent`, `internal/agent` | the agent loop, its tools and guards; the command runs it on days of a week |
+| `internal/dayctx` | the agent's context: reads the store for a target week, loads the rules, renders the day's facts |
+| `internal/validate` | the checks a day must pass (real rungs, step size, injury constraints, first loads, shape) and the warnings (anchor, variety, novelty); no database, no I/O |
+| `cmd/validate` | the checks over every stored week, compared with a reviewed file of expected errors |
+| `internal/store` | Postgres reads and writes |
+| `migrations/` | the schema, numbered, checksummed, embedded in the binary |
+| `cmd/dbmigrate`, `cmd/dbseed`, `cmd/dbingest` | apply the schema, load the reference data and stored weeks, derive the per-movement history |
+| `internal/seed`, `internal/load` | what `dbseed` does: read the JSON inputs, insert them, report drift and orphans |
+| `internal/ingest`, `internal/digest`, `internal/classify` | distil stored weeks into `week_digests`: carried load, reps, drops, pain flags |
+| `internal/tokens`, `cmd/budget` | exact token counts (o200k_base) and the per-day budget assertion |
+| `internal/groq` | Groq client with tool calls and retries (429, 5xx, dropped connections) |
+| `internal/eval`, `cmd/eval` | scores generated weeks for repeatability and against a stored week, beside a repeat-last-week baseline |
+| `internal/model`, `internal/config` | shared types; `.env` and environment handling |
 
-Read, never copied. A duplicate inside this repo is drift waiting to happen —
-the app has a `sync-skill-data` script that exists because that already happened
-once.
+## Running it
 
-## the database
-
-Postgres is authoritative as of 2026-09-01. `SETUP.md` is the four commands;
-this is what the pieces are.
-
-| thing | what it is |
-|---|---|
-| `docker-compose.yml` | Postgres 17 on **:5433**, one service. `down -v` throws the data away in three seconds, which is what makes rewriting a migration cheap |
-| `migrations/*.sql` | the schema, numbered, embedded in the binary |
-| `cmd/dbmigrate` | applies them in order, exactly once each, one transaction per file |
-| `cmd/dbseed` | loads `skill-v2/references/*.json` and `plans and logs/` |
-
-`DATABASE_URL` is the only configuration. There is no "am I local" branch
-anywhere in this code: the difference between this machine and a server is the
-value of that one variable, which is what makes deploying a configuration
-change rather than a rewrite.
-
-Two rules the schema enforces rather than documents:
-
-- **`movements`, `implements` and their join are append-only.** A trigger
-  raises on UPDATE and DELETE. The app bundles a copy of these tables, and
-  additive-only is the whole reason a stale bundle is harmless. Refining a
-  ladder means INSERTing a rung between two existing ones.
-- **An applied migration cannot be edited.** `dbmigrate` compares checksums and
-  refuses, naming both. Write a new file, or throw the database away.
-
-`issues` is deliberately not in the schema. It is deferred (design §9) until
-week 6 is trained; nothing above assumes pain state exists, so it arrives later
-as a new migration rather than a rewrite.
-
-## probe0 — the three Phase 0 measurements
-
-`go run ./cmd/probe0`. Reasoning cost at each effort level, whether
-`cached_tokens` is ever reported, and whether strict `json_schema` holds. All
-three gate the design and none of them need the database. See `SETUP.md`.
-
-## measure
+Prerequisites: Go, Docker.
 
 ```sh
-go run ./cmd/measure            # what the next week's request would cost
-go run ./cmd/measure -raw       # the same request without the library projection
-go run ./cmd/measure -week 4 -out /tmp/week4.txt
+cp .env.example .env            # fill in GROQ_API_KEY; the Postgres defaults work as they are
+docker compose up -d            # Postgres on 127.0.0.1:5433
+go run ./cmd/dbmigrate          # apply migrations/*.sql
+go run ./cmd/dbseed             # load the JSON inputs (see below)
+go run ./cmd/dbingest           # derive week_digests, the history the agent reads
+go run ./cmd/server             # the API on 127.0.0.1:8080
 ```
 
-Sends nothing, needs no key. It answers the blocking question: the free tier is
-per-request-fatal above 8k tokens, and a naive request is ~22.5k.
+`.env` carries both the container credentials (`POSTGRES_DB_NAME`,
+`POSTGRES_DB_ADMIN`, `POSTGRES_DB_ADMIN_PASSWORD`, interpolated into
+`docker-compose.yml`) and the client's view of them (`DATABASE_URL`). They are
+the same account said twice and must agree. No trailing spaces: Compose keeps
+them, and a role named `admin ` fails authentication like a wrong password.
+`API_TOKEN` is required for the server to listen beyond loopback.
 
-`~tokens` is a bytes/4 heuristic. It ranks the blocks and catches an
-order-of-magnitude mistake; it is not a tokenizer. The real number arrives as
-`usage.prompt_tokens` on the first call that is ever made.
+**Seed inputs.** `dbseed` reads them from `-root` (default `..`, the parent of
+this repo); they are data, not part of the repo:
 
-## server
+```
+<root>/workouter/src/data/movement-library.json
+<root>/workouter/src/data/gym-profile.json
+<root>/skill-v2/references/user-profile.json
+<root>/plans and logs/week-N-plan.json
+<root>/plans and logs/workout-log-week-N.json
+```
 
-`measure` answers the offline half. This sends the request.
+`dbseed` prints what it wrote and what it did not: movement ids that stored weeks
+reference but the library lacks, and counts of logged rows missing information.
+`implements` and `movements` are append-only (a trigger refuses UPDATE and
+DELETE), so a seed that disagrees with the stored rows fails and names the
+fields. `-reset` deletes weeks and digests and reloads them; `-dry-run` reports
+only. To start over completely:
 
 ```sh
-cp .env.example .env        # then paste the key in; .env is gitignored
-go run ./cmd/server         # :8080, data root ..
-go run ./cmd/server -addr :9090 -root /path/to/workout
+docker compose down -v && docker compose up -d
+go run ./cmd/dbmigrate && go run ./cmd/dbseed && go run ./cmd/dbingest
 ```
 
-The key is read from the environment first and from `.env` second, so an
-exported value wins without editing the file. It is never a flag: flags land in
-shell history and in `ps`.
+An applied migration that has since been edited is refused (`dbmigrate` compares
+checksums). `go run ./cmd/dbmigrate -status` lists applied and pending files.
 
-| route | key needed | what it does |
-|---|---|---|
-| `GET /healthz` | no | what loaded, how many weeks, whether a key was found |
-| `GET /v1/prompt` | no | `measure` over HTTP: blocks, bytes, est. tokens. Sends nothing |
-| `POST /v1/generate` | yes | assembles and sends; returns the week, the usage, the rate limits |
-
-`docs/workouter-api.postman_collection.json` imports into Postman with all six
-requests set up. Run `healthz` first — `plansOnDisk: 0` means `-root` is wrong.
-
-### POST /v1/generate
-
-An empty body is valid and generates the next week with defaults.
-
-```json
-{
-  "week": 7,
-  "raw": false,
-  "split": false,
-  "model": "openai/gpt-oss-120b",
-  "temperature": 0.3,
-  "maxTokens": 0,
-  "reasoningEffort": "low",
-  "format": "",
-  "dryRun": false,
-  "includeReasoning": false
-}
-```
-
-- **`week`** — 0 or absent means one past the last plan on disk.
-- **`raw`** — full movement library instead of the projection. Roughly doubles
-  the request; here to reproduce the comparison, not to be used.
-- **`split`** — rules and person as a system message. Changes the artefact being
-  measured, so the default is one user message containing exactly what `measure`
-  prints, and `usage.prompt_tokens` stays comparable to the estimate.
-- **`reasoningEffort`** — `low` | `medium` | `high` on gpt-oss. Reasoning tokens
-  bill as completion tokens, so this is a rate-limit lever as well as a quality
-  one.
-- **`format`** — `json_object` constrains the reply to valid JSON. Schema-strict
-  output is unverified on this model and deliberately not wired up.
-- **`dryRun`** — assemble and report without sending.
-
-### What the reply is for
-
-The response carries `estTokens` (bytes/4) beside `usage.promptTokens` (real)
-and their `estimateRatio`. That ratio is the answer to open question 7 in the
-architecture review, and every number in both design docs moves with it.
-
-Errors are not flattened. A non-2xx from Groq is returned with the upstream
-status passed through and `upstreamBody` verbatim, plus `rateLimits` from the
-`x-ratelimit-*` headers. **A 413 or a 429 is a successful experiment** — it
-states the ceiling and the size of the request that hit it.
-
-`planParsed` reports whether the reply contained a JSON object, and `plan` is it.
-Nothing is validated and nothing is written to disk: the validator is milestone
-1 step 1 and this is step 2.
-
-Run against a stub to exercise the error paths without spending a call:
+### Commands that spend nothing
 
 ```sh
-go run ./cmd/server -base-url http://127.0.0.1:8098
+go test ./...
+go run ./cmd/budget                                       # every day's first request, asserted against the gate
+go run ./cmd/agent -week 7 -days 1 -dry                   # a day's first message with token counts; no Groq call
+go run ./cmd/validate -all -pins path/to/calibration.txt  # stored weeks against reviewed errors
+go run ./cmd/validate -week 4                             # one stored week
 ```
 
-## scripts/run.py
+`cmd/agent` and `cmd/server` read `GROQ_API_KEY` from the environment or `.env`;
+`-dry` makes no request.
 
-Postman is fine for one call and bad for a sweep. Every run is kept under
-`runs/` with a timestamp, because "what did this cost before we projected the
-person" has to stay answerable next week.
+### Commands that spend Groq tokens
 
 ```sh
-./scripts/run.py all --label baseline     # health, prompt, probe -- all free
-./scripts/run.py probe                    # the real prompt size, via rejections
-./scripts/run.py generate --week 7 --reasoning low --label baseline
+go run ./cmd/agent -week 7 -days 1,4        # plan days 1 and 4; day 4 sees day 1 once accepted
+go run ./cmd/eval -week 5 -n 1              # plan week 5 and score it against the stored week 5
+go run ./cmd/eval -week 7 -n 3 -dry         # what an eval would cost; spends nothing
+go run ./cmd/eval -week 7 runs/*-agent-*.json   # score runs already on disk; spends nothing
 ```
 
-Standard library only. `--label` is appended to the filename; use it to say
-what changed, or the measurement is an anecdote. `runs/index.log` is one line
-per run.
+Runs are written to `runs/` (gitignored).
 
-## probe
+### Calibration pins
 
-`POST /v1/probe` measures the prompt without a request that fits.
+`validate -all` does not ask for zero errors, because stored weeks that were
+really trained are not always clean. It asks for exactly the errors listed in a
+pins file, each one reviewed: a new error means a check got stricter or broke, a
+missing one means a check got looser. The file is tab-separated,
+`week<TAB>check<TAB>where<TAB>why`, with `#` comments. The pins describe the
+stored data, so they live outside the repo and are passed with `-pins <file>`;
+`-all` without `-pins` is an error. `go run ./cmd/validate -all -pins f.txt -pin`
+rewrites the file from what the run finds now (existing comments and reasons are
+kept; new lines arrive without a reason, add one).
 
-The free tier rejects a full week before running it, so `usage.prompt_tokens`
-is unreachable by the obvious route. The rejection carries a number instead:
-`Limit 8000, Requested 9592`. Whether that counts the prompt alone or reserves
-the completion decides what the number means, and the answer is two rejections
-apart -- if it moves with `max_completion_tokens`, it reserves. Rejections are
-free: a 413 leaves `x-ratelimit-remaining-tokens` untouched.
+## How token cost is measured
 
-The reply states the finding in words, the prompt size it implies, and
-`completionHeadroom` -- what is left of the per-minute budget for the reply.
-**TPM counts prompt and completion together**, so headroom is the real
-constraint. A prompt that fits under 8,000 with a 3,000-token week to write
-still does not fit.
+Groq admits a request on prompt plus `max_completion_tokens` against the
+tier's per-minute limit (8,000 TPM on the free tier for this model) before the
+model runs. `internal/tokens` counts exactly under o200k_base. Against Groq's
+reported `prompt_tokens` the difference is a constant 71 tokens of chat template
+per request, and the admission gate counts three more; `tokens.AdmissionOverhead`
+is that 74. `cmd/budget` prints, for every day of a week, the tokens of the first
+request and what it leaves of the gate for the reply, and exits non-zero if any
+day leaves less than `-reserve` or the rules exceed their ceiling. `cmd/eval`
+reports tokens per generated week.
+
+## Layout notes
+
+- `RULES_OF_CREATION.md` is the training rules and the agent's system prompt.
+- The API contract is in [docs/api.md](docs/api.md).
+- `Dockerfile` builds the server and `dbmigrate` into one small image; the
+  migrations are embedded in the binary.
