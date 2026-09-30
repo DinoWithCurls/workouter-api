@@ -402,8 +402,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 		// day is judgement, and a pain note can be reason to move it. On
 		// 2026-09-29 the agent dropped seated_chest_press, which had opened every
 		// push day for two weeks, with the fact in front of it three times.
-		if a, ok := f.Anchors[d.DayNumber]; ok && a.Weeks < AnchorHoldWeeks && !f.Excluded[a.ID] && !blocked(a.ID, week, f) &&
-			(len(d.Exercises) == 0 || d.Exercises[0].PatternID != a.ID) {
+		if a, ok := OpenWith(d.DayNumber, week, f); ok && (len(d.Exercises) == 0 || d.Exercises[0].PatternID != a.ID) {
 			add(Warn, "anchor", where,
 				"%s has opened every day of this type for %d week(s), and an anchor holds three or four; open the day with it",
 				a.ID, a.Weeks)
@@ -645,6 +644,34 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 		}
 	}
 	return out
+}
+
+// OpenWith is the anchor a day should open with: the one the anchor warning
+// holds it to. The agent's day facts state it from here, so the line and the
+// warning cannot disagree.
+func OpenWith(day, week int, f Facts) (Anchor, bool) {
+	a, ok := f.Anchors[day]
+	if !ok || a.Weeks >= AnchorHoldWeeks || f.Excluded[a.ID] || blocked(a.ID, week, f) {
+		return Anchor{}, false
+	}
+	return a, true
+}
+
+// FirstAssist is the least assist a never-logged movement on an inverted ladder
+// may start at, on a rung: the number the first-load refusal names. Only for a
+// movement with one implement, as the check resolves an unnamed one.
+func FirstAssist(id string, f Facts) (float64, bool) {
+	if f.BodyweightKg <= 0 {
+		return 0, false
+	}
+	if _, logged := f.LastCarried[id]; logged {
+		return 0, false
+	}
+	im, name := resolveImplement("", id, f)
+	if name == "" || !im.Inverted {
+		return 0, false
+	}
+	return firstRungAtLeast(f.BodyweightKg*FirstAssistShare, im), true
 }
 
 // firstRungAtLeast is the smallest number on im's ladder that is at least min.

@@ -266,6 +266,18 @@ func TestAToolCallThatDidNotParseIsRetried(t *testing.T) {
 	if err != nil || !got.Accepted || len(got.Turns) != 2 || got.Turns[0].Err == "" {
 		t.Fatalf("accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
 	}
+	// Groq charges the failed call; the run must too, or the cap cannot see it.
+	f := got.Turns[0]
+	if f.Estimate == 0 || f.Usage.TotalTokens != f.Estimate {
+		t.Errorf("a failed call was not charged: estimate %d, charged %d", f.Estimate, f.Usage.TotalTokens)
+	}
+	wrote := &groq.APIError{Status: 400, Body: `{"error":{"code":"tool_use_failed","failed_generation":"| # | Exercise | Load |"}}`}
+	s = &script{replies: []any{wrote, calls("submit_day", good)}}
+	a := agentWith(s, &week{})
+	got, _ = a.Plan(context.Background(), 1, nil)
+	if f := got.Turns[0]; f.Usage.CompletionTokens == 0 || a.Spent < f.Usage.TotalTokens+got.Turns[1].Usage.TotalTokens {
+		t.Errorf("what a failed call wrote was not charged: %+v, spent %d", f.Usage, a.Spent)
+	}
 	other := &groq.APIError{Status: 400, Body: `{"error":{"code":"invalid_request_error"}}`}
 	s = &script{replies: []any{other}}
 	if _, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil); err == nil || len(s.got) != 1 {

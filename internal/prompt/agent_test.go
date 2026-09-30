@@ -81,7 +81,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
 		// Never-trained is a marker in the table, not a list of its own.
 		"dumbbell_fly | chest | dumbbell | NEW\n",
-		"Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: 1\n",
+		"Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: 1; the week takes at most 3\n",
 		// Weeks 3-4 only: week 2's chest sets and week 1's leg press are out.
 		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
 	} {
@@ -200,5 +200,34 @@ func TestDecidedDaysStateTheLimitsTheyFix(t *testing.T) {
 	}
 	if strings.Contains(got, "not sent") || strings.Contains(got, "lat_pulldown at most") {
 		t.Errorf("notes or another day type's limit leaked:\n%s", got)
+	}
+}
+
+// The anchor and a first assist are stated before the model submits, from the
+// same facts the anchor warning and the first-load refusal read.
+func TestDayLimitsStateTheAnchorAndTheFirstAssist(t *testing.T) {
+	c := agentFixture()
+	c.plans[3] = model.Plan{Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press"}}}, {DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press"}}}}}
+	c.plans[4] = c.plans[3]
+	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "assisted_dip", Muscle: "chest"})
+	c.gym.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	c.gym.Movements["assisted_dip"] = []string{"assist_stack"}
+	c.bodyweight = 91
+	got, err := c.DayContext(1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Open the day with seated_chest_press: it has opened every push day for 2 week(s), and an anchor holds three or four.\n",
+		"assisted_dip is NEW: a first session starts at 60 assist or more, below 91.\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// Held three weeks, the anchor may move: no line.
+	c.plans[2] = c.plans[3]
+	if got, _ := c.DayContext(1, nil); strings.Contains(got, "Open the day with") {
+		t.Errorf("an anchor held three weeks is still stated:\n%s", got)
 	}
 }

@@ -87,7 +87,10 @@ func Ladders(gym model.GymProfile) string {
 		if im.Inverted {
 			n = 2
 		}
-		fmt.Fprintf(&b, "  (%s)\n", shortBasis(im.Basis, n))
+		if basis := shortBasis(im.Basis, n); basis != "" {
+			fmt.Fprintf(&b, "  (%s)", basis)
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }

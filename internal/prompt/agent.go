@@ -70,6 +70,7 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
 	b.WriteString(c.weekState(day, ids, decided))
+	b.WriteString(c.dayLimits(day, ids))
 	b.WriteString(c.constraintText(ids))
 	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
 	b.WriteString(c.opened(day))
@@ -121,6 +122,30 @@ func (c *Context) neverTrained(lib model.Library) map[string]bool {
 	return out
 }
 
+// dayLimits states what the anchor warning and the first-load refusal would
+// otherwise say after a submission, each ~4.5k a turn. On the week 5 backtest of
+// 2026-09-30 every day took one repair, and the facts were already in the
+// message as OPENED lines and a NEW marker: the model does not derive them. The
+// mid-week limits, stated the same way the same day, stopped their refusals.
+func (c *Context) dayLimits(day int, ids map[string]bool) string {
+	f := c.Facts()
+	var b strings.Builder
+	if a, ok := validate.OpenWith(day, c.target, f); ok && (ids == nil || ids[a.ID]) {
+		fmt.Fprintf(&b, "Open the day with %s: it has opened every %s day for %d week(s), and an anchor holds three or four.\n", a.ID, c.split[day], a.Weeks)
+	}
+	var cands []string
+	for id := range ids {
+		cands = append(cands, id)
+	}
+	sort.Strings(cands)
+	for _, id := range cands {
+		if v, ok := validate.FirstAssist(id, f); ok {
+			fmt.Fprintf(&b, "%s is NEW: a first session starts at %s assist or more, below %s.\n", id, trimFloat(v), trimFloat(f.BodyweightKg))
+		}
+	}
+	return b.String()
+}
+
 // neverUsed is how many never-trained movements the week's decided days already
 // use, the count the rules' limit on new movements is read against. "" when
 // nothing in the day's table is new.
@@ -136,7 +161,7 @@ func (c *Context) neverUsed(never map[string]bool, decided []model.PlanDay) stri
 			}
 		}
 	}
-	return fmt.Sprintf("Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: %d\n", len(used))
+	return fmt.Sprintf("Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: %d; the week takes at most %d\n", len(used), validate.MaxNewPerWeek)
 }
 
 // muscleSets is the whole body's working sets per muscle group over the two

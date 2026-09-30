@@ -144,8 +144,16 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			var api *groq.APIError
 			if errors.As(err, &api) && api.Status == 400 && strings.Contains(api.Body, "tool_use_failed") {
 				// The model wrote a call that did not parse. Sampled, so the same
-				// request can succeed; it counts as a turn and is logged.
+				// request can succeed; it counts as a turn and is logged. Groq
+				// charges it: on 2026-09-30 the retry after one read "Used 4105"
+				// on an empty minute. The response carries no usage, so it is
+				// charged here at the prompt estimate plus what it generated, and
+				// the cap and the run totals see it.
 				t.Err = err.Error()
+				gen := tokens.Count(failedGeneration(api.Body))
+				t.Usage.PromptTokens, t.Usage.CompletionTokens = t.Estimate, gen
+				t.Usage.TotalTokens = t.Estimate + gen
+				a.Spent += t.Usage.TotalTokens
 				out.Turns = append(out.Turns, t)
 				a.log(day, t)
 				continue
@@ -298,6 +306,17 @@ func (a *Agent) log(day int, t Turn) {
 	for _, f := range t.Findings {
 		a.Log("    " + f.String())
 	}
+}
+
+// failedGeneration is what the model wrote in a tool_use_failed 400.
+func failedGeneration(body string) string {
+	var e struct {
+		Error struct {
+			FailedGeneration string `json:"failed_generation"`
+		} `json:"error"`
+	}
+	json.Unmarshal([]byte(body), &e)
+	return e.Error.FailedGeneration
 }
 
 // warnings is the findings that do not refuse.

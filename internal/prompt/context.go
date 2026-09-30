@@ -291,7 +291,7 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 	ds := append([]model.PlanDay(nil), decided...)
 	sort.SliceStable(ds, func(i, j int) bool { return ds[i].DayNumber < ds[j].DayNumber })
 	var b strings.Builder
-	others := map[string]bool{}
+	others, same := map[string]bool{}, false
 	for _, d := range ds {
 		if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] {
 			parts := make([]string, len(d.Exercises))
@@ -305,11 +305,17 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 				}
 			}
 			fmt.Fprintf(&b, "Already decided, same day type, day %d: %s\n", d.DayNumber, strings.Join(parts, " | "))
+			same = true
 			continue
 		}
 		for _, e := range d.Exercises {
 			others[e.PatternID] = true
 		}
+	}
+	// Stated, not left to the variety warning: days 4 and 5 copied days 1 and 2
+	// on every week 5 backtest, a repair turn each.
+	if same {
+		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
 	}
 	if len(others) > 0 {
 		names := make([]string, 0, len(others))
