@@ -153,14 +153,14 @@ func TestPainHistoryOfAnotherDayTypeIsNotSent(t *testing.T) {
 	if strings.Contains(push, "leg_press") || strings.Contains(push, note) {
 		t.Errorf("a push day carries the leg press history:\n%s", push)
 	}
-	if !strings.Contains(push, "seated_chest_press (") {
+	if !strings.Contains(push, "seated_chest_press:") {
 		t.Errorf("a push day lost its own history:\n%s", push)
 	}
 	legs, err := c.DayContext(3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(legs, "leg_press (") || !strings.Contains(legs, note) {
+	if !strings.Contains(legs, "leg_press:") || !strings.Contains(legs, note) {
 		t.Errorf("a legs day lost the leg press history:\n%s", legs)
 	}
 	// Out-for-pain and the validator read the store, not the filtered history.

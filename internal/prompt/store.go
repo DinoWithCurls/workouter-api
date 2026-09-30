@@ -76,16 +76,13 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 	// generation guessed at shapes nobody had given it. Facts belong in the
 	// block; the rules stay judgment.
 	b.WriteString("w5d2 = week 5 day 2 | xN = N exposures that week on one line | " +
-		"dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried | " +
+		"of R = the rep target, latest week | dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried | " +
 		"Nkg@x = lifted on implement x; no @ = on the first implement MOVEMENTS lists for it\n")
 	for _, id := range ids {
 		rows := byMovement[id]
-		name := id
-		if p, ok := names[id]; ok {
-			name = p.Name
-		}
-		fmt.Fprintf(&b, "%s (%s):", id, name)
-		for _, g := range rows {
+		// The id alone: the name repeated it, ~3 tokens a line.
+		fmt.Fprintf(&b, "%s:", id)
+		for ri, g := range rows {
 			b.WriteString(" | ")
 			fmt.Fprintf(&b, "w%d", g.Week)
 			if g.Day != nil {
@@ -98,6 +95,13 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 				}
 			}
 			fmt.Fprintf(&b, " %s", repList(g.Reps))
+			// The target, on the latest exposure only: rule 3 steps on reps
+			// measured against it, and until 2026-09-30 it was not here, so
+			// 15/15/15 could not be read as the top of 12-15. His weeks 1-6 took
+			// the step after every set reached the top 17 times of 27.
+			if ri == len(rows)-1 && g.PrescribedReps != nil && *g.PrescribedReps != "" {
+				fmt.Fprintf(&b, " of %s", *g.PrescribedReps)
+			}
 			if g.Exposures > 1 {
 				fmt.Fprintf(&b, " x%d", g.Exposures)
 			}
