@@ -1,4 +1,4 @@
-# Where this is, as of 2026-09-29, end of day (seventh session)
+# Where this is, as of 2026-09-30, end of day (eighth session)
 
 *Rewrite this file at the end of every session. It is the thing a new session reads to
 find out what is true right now, and a stale one is worse than none.*
@@ -8,6 +8,23 @@ find out what is true right now, and a stale one is worse than none.*
 **An agent that plans his training.** A model with **tools over this Postgres store** decides
 each day; code supplies the tools, the loop and the guardrails. Ruled by him 2026-09-28
 (`../AGENTS.md`). **Tokens are the budget, time is not.** Design: `docs/agent-design.md`.
+
+## 2026-09-30: week 7, by hand, and one validator fix
+
+No agent run and **no Groq spend** today. Week 7 was planned by hand from the week 6 log
+(`../plans and logs/week-7-plan.json`), after talking the log over with him first. He wants the agent
+to work that way in **v1.1** (TRACKER B25). The plan passes `validate` with 0 errors.
+
+- **Week 6's log is in the DB** (`weeks`, source `migrated`), inserted alone: `dbseed` would
+  also have stored the hand-made week 7 plan as history, so don't re-seed while that file sits in
+  `plans and logs/` unless the plan is meant to be in there.
+- **Migration 0010, `week_digests.incomplete`**: "couldn't complete" used to be lost at ingest,
+  so a failed movement read as "no pain, not hard" and the reduction check refused a correct
+  rung down (week 7 hammer curl). It now justifies a reduction, and the agent's history line
+  shows it. `52f1775`, pushed.
+- **Knee/achilles issue: `light` → `hold`** (his ruling). Profile file, live skill, DB
+  (`person`, old version in `person_history`) and claude.ai all carry it. Calibration is now
+  **27/27**: the two week 2 pins for the lost outcome and two week 6 leg press pins went.
 
 ## The backend is closed up to EC2
 
@@ -49,7 +66,7 @@ git status -sb                      # on task/context-builder?
 docker compose up -d                # OrbStack must be running
 go test ./...
 go run ./cmd/budget                 # every day's first request fits; exits 1 if not
-go run ./cmd/validate -all          # "31 errors found, 31 pinned, 0 new, 0 gone"
+go run ./cmd/validate -all          # "27 errors found, 27 pinned, 0 new, 0 gone"
 go run ./cmd/agent -week 7 -days 1 -dry
 ```
 
@@ -59,6 +76,7 @@ then `DATABASE_URL=<…/workouter_e2e…> go run ./cmd/dbmigrate && … dbseed &
 
 ## Next, in order
 
+0. **Token cost per day (B24)**, then the cleanup for going public (C1): `../PLANS.md`.
 1. **EC2, Postgres on AWS, backups (A8).** Decide RDS vs Postgres on the instance; nightly
    `pg_dump` to S3 before his history lives only there; restore from the local DB.
 2. **The app (A2 + A4)**: design update with per-day generation, log sync by `PUT`, library
@@ -72,7 +90,7 @@ then `DATABASE_URL=<…/workouter_e2e…> go run ./cmd/dbmigrate && … dbseed &
 
 ## Waiting on him
 
-- **B14:** the assist stack's real values and top. **B16:** the old workout skill on claude.ai.
+- **B14:** the assist stack's real values and top. (B16, the old claude.ai skill, is done.)
 
 ## The commands
 
