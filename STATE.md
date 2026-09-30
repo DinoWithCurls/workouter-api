@@ -9,9 +9,18 @@ find out what is true right now, and a stale one is worse than none.*
 each day; code supplies the tools, the loop and the guardrails. Ruled by him 2026-09-28
 (`../AGENTS.md`). **Tokens are the budget, time is not.** Design: `docs/agent-design.md`.
 
+## 2026-09-30, afternoon: token cost down 20% (B24 L1-L3)
+
+`fc01ccb`, `a23c7c7`. Warnings go back in one round a day (a refusal carries them); the first message
+drops other day types' pain history, the name column, NEVER TRAINED as a list (NEW in the table), and
+long ladder prose; the week so far is one line per day plus "Loads fixed by earlier days". Week 7
+first requests **4,746-5,178** (were 5,729-6,136). Week 5 backtest: **9.7k a completed day, was 12.1k;
+5 days inside the 60k cap**; scores held (kept 36%, loads his way 50%, baseline 34%). ~107k Groq spent.
+Every day still takes one repair; L4 in `../PLANS.md` §1.
+
 ## 2026-09-30: week 7, by hand, and one validator fix
 
-No agent run and **no Groq spend** today. Week 7 was planned by hand from the week 6 log
+No agent run and no Groq spend in the morning. Week 7 was planned by hand from the week 6 log
 (`../plans and logs/week-7-plan.json`), after talking the log over with him first. He wants the agent
 to work that way in **v1.1** (TRACKER B25). The plan passes `validate` with 0 errors.
 
@@ -76,7 +85,7 @@ then `DATABASE_URL=<…/workouter_e2e…> go run ./cmd/dbmigrate && … dbseed &
 
 ## Next, in order
 
-0. **Token cost per day (B24)**, then the cleanup for going public (C1): `../PLANS.md`.
+0. **Token cost per day (B24): L4**, then the cleanup for going public (C1): `../PLANS.md`.
 1. **EC2, Postgres on AWS, backups (A8).** Decide RDS vs Postgres on the instance; nightly
    `pg_dump` to S3 before his history lives only there; restore from the local DB.
 2. **The app (A2 + A4)**: design update with per-day generation, log sync by `PUT`, library
