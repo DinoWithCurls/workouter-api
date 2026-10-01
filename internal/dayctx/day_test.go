@@ -81,7 +81,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
 		// Never-trained is a marker in the table, not a list of its own.
 		"dumbbell_fly | chest | dumbbell | NEW\n",
-		"Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: 1; the week takes at most 3\n",
+		"NEW movements: this day may use at most 2 (the week has used 1 of 3)\n",
 		// Weeks 3-4 only: week 2's chest sets and week 1's leg press are out.
 		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
 	} {
@@ -97,6 +97,12 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 	}
 	if _, err := c.DayContext(0, nil); err == nil {
 		t.Error("day 0 gave a context")
+	}
+
+	// A spent budget is said as a limit, not left as a count to compare.
+	decided[0].Exercises = append(decided[0].Exercises, model.PlanExercise{PatternID: "new_a"}, model.PlanExercise{PatternID: "new_b"})
+	if s, _ = c.DayContext(4, decided); !strings.Contains(s, "NEW movements: none on this day; the week has used all 3") {
+		t.Errorf("spent novelty budget not stated:\n%s", s)
 	}
 }
 

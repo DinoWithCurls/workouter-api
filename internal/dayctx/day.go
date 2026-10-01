@@ -70,6 +70,7 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
 	b.WriteString(c.weekState(day, ids, decided))
 	b.WriteString(c.dayLimits(day, ids))
+	b.WriteString(c.loadChoices(day, ids, decided))
 	b.WriteString(c.constraintText(ids))
 	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
 	b.WriteString(c.opened(day))
@@ -144,6 +145,57 @@ func (c *Context) dayLimits(day int, ids map[string]bool) string {
 	return b.String()
 }
 
+// loadChoices states, for each candidate with history, the loads the checks
+// pass without a reason: the last one, and one step on its ladder. Left to read
+// them off the history, the model drops loads with nothing asking for it and
+// picks numbers between rungs, and each refusal costs a repair turn. A load an
+// earlier day fixed is left to that day's limit line.
+func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.PlanDay) string {
+	fixed := map[string]bool{}
+	for _, d := range decided {
+		if d.DayNumber < day {
+			for _, e := range d.Exercises {
+				fixed[e.PatternID] = true
+			}
+		}
+	}
+	f := c.Facts()
+	var cands []string
+	for id := range c.hist {
+		if (ids == nil || ids[id]) && !fixed[id] && !c.excluded[id] {
+			cands = append(cands, id)
+		}
+	}
+	sort.Strings(cands)
+	var parts []string
+	for _, id := range cands {
+		// An unloaded movement has nothing below it, and progresses by reps.
+		lc, ok := validate.NextLoad(id, c.target, f)
+		if !ok || lc.Last == 0 {
+			continue
+		}
+		s := id + " "
+		if lc.Inverted {
+			s += "assist "
+		}
+		s += trimFloat(lc.Last)
+		if lc.Up > 0 {
+			s += " or " + trimFloat(lc.Up)
+		}
+		if len(f.MovementImplements[id]) > 1 {
+			s += "@" + lc.Implement
+		}
+		if !lc.Floor {
+			s += " (may go lower)"
+		}
+		parts = append(parts, s)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "LOADS: hold the last load or take the one step after it, both on a rung. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
+}
+
 // neverUsed is how many never-trained movements the week's decided days already
 // use, the count the rules' limit on new movements is read against. "" when
 // nothing in the day's table is new.
@@ -159,7 +211,10 @@ func (c *Context) neverUsed(never map[string]bool, decided []model.PlanDay) stri
 			}
 		}
 	}
-	return fmt.Sprintf("Never-trained movements (NEW in MOVEMENTS) already in this week's decided days: %d; the week takes at most %d\n", len(used), validate.MaxNewPerWeek)
+	if left := validate.MaxNewPerWeek - len(used); left > 0 {
+		return fmt.Sprintf("NEW movements: this day may use at most %d (the week has used %d of %d)\n", left, len(used), validate.MaxNewPerWeek)
+	}
+	return fmt.Sprintf("NEW movements: none on this day; the week has used all %d. Every movement must have history\n", validate.MaxNewPerWeek)
 }
 
 // muscleSets is the whole body's working sets per muscle group over the two
