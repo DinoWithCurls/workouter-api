@@ -25,7 +25,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"workouter-api/internal/api"
+	"workouter-api/internal/budget"
 	"workouter-api/internal/config"
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/ingest"
 	"workouter-api/internal/store"
@@ -38,16 +40,17 @@ func main() {
 		effort = flag.String("effort", "low", "reasoning_effort")
 		maxOut = flag.Int("max-out", 2500, "max_completion_tokens per turn")
 		jobCap = flag.Int("job-cap", 60000, "most one generation job may spend, in tokens")
+		daily  = flag.Int("daily", api.DailyBudget, "most one person's jobs may spend in a UTC day, in tokens")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(log, *addr, *rules, *effort, *maxOut, *jobCap); err != nil {
+	if err := run(log, *addr, *rules, *effort, *maxOut, *jobCap, *daily); err != nil {
 		log.Error("server", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap int) error {
+func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily int) error {
 	_ = config.LoadEnvFile(".env")
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -85,16 +88,44 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap int) e
 		return fmt.Errorf("database %s: %w (is it up? `docker compose up -d`)", config.RedactURL(url), err)
 	}
 
+	// What would make a day too big to send is found now, not when he asks
+	// for a plan. Not fatal: the library, the weeks and the logs still serve.
+	if r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db}, api.PersonID, 0, budget.Reserve); err != nil {
+		log.Warn("budget not checked", "err", err)
+	} else if p := r.Problem(); p != "" {
+		log.Error("budget: a day will not fit the gate", "problem", p)
+	}
+
+	// The connection that holds the model lock is held for the process's
+	// life; closing it releases the lock.
+	owner, err := pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer owner.Release()
+
 	llmLog := func(s string) { log.Info("agent", "line", s) }
 	s := &api.Server{
 		Store: db,
 		Planner: &api.AgentPlanner{
-			DB: db, Rules: rules, Effort: effort, MaxOut: maxOut, Cap: jobCap, Log: llmLog,
+			DB: db, Rules: rules, Effort: effort, MaxOut: maxOut, Cap: jobCap, Daily: daily, Log: llmLog,
 			LLM: groq.Retrying{C: groq.New(key), Log: llmLog},
 		},
 		Ingest: func(ctx context.Context) (ingest.Counts, error) { return ingest.Rebuild(ctx, db, 0, false) },
-		Token:  token,
-		Log:    log,
+		Claim:  func(ctx context.Context) (bool, error) { return store.ClaimModel(ctx, owner, key) },
+		CheckProfile: func(ctx context.Context, raw []byte) error {
+			r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db, Profile: raw}, api.PersonID, 0, budget.Reserve)
+			if err != nil {
+				return err
+			}
+			if p := r.Problem(); p != "" {
+				return fmt.Errorf("too big to plan with: %s", p)
+			}
+			return nil
+		},
+		Token:       token,
+		DailyBudget: daily,
+		Log:         log,
 	}
 	if err := s.Start(ctx); err != nil {
 		return err

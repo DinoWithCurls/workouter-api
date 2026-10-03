@@ -17,6 +17,7 @@ import (
 	"workouter-api/internal/classify"
 	"workouter-api/internal/digest"
 	"workouter-api/internal/model"
+	"workouter-api/internal/note"
 	"workouter-api/internal/store"
 )
 
@@ -207,14 +208,16 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 	return c, nil
 }
 
+// joinNotes is the week's notes for a movement, cleaned and capped: the
+// digest keeps note.Stored characters, and the raw log keeps the rest.
 func joinNotes(exs []digest.Exposure) string {
 	var parts []string
 	for _, e := range exs {
-		if s := strings.TrimSpace(e.Notes); s != "" {
+		if s := note.Clean(e.Notes, note.Stored); s != "" {
 			parts = append(parts, s)
 		}
 	}
-	return strings.Join(parts, " | ")
+	return note.Clean(strings.Join(parts, " | "), note.Stored)
 }
 
 func prescribedReps(plans map[int]model.Plan, week, day int, id string) string {

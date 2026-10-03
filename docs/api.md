@@ -25,11 +25,11 @@ A 500 never carries internals; the server log has them.
 | GET | `/v1/weeks` | `{"weeks":[{week, plan, log, planDays}]}`; `plan`/`log` is the source (`migrated`, `generated`, `app`) or absent |
 | GET | `/v1/weeks/{w}/plan` | the plan, verbatim, in the app's Plan schema. Header `X-Source`. 404 when there is none |
 | GET | `/v1/weeks/{w}/log` | the log, verbatim. 404 when there is none |
-| PUT | `/v1/weeks/{w}/log` | the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
-| POST | `/v1/weeks/{w}/generate` | body `{"days":[1]}` (or `{}` for every training day the plan does not have yet). **202** with the job; `Location: /v1/jobs/{id}`. 409 if `{w}` is a week that was actually trained (its plan is never overwritten; `"backtest":true` plans it without writing) |
+| PUT | `/v1/weeks/{w}/log` | the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. 413 if a day holds more than 20 exercises, an exercise more than 10 sets, or a day more than 64 KB. Notes are stored as sent; the history keeps 500 characters of each, cleaned of control characters and chat-format markers, and shows the model 200 in quotes. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
+| POST | `/v1/weeks/{w}/generate` | body `{"days":[1]}` (or `{}` for every training day the plan does not have yet). **202** with the job; `Location: /v1/jobs/{id}`. 409 if `{w}` is a week that was actually trained (its plan is never overwritten; `"backtest":true` plans it without writing). **One open job per person:** the same request while it runs gets that job back (200); a different one gets 409 with the open job and its `Location`. **429** with `Retry-After` and `resetsAt` when today's token budget (60,000 a UTC day) is used, or a day of the week was already planned 3 times today (backtests excepted) |
 | GET | `/v1/jobs/{id}` | `{"job":{id, week, days, status, spent, error}, "days":[{day, accepted, plan, tokens, error}]}`. `status`: `queued`, `running`, `done`, `failed` |
 | GET | `/v1/profile` | the profile document |
-| PUT | `/v1/profile` | replaces the profile. Refused (400) unless it reads the way the agent reads it; an unknown top-level key is refused, not dropped. **Every replaced version is kept** (`person_history`), and a re-seed from the profile file no longer overwrites it |
+| PUT | `/v1/profile` | replaces the profile. Refused (400) unless it reads the way the agent reads it; an unknown top-level key is refused, not dropped. 413 over 32 KB or with any text field over 2,000 characters; 422 if it would make a day's first request too big to send (the profile goes whole into every turn). **Every replaced version is kept** (`person_history`), and a re-seed from the profile file no longer overwrites it |
 
 ## Generation is per day
 
@@ -43,10 +43,15 @@ moment it is accepted**. The app's flow:
    ~20-40 s including Groq's rate limiting; a day with a repair, about twice that.
 3. When the day shows `accepted: true`, `GET /v1/weeks/7/plan` has it.
    A day with `accepted: false` has an `error` that says why (a check it could
-   not satisfy, or the token cap).
+   not satisfy, or the token cap). A job that runs out of today's budget, or
+   meets the model's own daily limit, stops there and its `error` says which
+   and when it resets; a rate limit is waited out only up to a minute.
 
 One worker runs jobs one at a time (the free tier is one conversation at a
-time). A job survives a server restart and does not redo days it had finished.
+time). Only one process calls the model per Groq key: the server holds a lock
+in Postgres for its key, and `cmd/agent` or `cmd/eval` on the same key and
+database refuses to start while it does (and the server's jobs wait while one
+of them runs). A deployed server has a key of its own. A job survives a server restart and does not redo days it had finished.
 
 Replacing a day that already has logged sets does not touch the log: logs and
 plans are separate documents.

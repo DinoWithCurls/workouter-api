@@ -29,10 +29,13 @@ type memStore struct {
 	jobs    map[string]store.Job
 	days    map[string][]store.JobDay
 	logs    int
+	// spent and attempts are what today's budget checks read.
+	spent    int
+	attempts map[string]int
 }
 
 func newMem() *memStore {
-	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}}
+	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}, attempts: map[string]int{}}
 }
 
 func key(w int, k string) string { return strings.Join([]string{itoa(w), k}, "/") }
@@ -99,6 +102,27 @@ func (m *memStore) PendingJobs(context.Context) ([]string, error) {
 		}
 	}
 	return ids, nil
+}
+func (m *memStore) OpenJob(context.Context, string) (store.Job, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var open store.Job
+	for _, j := range m.jobs {
+		if (j.Status == "queued" || j.Status == "running") && (open.ID == "" || j.CreatedAt.Before(open.CreatedAt)) {
+			open = j
+		}
+	}
+	return open, open.ID != "", nil
+}
+func (m *memStore) SpentSince(context.Context, string, time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.spent, nil
+}
+func (m *memStore) Attempts(_ context.Context, _ string, week, day int, _ time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.attempts[key(week, itoa(day))], nil
 }
 func (m *memStore) status(id string) string {
 	m.mu.Lock()
@@ -337,5 +361,78 @@ func TestAProfileMustReadTheWayTheAgentReadsIt(t *testing.T) {
 	}
 	if m.docs["person"].raw != good {
 		t.Error("the profile was not stored verbatim")
+	}
+}
+
+// One open job per person: the same request gets that job back, a different
+// one is refused until it finishes.
+func TestOnlyOneJobIsOpenAtATime(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	p.done = make(chan map[int]bool) // Run blocks until the test reads
+	c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`)
+	if c != 202 {
+		t.Fatalf("first: %d %v", c, body)
+	}
+	id := body["id"].(string)
+	<-p.runs
+	if c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`); c != 200 || body["id"] != id {
+		t.Errorf("the same request again: %d %v, want 200 and job %s", c, body, id)
+	}
+	if c, _, h := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`); c != 409 || h.Get("Location") != "/v1/jobs/"+id {
+		t.Errorf("another request while one is open: %d %s, want 409 pointing at %s", c, h.Get("Location"), id)
+	}
+	<-p.done
+	waitFor(t, func() bool { return m.status(id) == "done" })
+	p.done = nil
+	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`); c != 202 {
+		t.Errorf("after the job finished: %d", c)
+	}
+}
+
+func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	m.spent = DailyBudget - firstTurn + 1
+	c, body, h := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`)
+	if c != 429 || h.Get("Retry-After") == "" || body["resetsAt"] == nil {
+		t.Errorf("budget used: %d %v retry-after %q", c, body, h.Get("Retry-After"))
+	}
+	m.spent = 0
+	m.attempts[key(7, itoa(1))] = Regenerates
+	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`); c != 429 {
+		t.Errorf("day planned %d times today: %d, want 429", Regenerates, c)
+	}
+	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
+	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1],"backtest":true}`); c != 202 {
+		t.Errorf("a backtest is not a regeneration: %d", c)
+	}
+}
+
+func TestALogDayAndAProfileAreBounded(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	sets := strings.TrimSuffix(strings.Repeat(`{"reps":10,"weightKg":20},`, maxEntrySets+1), ",")
+	big := `{"week":7,"days":[{"dayNumber":1,"exercises":[{"patternId":"leg_press","setsLogged":[` + sets + `]}]}]}`
+	if c, body, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", big); c != 413 {
+		t.Errorf("%d sets in one exercise: %d %v, want 413", maxEntrySets+1, c, body)
+	}
+	if m.logs != 0 {
+		t.Error("a refused log was stored")
+	}
+	long := `{"body":{"weightKg":90},"holdsNote":"` + strings.Repeat("x", maxField+1) + `"}`
+	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", long); c != 413 || !strings.Contains(body["error"].(string), "profile.holdsNote") {
+		t.Errorf("a field over %d characters: %d %v, want 413 naming it", maxField, c, body)
+	}
+}
+
+func TestAProfileTooBigToPlanWithIsRefused(t *testing.T) {
+	m := newMem()
+	s := &Server{Store: m, Planner: &fakePlanner{runs: make(chan store.Job, 1)}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		CheckProfile: func(context.Context, []byte) error { return errors.New("day 1 is over") }}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", `{"body":{"weightKg":90}}`); c != 422 || !strings.Contains(body["error"].(string), "day 1 is over") {
+		t.Errorf("%d %v, want 422 with the reason", c, body)
+	}
+	if _, ok := m.docs["person"]; ok {
+		t.Error("a refused profile was stored")
 	}
 }

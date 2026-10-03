@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/dayctx"
+	"workouter-api/internal/groq"
 	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 )
@@ -21,7 +23,10 @@ type AgentPlanner struct {
 	MaxOut int
 	// Cap is the most one job may spend. A week is six days at ~5.5k clean.
 	Cap int
-	Log func(string)
+	// Daily is the person's tokens per UTC day; 0 is DailyBudget. A job spends
+	// at most what is left of it.
+	Daily int
+	Log   func(string)
 }
 
 func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) (int, error) {
@@ -60,7 +65,24 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			}
 		}
 	}
-	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: p.Cap, Log: p.Log}
+	daily := p.Daily
+	if daily <= 0 {
+		daily = DailyBudget
+	}
+	start, reset := today(time.Now())
+	spentToday, err := p.DB.SpentSince(ctx, j.PersonID, start)
+	if err != nil {
+		return 0, err
+	}
+	jobCap, budgetCap := p.Cap, false
+	if left := daily - spentToday; jobCap <= 0 || left < jobCap {
+		jobCap, budgetCap = left, true
+	}
+	// The agent reads a cap of 0 as no cap at all.
+	if budgetCap && jobCap <= 0 {
+		return 0, fmt.Errorf("today's planning budget of %d tokens is used; it resets at %s", daily, reset.Format(time.RFC3339))
+	}
+	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: jobCap, Log: p.Log}
 	for _, day := range days {
 		if done[day] {
 			continue
@@ -95,8 +117,16 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		if ctx.Err() != nil {
 			return a.Spent, ctx.Err()
 		}
-		if errors.Is(err, agent.ErrCap) {
+		// Past either limit every later day would stop the same way: stop the
+		// job, and say which limit and when it lifts.
+		var lim *groq.LimitError
+		switch {
+		case errors.Is(err, agent.ErrCap) && budgetCap:
+			return a.Spent, fmt.Errorf("today's planning budget of %d tokens is used; it resets at %s: %w", daily, reset.Format(time.RFC3339), err)
+		case errors.Is(err, agent.ErrCap):
 			return a.Spent, err
+		case errors.As(err, &lim):
+			return a.Spent, lim
 		}
 	}
 	return a.Spent, nil

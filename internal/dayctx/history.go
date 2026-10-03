@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"workouter-api/internal/model"
+	"workouter-api/internal/note"
 	"workouter-api/internal/store"
 )
 
@@ -25,6 +26,9 @@ const HistoryCap = 3
 type Source struct {
 	Rules []byte
 	DB    *store.DB
+	// Profile, when set, is read in place of the stored one: a profile being
+	// checked before it is stored.
+	Profile []byte
 }
 
 // History renders the digest: one line per movement, oldest exposure first.
@@ -37,8 +41,10 @@ type Source struct {
 //	           that collapsed into one row, so a reader comparing the loads on
 //	           these lines cannot recover it. 5kg on Monday and 2.5kg on
 //	           Thursday is a drop the week-grain line cannot show.
-//	note       RENDERED, verbatim. It is the only thing that says why, and the
-//	           model is the only reader in this system that can read it.
+//	note       RENDERED, cleaned and in quotes (internal/note). It is the only
+//	           thing that says why, and the model is the only reader in this
+//	           system that can read it. The quotes make it his words, not an
+//	           instruction; the cap keeps one long note from blocking a day.
 //	pain_flag  NOT rendered as a flag. The note it points at is right there and
 //	           says it better; a "PAIN" token beside a sentence that already
 //	           reports pain is the keyword matcher leaking back into the prompt.
@@ -106,8 +112,10 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			if g.PrescribedWeightKg != nil && !sameLoad(g.PrescribedWeightKg, g.CarriedLoadKg) {
 				fmt.Fprintf(&b, " (asked %s)", kg(g.PrescribedWeightKg))
 			}
-			if g.Note != nil && strings.TrimSpace(*g.Note) != "" {
-				fmt.Fprintf(&b, " note: %s", strings.TrimSpace(*g.Note))
+			if g.Note != nil {
+				if q := note.Quoted(*g.Note); q != "" {
+					fmt.Fprintf(&b, " note: %s", q)
+				}
 			}
 		}
 		b.WriteString("\n")
@@ -153,7 +161,7 @@ func OutForPain(hist map[string][]store.Digest, plans map[int]model.Plan, target
 		if !since {
 			p := Parked{MovementID: id, LastWeek: last, WeeksAway: targetWeek - last - 1}
 			if n := rows[len(rows)-1].Note; n != nil {
-				p.Note = strings.Join(strings.Fields(*n), " ")
+				p.Note = note.Clean(*n, 100)
 			}
 			out = append(out, p)
 		}
@@ -176,11 +184,7 @@ func OutForPainText(parked []Parked) string {
 		}
 		fmt.Fprintf(&b, "%s: last done w%d, away %d week%s", p.MovementID, p.LastWeek, p.WeeksAway, s)
 		if p.Note != "" {
-			note := p.Note
-			if r := []rune(note); len(r) > 100 {
-				note = string(r[:100]) + "..."
-			}
-			fmt.Fprintf(&b, `, note "%s"`, note)
+			fmt.Fprintf(&b, `, note %s`, note.Quoted(p.Note))
 		}
 		b.WriteString("\n")
 	}
