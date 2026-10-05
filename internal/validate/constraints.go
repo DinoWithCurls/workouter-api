@@ -21,7 +21,7 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 		for ei, e := range d.Exercises {
 			at := fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1)
 			for _, c := range f.Constraints {
-				if !c.applies(e.PatternID) {
+				if !c.Applies(e.PatternID) {
 					continue
 				}
 				// FromWeek is inclusive and already carries the difference

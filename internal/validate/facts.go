@@ -149,7 +149,8 @@ const (
 	LevelHold  = "hold"
 )
 
-func (c Constraint) applies(patternID string) bool {
+// Applies says whether the constraint covers a movement.
+func (c Constraint) Applies(patternID string) bool {
 	return c.All || c.Movements[patternID]
 }
 

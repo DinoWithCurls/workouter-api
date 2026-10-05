@@ -48,7 +48,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 		limited = true
 	}
 	for _, c := range f.Constraints {
-		if !c.applies(id) || (week > 0 && c.FromWeek > week) {
+		if !c.Applies(id) || (week > 0 && c.FromWeek > week) {
 			continue
 		}
 		if c.Level == LevelBlock {

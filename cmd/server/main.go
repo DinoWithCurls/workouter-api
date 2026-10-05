@@ -111,8 +111,9 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 			DB: db, Rules: rules, Effort: effort, MaxOut: maxOut, Cap: jobCap, Daily: daily, Log: llmLog,
 			LLM: groq.Retrying{C: groq.New(key), Log: llmLog},
 		},
-		Ingest: func(ctx context.Context) (ingest.Counts, error) { return ingest.Rebuild(ctx, db, 0, false) },
-		Claim:  func(ctx context.Context) (bool, error) { return store.ClaimModel(ctx, owner, key) },
+		Ingest:    func(ctx context.Context) (ingest.Counts, error) { return ingest.Rebuild(ctx, db, 0, false) },
+		Movements: api.StoreMovements{DB: db, Rules: rules},
+		Claim:     func(ctx context.Context) (bool, error) { return store.ClaimModel(ctx, owner, key) },
 		CheckProfile: func(ctx context.Context, raw []byte) error {
 			r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db, Profile: raw}, api.PersonID, 0, budget.Reserve)
 			if err != nil {
