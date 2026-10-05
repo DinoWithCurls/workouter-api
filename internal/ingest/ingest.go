@@ -194,8 +194,12 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				PainSite:           nilIfEmpty(site),
 				RepSlope:           classify.Slope(last.Reps),
 				Exposures:          len(exs),
-				// 3: rows carry the implement. 4: and the outcome.
-				DigestVersion: 4,
+				// 3: rows carry the implement. 4: and the outcome. 5: and off-plan.
+				DigestVersion: 5,
+				// Marked when the exposure whose load the row carries was
+				// off-plan. Off-plan work is history like any other: in week 2
+				// an unplanned lateral raise carried the shoulder-pain note.
+				OffPlan: last.OffPlan,
 			}
 			if !dryRun {
 				if err := db.PutDigest(ctx, g); err != nil {

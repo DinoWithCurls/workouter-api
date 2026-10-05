@@ -34,3 +34,21 @@ func TestHistoryShowsTheImplementOnlyWhereItIsNotTheDefault(t *testing.T) {
 		t.Errorf("the default implement was spelled out:\n%s", line)
 	}
 }
+
+// Off-plan work is marked where it is the exposure a line carries, and only
+// there.
+func TestHistoryMarksOffPlanWork(t *testing.T) {
+	kg := func(x float64) *float64 { return &x }
+	day := 7
+	rows := map[string][]store.Digest{
+		"cable_crunch": {
+			{Week: 6, Day: &day, CarriedLoadKg: kg(20), Reps: []int{15}},
+			{Week: 7, Day: &day, CarriedLoadKg: kg(25), Reps: []int{12}, OffPlan: true},
+		},
+	}
+	got := History(rows, nil, nil)
+	line := got[strings.Index(got, "cable_crunch:"):]
+	if !strings.Contains(line, "w7d7 25kg 12 off-plan") || strings.Count(line, "off-plan") != 1 {
+		t.Errorf("history line:\n%s", line)
+	}
+}

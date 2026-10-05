@@ -127,6 +127,8 @@ type Digest struct {
 	// Incomplete says the exposure's log called it "couldn't complete" -- an
 	// outcome the difficulty column cannot hold, so it is kept here.
 	Incomplete bool
+	// OffPlan says the exposure the row carries was work no plan asked for.
+	OffPlan bool
 }
 
 // PutDigest writes one row, replacing any previous distillation of the same
@@ -145,8 +147,8 @@ func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 			week, movement_id, day, carried_load_kg, reps, difficulty, note,
 			prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
 			pain_site, rep_slope, exposures, digest_version, implement,
-			top_load_kg, implement_outgrown, incomplete, computed_at)
-		VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now())
+			top_load_kg, implement_outgrown, incomplete, off_plan, computed_at)
+		VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())
 		ON CONFLICT (week, movement_id) DO UPDATE SET
 			day                  = EXCLUDED.day,
 			carried_load_kg      = EXCLUDED.carried_load_kg,
@@ -154,6 +156,7 @@ func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 			top_load_kg          = EXCLUDED.top_load_kg,
 			implement_outgrown   = EXCLUDED.implement_outgrown,
 			incomplete           = EXCLUDED.incomplete,
+			off_plan             = EXCLUDED.off_plan,
 			reps                 = EXCLUDED.reps,
 			difficulty           = EXCLUDED.difficulty,
 			note                 = EXCLUDED.note,
@@ -169,7 +172,7 @@ func (d *DB) PutDigest(ctx context.Context, g Digest) error {
 		g.Week, g.MovementID, g.Day, g.CarriedLoadKg, intArray(g.Reps),
 		g.Difficulty, g.Note, g.PrescribedWeightKg, g.PrescribedReps,
 		g.Dropped, g.PainFlag, g.PainSite, g.RepSlope, g.Exposures, g.DigestVersion, g.Implement,
-		g.TopLoadKg, g.ImplementOutgrown, g.Incomplete)
+		g.TopLoadKg, g.ImplementOutgrown, g.Incomplete, g.OffPlan)
 	if err != nil {
 		return fmt.Errorf("week %d %s: %w", g.Week, g.MovementID, err)
 	}
@@ -331,7 +334,7 @@ func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[st
 		SELECT week, movement_id, day, carried_load_kg, reps, difficulty, note,
 		       prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
 		       pain_site, rep_slope, exposures, digest_version, implement,
-		       top_load_kg, implement_outgrown, incomplete
+		       top_load_kg, implement_outgrown, incomplete, off_plan
 		  FROM (
 		    SELECT *, row_number() OVER (PARTITION BY movement_id ORDER BY week DESC) AS rn
 		      FROM week_digests
@@ -350,7 +353,7 @@ func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[st
 		if err := rows.Scan(&g.Week, &g.MovementID, &g.Day, &g.CarriedLoadKg, &g.Reps,
 			&g.Difficulty, &g.Note, &g.PrescribedWeightKg, &g.PrescribedReps,
 			&g.Dropped, &g.PainFlag, &g.PainSite, &g.RepSlope, &g.Exposures,
-			&g.DigestVersion, &g.Implement, &g.TopLoadKg, &g.ImplementOutgrown, &g.Incomplete); err != nil {
+			&g.DigestVersion, &g.Implement, &g.TopLoadKg, &g.ImplementOutgrown, &g.Incomplete, &g.OffPlan); err != nil {
 			return nil, err
 		}
 		out[g.MovementID] = append(out[g.MovementID], g)
