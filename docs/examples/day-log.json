@@ -1,0 +1,6 @@
+{"day": 1, "loggedAt": "2026-10-05T18:00:00Z", "bodyweightKg": 91, "notes": "Slept badly.", "entries": [
+  {"slotId": "01a10c276065d403beecef27", "patternId": "seated_chest_press", "implement": "pin_stack",
+   "sets": [{"weightKg": 25, "reps": 10}, {"weightKg": 25, "reps": 9}], "outcome": "completed",
+   "difficulty": "moderate", "notes": "Last set slow.", "performedOrder": 1},
+  {"slotId": null, "patternId": "cable_crunch", "sets": [{"weightKg": 20, "reps": 15}], "outcome": "completed", "performedOrder": 2}
+]}

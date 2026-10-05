@@ -1,0 +1,9 @@
+{"job": {"id": "37b656688c0d55f2", "kind": "plan", "week": 8, "days": [1, 2], "backtest": false, "status": "failed",
+         "spent": 60000, "error": "today's planning budget is used; it resets at 2026-10-06T00:00:00Z",
+         "reason": {"code": "daily_budget", "text": "Today's planning budget is used up. Planning works again after it resets.", "retryAt": "2026-10-06T00:00:00Z"},
+         "createdAt": "2026-10-05T12:00:00Z", "updatedAt": "2026-10-05T12:03:00Z"},
+ "days": [
+   {"day": 1, "accepted": true, "plan": {"dayNumber": 1, "label": "Push", "exercises": [{"slotId": "01a10c276065d403beecef27", "patternId": "seated_chest_press", "targetSets": 3, "targetReps": "8-10", "targetWeightKg": 25, "restSeconds": 90, "implement": "pin_stack"}]}, "tokens": 5300},
+   {"day": 2, "accepted": false, "tokens": 0, "error": "day 2: no accepted submit in 6 turns: no submit passed the checks",
+    "reason": {"code": "checks", "text": "The plans it wrote kept failing the checks, so nothing was saved. Planning again may work."}}
+ ]}
