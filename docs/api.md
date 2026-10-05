@@ -23,6 +23,8 @@ A 500 never carries internals; the server log has them.
 | GET | `/healthz` | `{"ok":true}`, or 503 when Postgres is not answering |
 | GET | `/v1/library` | `{"movements":[{id, muscle, name, implements, spotIt, youtube, cues}], "implements":{id: {label, basis, rungs, beyondStep, inverted}}}`. The same data the app bundles; movements are only ever added, never changed |
 | GET | `/v1/weeks` | `{"weeks":[{week, plan, log, planDays}]}`; `plan`/`log` is the source (`migrated`, `generated`, `app`) or absent |
+| GET | `/v1/weeks/{w}` | the week as the app renders it: `{week, phase, days:[{day, type, label, plan, log, offPlanAllowed}]}`. The days come from the profile's split, so a week with no plan yet still has all its days. `plan`: `none`, `planning` (a job is on it), `ready`, `failed` (the latest attempt was refused). `log`: `none`, `partial`, `done` (every planned exercise has something logged). Any week from 1 is a 200 |
+| GET | `/v1/weeks/{w}/days/{d}/plan` | one day: `{day, label, generatedAt, source, exercises}`, each exercise with its `slotId`. 404 when the day has no plan |
 | GET | `/v1/weeks/{w}/plan` | the plan, verbatim, in the app's Plan schema. Header `X-Source`. 404 when there is none |
 | GET | `/v1/weeks/{w}/log` | the log, verbatim. 404 when there is none |
 | PUT | `/v1/weeks/{w}/log` | the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. 413 if a day holds more than 20 exercises, an exercise more than 10 sets, or a day more than 64 KB. Notes are stored as sent; the history keeps 500 characters of each, cleaned of control characters and chat-format markers, and shows the model 200 in quotes. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
@@ -30,6 +32,9 @@ A 500 never carries internals; the server log has them.
 | GET | `/v1/jobs/{id}` | `{"job":{id, week, days, status, spent, error}, "days":[{day, accepted, plan, tokens, error}]}`. `status`: `queued`, `running`, `done`, `failed` |
 | GET | `/v1/profile` | the profile document |
 | PUT | `/v1/profile` | replaces the profile. Refused (400) unless it reads the way the agent reads it; an unknown top-level key is refused, not dropped. 413 over 32 KB or with any text field over 2,000 characters; 422 if it would make a day's first request too big to send (the profile goes whole into every turn). **Every replaced version is kept** (`person_history`), and a re-seed from the profile file no longer overwrites it |
+
+Every exercise in a stored plan has a `slotId`, assigned by the store when the
+day is stored and never changed after. A day planned again gets new slots.
 
 ## Generation is per day
 

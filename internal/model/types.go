@@ -76,6 +76,9 @@ type PlanDay struct {
 }
 
 type PlanExercise struct {
+	// SlotID names this slot for the logs that fill it. The store assigns it
+	// when the day is stored; a day planned again gets new slots.
+	SlotID         string   `json:"slotId,omitempty"`
 	PatternID      string   `json:"patternId"`
 	TargetSets     int      `json:"targetSets"`
 	TargetReps     string   `json:"targetReps"`

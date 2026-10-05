@@ -110,6 +110,12 @@ func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase 
 			return err
 		}
 	}
+	// A new plan for the day is new slots: whatever ids came in are dropped and
+	// the store assigns fresh ones (0012). The days kept below keep theirs.
+	day.Exercises = append([]model.PlanExercise(nil), day.Exercises...)
+	for i := range day.Exercises {
+		day.Exercises[i].SlotID = ""
+	}
 	kept := p.Days[:0]
 	for _, x := range p.Days {
 		if x.DayNumber != day.DayNumber {
@@ -303,4 +309,41 @@ func (d *DB) PutPerson(ctx context.Context, id string, raw []byte) error {
 		INSERT INTO person (id, profile, source) VALUES ($1, $2::jsonb, 'app')
 		ON CONFLICT (id) DO UPDATE SET profile = EXCLUDED.profile, source = 'app', updated_at = now()`, id, string(raw))
 	return err
+}
+
+// Phase is the phase of the week's plan, or of the latest plan before it that
+// names one, or "build" when none does.
+func (d *DB) Phase(ctx context.Context, week int) (string, error) {
+	var phase string
+	err := d.Conn.QueryRow(ctx, `
+		SELECT doc->>'phase' FROM weeks
+		WHERE kind = 'plan' AND week <= $1 AND COALESCE(doc->>'phase', '') <> ''
+		ORDER BY week DESC LIMIT 1`, week).Scan(&phase)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "build", nil
+	}
+	return phase, err
+}
+
+// LastAttempts is, for each day of a week the person's jobs have planned
+// outside backtests, whether the latest attempt was accepted.
+func (d *DB) LastAttempts(ctx context.Context, personID string, week int) (map[int]bool, error) {
+	rows, err := d.Conn.Query(ctx, `
+		SELECT DISTINCT ON (g.day) g.day, g.accepted FROM generated_days g JOIN jobs j ON j.id = g.job_id
+		WHERE j.person_id = $1 AND NOT j.backtest AND g.week = $2
+		ORDER BY g.day, g.created_at DESC`, personID, week)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]bool{}
+	for rows.Next() {
+		var day int
+		var ok bool
+		if err := rows.Scan(&day, &ok); err != nil {
+			return nil, err
+		}
+		out[day] = ok
+	}
+	return out, rows.Err()
 }
