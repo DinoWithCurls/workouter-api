@@ -152,18 +152,32 @@ func (d *DB) Catalog(ctx context.Context) (json.RawMessage, error) {
 	return doc, err
 }
 
+// Reason is why a job or a day failed, for the person reading it: a stable
+// code the app branches on, the words it shows, and when trying again can work.
+type Reason struct {
+	Code    string     `json:"code"`
+	Text    string     `json:"text"`
+	RetryAt *time.Time `json:"retryAt,omitempty"`
+}
+
 // Job is one request to plan days of a week.
 type Job struct {
-	ID        string    `json:"id"`
-	PersonID  string    `json:"-"`
-	Week      int       `json:"week"`
-	Days      []int     `json:"days"`
-	Backtest  bool      `json:"backtest"`
-	Status    string    `json:"status"`
-	Spent     int       `json:"spent"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	PersonID string `json:"-"`
+	Week     int    `json:"week"`
+	Days     []int  `json:"days"`
+	Backtest bool   `json:"backtest"`
+	Status   string `json:"status"`
+	Spent    int    `json:"spent"`
+	// Error is the technical record; Reason is what the app shows.
 	Error     string    `json:"error,omitempty"`
+	Reason    *Reason   `json:"reason,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// IdempotencyKey and RequestHash are the request that started the job.
+	IdempotencyKey string `json:"-"`
+	RequestHash    string `json:"-"`
 }
 
 // JobDay is what a job did with one day.
@@ -174,21 +188,46 @@ type JobDay struct {
 	Turns    json.RawMessage `json:"-"`
 	Tokens   int             `json:"tokens"`
 	Error    string          `json:"error,omitempty"`
+	Reason   *Reason         `json:"reason,omitempty"`
+}
+
+// SkippedForLogs is the reason code of a day a job left alone because it had
+// logged sets by the time the job reached it. It is not an attempt to plan
+// the day.
+const SkippedForLogs = "day_has_logs"
+
+const jobColumns = `id, kind, person_id, week, days, backtest, status, spent, COALESCE(error, ''), reason,
+	created_at, updated_at, COALESCE(idempotency_key, ''), COALESCE(request_hash, '')`
+
+func scanJob(row pgx.Row) (Job, error) {
+	var j Job
+	err := row.Scan(&j.ID, &j.Kind, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &j.Error,
+		&j.Reason, &j.CreatedAt, &j.UpdatedAt, &j.IdempotencyKey, &j.RequestHash)
+	return j, err
 }
 
 func (d *DB) CreateJob(ctx context.Context, j Job) error {
-	_, err := d.Conn.Exec(ctx, `INSERT INTO jobs (id, person_id, week, days, backtest) VALUES ($1, COALESCE(NULLIF($2, ''), 'default'), $3, $4, $5)`,
-		j.ID, j.PersonID, j.Week, j.Days, j.Backtest)
+	_, err := d.Conn.Exec(ctx, `
+		INSERT INTO jobs (id, kind, person_id, week, days, backtest, idempotency_key, request_hash)
+		VALUES ($1, COALESCE(NULLIF($2, ''), 'plan'), COALESCE(NULLIF($3, ''), 'default'), $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''))`,
+		j.ID, j.Kind, j.PersonID, j.Week, j.Days, j.Backtest, j.IdempotencyKey, j.RequestHash)
 	return err
+}
+
+// JobByKey is the job the person started with this idempotency key, if any.
+func (d *DB) JobByKey(ctx context.Context, personID, key string) (Job, bool, error) {
+	j, err := scanJob(d.Conn.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE person_id = $1 AND idempotency_key = $2`, personID, key))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return j, false, nil
+	}
+	return j, err == nil, err
 }
 
 // OpenJob is the person's queued or running job, if there is one.
 func (d *DB) OpenJob(ctx context.Context, personID string) (Job, bool, error) {
-	var j Job
-	err := d.Conn.QueryRow(ctx, `
-		SELECT id, person_id, week, days, backtest, status, spent, created_at, updated_at FROM jobs
-		WHERE person_id = $1 AND status IN ('queued', 'running') ORDER BY created_at LIMIT 1`, personID).
-		Scan(&j.ID, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &j.CreatedAt, &j.UpdatedAt)
+	j, err := scanJob(d.Conn.QueryRow(ctx, `
+		SELECT `+jobColumns+` FROM jobs
+		WHERE person_id = $1 AND status IN ('queued', 'running') ORDER BY created_at LIMIT 1`, personID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, false, nil
 	}
@@ -205,38 +244,36 @@ func (d *DB) SpentSince(ctx context.Context, personID string, since time.Time) (
 	return n, err
 }
 
-// Attempts is how many times a day of a week was planned since then, outside
-// backtests, accepted or not.
+// attempted is a generated_days row that was an attempt to plan its day: not
+// a backtest, and not a day skipped because it had logs.
+const attempted = `NOT j.backtest AND COALESCE(g.reason->>'code', '') <> '` + SkippedForLogs + `'`
+
+// Attempts is how many times a day of a week was planned since then, accepted
+// or not.
 func (d *DB) Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error) {
 	var n int
 	err := d.Conn.QueryRow(ctx, `
 		SELECT count(*) FROM generated_days g JOIN jobs j ON j.id = g.job_id
-		WHERE j.person_id = $1 AND NOT j.backtest AND g.week = $2 AND g.day = $3 AND g.created_at >= $4`,
+		WHERE j.person_id = $1 AND `+attempted+` AND g.week = $2 AND g.day = $3 AND g.created_at >= $4`,
 		personID, week, day, since).Scan(&n)
 	return n, err
 }
 
-func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText string) error {
-	_, err := d.Conn.Exec(ctx, `UPDATE jobs SET status = $2, spent = $3, error = NULLIF($4, ''), updated_at = now() WHERE id = $1`,
-		id, status, spent, errText)
+func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText string, reason *Reason) error {
+	_, err := d.Conn.Exec(ctx, `UPDATE jobs SET status = $2, spent = $3, error = NULLIF($4, ''), reason = $5, updated_at = now() WHERE id = $1`,
+		id, status, spent, errText, reason)
 	return err
 }
 
 func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
-	var j Job
-	var errText *string
-	err := d.Conn.QueryRow(ctx, `SELECT id, person_id, week, days, backtest, status, spent, error, created_at, updated_at FROM jobs WHERE id = $1`, id).
-		Scan(&j.ID, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &errText, &j.CreatedAt, &j.UpdatedAt)
+	j, err := scanJob(d.Conn.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, nil, ErrNotFound
 	}
 	if err != nil {
 		return j, nil, err
 	}
-	if errText != nil {
-		j.Error = *errText
-	}
-	rows, err := d.Conn.Query(ctx, `SELECT day, accepted, day_doc, tokens, COALESCE(error, '') FROM generated_days WHERE job_id = $1 ORDER BY created_at`, id)
+	rows, err := d.Conn.Query(ctx, `SELECT day, accepted, day_doc, tokens, COALESCE(error, ''), reason FROM generated_days WHERE job_id = $1 ORDER BY created_at`, id)
 	if err != nil {
 		return j, nil, err
 	}
@@ -245,7 +282,7 @@ func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
 	for rows.Next() {
 		var x JobDay
 		var doc []byte
-		if err := rows.Scan(&x.Day, &x.Accepted, &doc, &x.Tokens, &x.Error); err != nil {
+		if err := rows.Scan(&x.Day, &x.Accepted, &doc, &x.Tokens, &x.Error, &x.Reason); err != nil {
 			return j, nil, err
 		}
 		x.Doc = doc
@@ -283,11 +320,11 @@ func (d *DB) PutJobDay(ctx context.Context, jobID string, week int, x JobDay) er
 		doc = string(x.Doc)
 	}
 	_, err := d.Conn.Exec(ctx, `
-		INSERT INTO generated_days (job_id, week, day, accepted, day_doc, turns, tokens, error)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, NULLIF($8, ''))
+		INSERT INTO generated_days (job_id, week, day, accepted, day_doc, turns, tokens, error, reason)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, NULLIF($8, ''), $9)
 		ON CONFLICT (job_id, day) DO UPDATE SET accepted = EXCLUDED.accepted, day_doc = EXCLUDED.day_doc,
-			turns = EXCLUDED.turns, tokens = EXCLUDED.tokens, error = EXCLUDED.error`,
-		jobID, week, x.Day, x.Accepted, doc, string(turns), x.Tokens, x.Error)
+			turns = EXCLUDED.turns, tokens = EXCLUDED.tokens, error = EXCLUDED.error, reason = EXCLUDED.reason`,
+		jobID, week, x.Day, x.Accepted, doc, string(turns), x.Tokens, x.Error, x.Reason)
 	return err
 }
 
@@ -330,7 +367,7 @@ func (d *DB) Phase(ctx context.Context, week int) (string, error) {
 func (d *DB) LastAttempts(ctx context.Context, personID string, week int) (map[int]bool, error) {
 	rows, err := d.Conn.Query(ctx, `
 		SELECT DISTINCT ON (g.day) g.day, g.accepted FROM generated_days g JOIN jobs j ON j.id = g.job_id
-		WHERE j.person_id = $1 AND NOT j.backtest AND g.week = $2
+		WHERE j.person_id = $1 AND `+attempted+` AND g.week = $2
 		ORDER BY g.day, g.created_at DESC`, personID, week)
 	if err != nil {
 		return nil, err

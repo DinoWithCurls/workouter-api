@@ -36,7 +36,6 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 	}
 	// The days already in the week's plan are decided; the job's days are not.
 	var decided []model.PlanDay
-	have := map[int]bool{}
 	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (source != "migrated" || j.Backtest) {
 		var plan model.Plan
 		if err := json.Unmarshal(raw, &plan); err != nil {
@@ -47,7 +46,6 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			mine[d] = true
 		}
 		for _, d := range plan.Days {
-			have[d.DayNumber] = true
 			// A backtest decides against nothing but itself: the real week's
 			// days would give the answer away.
 			if !mine[d.DayNumber] && !j.Backtest {
@@ -57,13 +55,10 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return 0, err
 	}
+	// The handler resolves and checks the days before the job exists.
 	days := j.Days
 	if len(days) == 0 {
-		for _, d := range c.Days() {
-			if !have[d] || j.Backtest {
-				days = append(days, d)
-			}
-		}
+		return 0, fmt.Errorf("job %s names no days", j.ID)
 	}
 	daily := p.Daily
 	if daily <= 0 {
@@ -80,18 +75,32 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 	}
 	// The agent reads a cap of 0 as no cap at all.
 	if budgetCap && jobCap <= 0 {
-		return 0, fmt.Errorf("today's planning budget of %d tokens is used; it resets at %s", daily, reset.Format(time.RFC3339))
+		return 0, errDailyBudget{resets: reset}
 	}
 	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: jobCap, Log: p.Log}
 	for _, day := range days {
 		if done[day] {
 			continue
 		}
+		// Sets logged while the job waited: the day is his now (D2).
+		if !j.Backtest {
+			logged, err := p.loggedDays(ctx, j.Week)
+			if err != nil {
+				return a.Spent, err
+			}
+			if logged[day] {
+				x := store.JobDay{Day: day, Error: "day has logged sets", Reason: skippedForLogs()}
+				if err := p.DB.PutJobDay(context.WithoutCancel(ctx), j.ID, j.Week, x); err != nil {
+					return a.Spent, err
+				}
+				continue
+			}
+		}
 		got, err := a.Plan(ctx, day, decided)
 		turns, _ := json.Marshal(got.Turns)
 		x := store.JobDay{Day: day, Accepted: got.Accepted, Turns: turns, Tokens: got.Tokens()}
 		if err != nil {
-			x.Error = err.Error()
+			x.Error, x.Reason = err.Error(), reasonFor(err, time.Now())
 		}
 		if got.Accepted {
 			// Rest is what the latest stored plan gave the movement: one legal
@@ -104,7 +113,8 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			x.Doc, _ = json.Marshal(got.Day)
 			if !j.Backtest {
 				if perr := p.DB.PutPlanDay(ctx, j.Week, got.Day, c.Phase()); perr != nil {
-					x.Error, x.Accepted = "accepted but not stored: "+perr.Error(), false
+					perr = fmt.Errorf("%w: %v", errNotStored, perr)
+					x.Error, x.Reason, x.Accepted = perr.Error(), reasonFor(perr, time.Now()), false
 				}
 			}
 		}
@@ -122,7 +132,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		var lim *groq.LimitError
 		switch {
 		case errors.Is(err, agent.ErrCap) && budgetCap:
-			return a.Spent, fmt.Errorf("today's planning budget of %d tokens is used; it resets at %s: %w", daily, reset.Format(time.RFC3339), err)
+			return a.Spent, errDailyBudget{resets: reset}
 		case errors.Is(err, agent.ErrCap):
 			return a.Spent, err
 		case errors.As(err, &lim):
@@ -130,4 +140,20 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		}
 	}
 	return a.Spent, nil
+}
+
+// loggedDays is the days of a week's log with sets on them.
+func (p *AgentPlanner) loggedDays(ctx context.Context, week int) (map[int]bool, error) {
+	raw, _, err := p.DB.WeekDoc(ctx, week, "log")
+	if errors.Is(err, store.ErrNotFound) {
+		return map[int]bool{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var l model.Log
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return nil, fmt.Errorf("week %d log: %w", week, err)
+	}
+	return loggedDays(&l), nil
 }

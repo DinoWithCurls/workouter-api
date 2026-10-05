@@ -1,0 +1,157 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"workouter-api/internal/agent"
+	"workouter-api/internal/groq"
+	"workouter-api/internal/store"
+)
+
+func TestARetriedRequestGetsTheJobItStarted(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	req := `{"kind":"plan","week":7,"days":[1]}`
+	k := map[string]string{"Idempotency-Key": "app-7f3a"}
+	c, body, _ := callH(t, srv, "POST", "/v1/jobs", req, k)
+	if c != 202 {
+		t.Fatalf("first: %d %v", c, body)
+	}
+	id := body["id"].(string)
+	<-p.runs
+	waitFor(t, func() bool { return m.status(id) == "done" })
+
+	// After the job finished, and with today's budget gone, the retry still
+	// gets the same job: it is the answer to a request already made.
+	m.spent = DailyBudget
+	if c, body, h := callH(t, srv, "POST", "/v1/jobs", req, k); c != 200 || body["id"] != id || h.Get("Location") != "/v1/jobs/"+id {
+		t.Errorf("retry: %d %v", c, body)
+	}
+	if c, body, _ := callH(t, srv, "POST", "/v1/jobs", `{"kind":"plan","week":7,"days":[2]}`, k); c != 422 || body["code"] != "idempotency_mismatch" {
+		t.Errorf("the key with another request: %d %v", c, body)
+	}
+	if c, _, _ := callH(t, srv, "POST", "/v1/jobs", req, map[string]string{"Idempotency-Key": "has space"}); c != 400 {
+		t.Errorf("a key with a space: %d, want 400", c)
+	}
+	if n := len(m.jobs); n != 1 {
+		t.Errorf("%d jobs, want 1", n)
+	}
+}
+
+func TestADayWithLoggedSetsIsNotPlannedAgain(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	m.docs[key(7, "log")] = doc{`{"week":7,"days":[{"dayNumber":1,"exercises":[{"patternId":"leg_press","setsLogged":[{"weightKg":100,"reps":10}]}]},{"dayNumber":2,"exercises":[{"patternId":"leg_press","setsLogged":[]}]}]}`, "app"}
+	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[{"dayNumber":3,"exercises":[{"slotId":"a","patternId":"leg_press"}]}]}`, "generated"}
+	for _, req := range []string{`{"kind":"plan","week":7,"days":[1]}`, `{"kind":"plan","week":7,"days":[2,1]}`} {
+		if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", req); c != 409 || body["code"] != "day_has_logs" {
+			t.Errorf("%s: %d %v", req, c, body)
+		}
+	}
+	// No days named leaves out day 1 (logged) and day 3 (planned). Day 2 has
+	// an entry with no sets, which is not a logged set.
+	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`)
+	if c != 202 || fmt.Sprint(body["days"]) != "[2 4 5 6]" {
+		t.Fatalf("resolved: %d %v", c, body["days"])
+	}
+	<-p.runs
+	waitFor(t, func() bool { return m.status(body["id"].(string)) == "done" })
+	// A backtest never writes, so logs do not stop it.
+	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"backtest":true}`); c != 202 {
+		t.Errorf("backtest of a logged day: %d", c)
+	}
+}
+
+func TestAWeekWithNothingLeftToPlan(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[` +
+		`{"dayNumber":1,"exercises":[{"patternId":"a"}]},{"dayNumber":2,"exercises":[{"patternId":"a"}]},{"dayNumber":3,"exercises":[{"patternId":"a"}]},` +
+		`{"dayNumber":4,"exercises":[{"patternId":"a"}]},{"dayNumber":5,"exercises":[{"patternId":"a"}]},{"dayNumber":6,"exercises":[{"patternId":"a"}]}]}`, "generated"}
+	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`); c != 409 || body["code"] != "nothing_to_plan" {
+		t.Errorf("%d %v", c, body)
+	}
+	// A planned day without logs can still be planned again by name.
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[3]}`); c != 202 {
+		t.Errorf("re-planning day 3: %d", c)
+	}
+}
+
+func TestAskingForDaysAnOpenJobHasGetsThatJob(t *testing.T) {
+	_, p, srv, _ := setup(t, "")
+	p.done = make(chan map[int]bool) // Run blocks until the test reads
+	_, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1,2]}`)
+	id := body["id"].(string)
+	<-p.runs
+	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 200 || body["id"] != id {
+		t.Errorf("a day the open job has: %d %v", c, body)
+	}
+	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[3]}`); c != 409 || body["code"] != "job_open" {
+		t.Errorf("a day it does not: %d %v", c, body)
+	}
+	<-p.done
+}
+
+// ctxPlanner waits for the server to stop, as a job mid-day does.
+type ctxPlanner struct{ started chan struct{} }
+
+func (c ctxPlanner) Run(ctx context.Context, _ store.Job, _ map[int]bool) (int, error) {
+	close(c.started)
+	<-ctx.Done()
+	return 500, ctx.Err()
+}
+
+func TestAJobStoppedByShutdownResumes(t *testing.T) {
+	m := newMem()
+	m.jobs["j"] = store.Job{ID: "j", Week: 7, Days: []int{1}, Status: "queued"}
+	p := ctxPlanner{started: make(chan struct{})}
+	s := &Server{Store: m, Planner: p, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-p.started
+	cancel()
+	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.jobs["j"].Spent == 500 })
+	if st := m.status("j"); st != "running" {
+		t.Errorf("status after shutdown: %s, want running, so the next start resumes it", st)
+	}
+}
+
+func TestReasonsAreWords(t *testing.T) {
+	now := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
+	reset := now.Add(24 * time.Hour)
+	for _, c := range []struct {
+		err   error
+		code  string
+		retry *time.Time
+	}{
+		{errDailyBudget{resets: reset}, "daily_budget", &reset},
+		{&groq.LimitError{Wait: time.Hour, Err: errors.New("429")}, "model_limit", ptr(now.Add(time.Hour))},
+		{fmt.Errorf("day 1 turn 3: %w", agent.ErrCap), "token_cap", nil},
+		{fmt.Errorf("day 1: refused twice: %w", agent.ErrNotConverged), "checks", nil},
+		{fmt.Errorf("day 7: %w", agent.ErrNoCandidates), "no_movements", nil},
+		{fmt.Errorf("%w: disk", errNotStored), "not_stored", nil},
+		{fmt.Errorf("x: %w", context.Canceled), "stopped", nil},
+		{fmt.Errorf("groq: %w", &groq.APIError{Status: 500}), "model_error", nil},
+		{errors.New("something else"), "internal", nil},
+	} {
+		r := reasonFor(c.err, now)
+		if r == nil || r.Code != c.code || r.Text == "" {
+			t.Errorf("%v: %+v, want code %s", c.err, r, c.code)
+			continue
+		}
+		if (r.RetryAt == nil) != (c.retry == nil) || r.RetryAt != nil && !r.RetryAt.Equal(*c.retry) {
+			t.Errorf("%v: retryAt %v, want %v", c.err, r.RetryAt, c.retry)
+		}
+	}
+	if reasonFor(nil, now) != nil {
+		t.Error("no error, a reason")
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

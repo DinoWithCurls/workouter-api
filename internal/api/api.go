@@ -19,7 +19,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,10 +43,11 @@ type Store interface {
 	Person(ctx context.Context, id string) ([]byte, error)
 	PutPerson(ctx context.Context, id string, raw []byte) error
 	CreateJob(ctx context.Context, j store.Job) error
-	SetJob(ctx context.Context, id, status string, spent int, errText string) error
+	SetJob(ctx context.Context, id, status string, spent int, errText string, reason *store.Reason) error
 	Job(ctx context.Context, id string) (store.Job, []store.JobDay, error)
 	PendingJobs(ctx context.Context) ([]string, error)
 	OpenJob(ctx context.Context, personID string) (store.Job, bool, error)
+	JobByKey(ctx context.Context, personID, key string) (store.Job, bool, error)
 	SpentSince(ctx context.Context, personID string, since time.Time) (int, error)
 	Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error)
 	Phase(ctx context.Context, week int) (string, error)
@@ -125,7 +125,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
 	mux.HandleFunc("GET /v1/weeks/{week}/log", s.doc("log"))
 	mux.HandleFunc("PUT /v1/weeks/{week}/log", s.putLog)
-	mux.HandleFunc("POST /v1/weeks/{week}/generate", s.generate)
+	mux.HandleFunc("POST /v1/jobs", s.createJob)
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job)
 	mux.HandleFunc("GET /v1/profile", s.profile)
 	mux.HandleFunc("PUT /v1/profile", s.putProfile)
@@ -186,14 +186,19 @@ func (s *Server) runJob(ctx context.Context, id string) {
 			done[d.Day] = true
 		}
 	}
-	_ = s.Store.SetJob(ctx, id, "running", j.Spent, "")
+	_ = s.Store.SetJob(ctx, id, "running", j.Spent, "", nil)
 	s.Log.Info("job started", "job", id, "week", j.Week, "days", j.Days, "backtest", j.Backtest)
 	spent, err := s.Planner.Run(ctx, j, done)
-	status, msg := "done", ""
-	if err != nil {
-		status, msg = "failed", err.Error()
+	status, msg, reason := "done", "", (*store.Reason)(nil)
+	switch {
+	case ctx.Err() != nil:
+		// The server is stopping, not the job failing: it stays running, so
+		// the next start picks it up and skips the days it finished.
+		status = "running"
+	case err != nil:
+		status, msg, reason = "failed", err.Error(), reasonFor(err, time.Now())
 	}
-	if serr := s.Store.SetJob(context.WithoutCancel(ctx), id, status, j.Spent+spent, msg); serr != nil {
+	if serr := s.Store.SetJob(context.WithoutCancel(ctx), id, status, j.Spent+spent, msg, reason); serr != nil {
 		s.Log.Error("job status not saved", "job", id, "err", serr)
 	}
 	s.Log.Info("job finished", "job", id, "status", status, "tokens", spent, "err", msg)
@@ -359,115 +364,16 @@ func longField(v any, path string, max int) string {
 	return ""
 }
 
-type generateReq struct {
-	// Days to plan, in order. Empty is every training day the week's plan does
-	// not have yet; the planner resolves that from the schedule.
-	Days     []int `json:"days"`
-	Backtest bool  `json:"backtest"`
-}
-
-func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
-	week, ok := weekParam(w, r)
-	if !ok {
-		return
-	}
-	var req generateReq
-	if r.ContentLength != 0 {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeErr(w, http.StatusBadRequest, "body: "+err.Error())
-			return
-		}
-	}
-	seen := map[int]bool{}
-	for _, d := range req.Days {
-		if d < 1 || d > 7 || seen[d] {
-			writeErr(w, http.StatusBadRequest, fmt.Sprintf("day %d is not a day of a week, or is listed twice", d))
-			return
-		}
-		seen[d] = true
-	}
-	_, source, err := s.Store.WeekDoc(r.Context(), week, "plan")
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.fail(w, err)
-		return
-	}
-	if source == "migrated" && !req.Backtest {
-		writeErr(w, http.StatusConflict, fmt.Sprintf("week %d is a week that was trained; plan it only as a backtest (\"backtest\": true), which never writes to it", week))
-		return
-	}
-	if req.Days == nil {
-		req.Days = []int{}
-	}
-
-	s.open.Lock()
-	defer s.open.Unlock()
-	// One open job per person. Asking again for what is already planning
-	// gets that job back; asking for something else waits for it.
-	open, ok, err := s.Store.OpenJob(r.Context(), PersonID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if ok {
-		if open.Week == week && open.Backtest == req.Backtest && slices.Equal(open.Days, req.Days) {
-			w.Header().Set("Location", "/v1/jobs/"+open.ID)
-			writeJSON(w, http.StatusOK, open)
-			return
-		}
-		w.Header().Set("Location", "/v1/jobs/"+open.ID)
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "a job is already planning; wait for it to finish", "job": open})
-		return
-	}
-	now := time.Now().UTC()
-	start, reset := today(now)
-	spent, err := s.Store.SpentSince(r.Context(), PersonID, start)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if left := s.dailyBudget() - spent; left < firstTurn {
-		tooMany(w, now, reset, fmt.Sprintf("today's planning budget is used: %d of %d tokens spent", spent, s.dailyBudget()))
-		return
-	}
-	if !req.Backtest {
-		for _, d := range req.Days {
-			n, err := s.Store.Attempts(r.Context(), PersonID, week, d, start)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			if n >= Regenerates {
-				tooMany(w, now, reset, fmt.Sprintf("week %d day %d was planned %d times today, the most a day allows", week, d, n))
-				return
-			}
-		}
-	}
-	j := store.Job{ID: newID(), PersonID: PersonID, Week: week, Days: req.Days, Backtest: req.Backtest, Status: "queued", CreatedAt: now, UpdatedAt: now}
-	if err := s.Store.CreateJob(r.Context(), j); err != nil {
-		s.fail(w, err)
-		return
-	}
-	select {
-	case s.queue <- j.ID:
-	default:
-		_ = s.Store.SetJob(r.Context(), j.ID, "failed", 0, "queue full")
-		writeErr(w, http.StatusServiceUnavailable, "too many jobs queued; try again later")
-		return
-	}
-	w.Header().Set("Location", "/v1/jobs/"+j.ID)
-	writeJSON(w, http.StatusAccepted, j)
-}
-
 // tooMany refuses with 429 and says when the limit resets.
-func tooMany(w http.ResponseWriter, now, reset time.Time, why string) {
+func tooMany(w http.ResponseWriter, now, reset time.Time, code, why string) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(reset.Sub(now).Seconds())+1))
-	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": why, "resetsAt": reset.Format(time.RFC3339)})
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": why, "code": code, "resetsAt": reset.Format(time.RFC3339)})
 }
 
 func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	j, days, err := s.Store.Job(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "no such job")
+		writeCode(w, http.StatusNotFound, "not_found", "no such job")
 		return
 	}
 	if err != nil {
@@ -565,9 +471,13 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	writeErr(w, http.StatusInternalServerError, "internal error")
 }
 
+// maxWeek is ten years of weeks: far past any real one, and a bound on what a
+// path or a body can name.
+const maxWeek = 520
+
 func weekParam(w http.ResponseWriter, r *http.Request) (int, bool) {
 	week, err := strconv.Atoi(r.PathValue("week"))
-	if err != nil || week < 1 || week > 520 {
+	if err != nil || week < 1 || week > maxWeek {
 		writeErr(w, http.StatusBadRequest, "week must be a number from 1")
 		return 0, false
 	}
