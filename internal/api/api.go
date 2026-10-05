@@ -50,6 +50,8 @@ type Store interface {
 	OpenJob(ctx context.Context, personID string) (store.Job, bool, error)
 	SpentSince(ctx context.Context, personID string, since time.Time) (int, error)
 	Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error)
+	Phase(ctx context.Context, week int) (string, error)
+	LastAttempts(ctx context.Context, personID string, week int) (map[int]bool, error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -113,7 +115,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /v1/library", s.library)
 	mux.HandleFunc("GET /v1/weeks", s.weeks)
+	mux.HandleFunc("GET /v1/weeks/{week}", s.week)
 	mux.HandleFunc("GET /v1/weeks/{week}/plan", s.doc("plan"))
+	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/plan", s.dayPlan)
 	mux.HandleFunc("GET /v1/weeks/{week}/log", s.doc("log"))
 	mux.HandleFunc("PUT /v1/weeks/{week}/log", s.putLog)
 	mux.HandleFunc("POST /v1/weeks/{week}/generate", s.generate)

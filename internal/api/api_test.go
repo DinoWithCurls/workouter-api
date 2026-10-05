@@ -32,6 +32,11 @@ type memStore struct {
 	// spent and attempts are what today's budget checks read.
 	spent    int
 	attempts map[string]int
+	// profile is what Person returns, when set; phase is what Phase returns;
+	// last is LastAttempts' answer for every week.
+	profile string
+	phase   string
+	last    map[int]bool
 }
 
 func newMem() *memStore {
@@ -62,7 +67,21 @@ func (m *memStore) PutLog(_ context.Context, w int, raw []byte) error {
 	m.logs++
 	return nil
 }
-func (m *memStore) Person(context.Context, string) ([]byte, error) { return []byte(`{"body":{}}`), nil }
+func (m *memStore) Person(context.Context, string) ([]byte, error) {
+	if m.profile != "" {
+		return []byte(m.profile), nil
+	}
+	return []byte(`{"body":{}}`), nil
+}
+func (m *memStore) Phase(context.Context, int) (string, error) {
+	if m.phase != "" {
+		return m.phase, nil
+	}
+	return "build", nil
+}
+func (m *memStore) LastAttempts(context.Context, string, int) (map[int]bool, error) {
+	return m.last, nil
+}
 func (m *memStore) PutPerson(_ context.Context, _ string, raw []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
