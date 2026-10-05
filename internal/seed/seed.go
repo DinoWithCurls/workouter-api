@@ -62,12 +62,14 @@ func Run(o Options) error {
 	if err != nil {
 		return fmt.Errorf("weeks: %w", err)
 	}
+	files, untrained := trainedOnly(files)
 	plans, logs, err := load.Weeks(paths)
 	if err != nil {
 		return fmt.Errorf("weeks: %w", err)
 	}
 
 	rep := inspect(lib, plans, logs)
+	rep.untrained = untrained
 
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -188,9 +190,9 @@ func Run(o Options) error {
 		fmt.Println("person: edited in the app since; user-profile.json NOT applied (GET /v1/profile is current)")
 	}
 
-	// The weeks, verbatim. Everything on disk is history that was actually
-	// trained, so it is 'migrated' by definition; nothing this system writes
-	// ever comes from this folder.
+	// The weeks, verbatim. What is loaded is history that was actually trained
+	// (trainedOnly), so it is 'migrated' by definition; nothing this system
+	// writes ever comes from this folder.
 	for _, f := range files {
 		tag, err := conn.Exec(ctx, `
 			INSERT INTO weeks (week, kind, source, doc)
@@ -209,4 +211,27 @@ func Run(o Options) error {
 
 	printReport(rep, false)
 	return nil
+}
+
+// trainedOnly keeps the weeks that were trained: every log, and a plan only
+// beside its week's log. A plan on disk with no log is a week not trained yet,
+// and loading it as 'migrated' would mark it trained, which refuses planning
+// it. It is returned by name, to be reported.
+func trainedOnly(files []load.WeekFile) ([]load.WeekFile, []string) {
+	logged := map[int]bool{}
+	for _, f := range files {
+		if f.Kind == "log" {
+			logged[f.Week] = true
+		}
+	}
+	var keep []load.WeekFile
+	var untrained []string
+	for _, f := range files {
+		if f.Kind == "plan" && !logged[f.Week] {
+			untrained = append(untrained, f.Name)
+			continue
+		}
+		keep = append(keep, f)
+	}
+	return keep, untrained
 }
