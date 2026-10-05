@@ -92,6 +92,8 @@ type Server struct {
 	Claim func(ctx context.Context) (bool, error)
 	// DailyBudget is a person's tokens per UTC day; 0 is the package default.
 	DailyBudget int
+	// Movements lists what a day offers for off-plan work.
+	Movements Movements
 
 	queue chan string
 	// open serialises the check for an open job and the job's creation.
@@ -123,6 +125,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/plan", s.dayPlan)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/log", s.dayLog)
 	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
+	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/movements", s.dayMovements)
 	mux.HandleFunc("GET /v1/weeks/{week}/log", s.doc("log"))
 	mux.HandleFunc("PUT /v1/weeks/{week}/log", s.putLog)
 	mux.HandleFunc("POST /v1/jobs", s.createJob)

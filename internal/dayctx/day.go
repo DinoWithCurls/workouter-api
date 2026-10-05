@@ -3,6 +3,7 @@ package dayctx
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -298,6 +299,49 @@ func (c *Context) anchors() map[int]validate.Anchor {
 		}
 		if weeks > 0 {
 			out[d] = validate.Anchor{ID: id, Weeks: weeks}
+		}
+	}
+	return out
+}
+
+// OffPlan is what a day of this type offers beyond its plan: the type's
+// movements plus cardio, which any day offers (a rest day offers cardio only),
+// less what is excluded or blocked for the target week. An open injury limits
+// what he can add the same way it limits what the agent can prescribe.
+func (c *Context) OffPlan(dayType string) []string {
+	want := map[string]bool{"cardio": true}
+	for _, m := range DayMuscles[dayType] {
+		want[m] = true
+	}
+	var blocks []validate.Constraint
+	for _, cs := range c.Constraints() {
+		if cs.Level == validate.LevelBlock && cs.FromWeek <= c.target {
+			blocks = append(blocks, cs)
+		}
+	}
+	var out []string
+	for _, p := range c.lib.Patterns {
+		if !want[p.Muscle] || c.excluded[p.ID] || slices.ContainsFunc(blocks, func(cs validate.Constraint) bool { return cs.Applies(p.ID) }) {
+			continue
+		}
+		out = append(out, p.ID)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Implements is what a movement can be loaded with, in the order the gym
+// profile lists them.
+func (c *Context) Implements(patternID string) []string { return c.gym.Movements[patternID] }
+
+// Limits is the open issues and holds that limit a movement in the target week
+// without removing it, each as its id and level, so the app can say why a load
+// is held.
+func (c *Context) Limits(patternID string) []validate.Constraint {
+	var out []validate.Constraint
+	for _, cs := range c.Constraints() {
+		if cs.Level != validate.LevelBlock && cs.FromWeek <= c.target && cs.Applies(patternID) {
+			out = append(out, cs)
 		}
 	}
 	return out
