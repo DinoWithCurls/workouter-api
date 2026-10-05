@@ -46,6 +46,12 @@ type Completer interface {
 // later day would be refused the same way.
 var ErrCap = errors.New("token cap reached")
 
+// ErrNotConverged is a day whose submits kept failing the checks.
+var ErrNotConverged = errors.New("no submit passed the checks")
+
+// ErrNoCandidates is a day no movement can fill.
+var ErrNoCandidates = errors.New("no candidate movements")
+
 // tpm is the free tier's gate: prompt plus max_completion_tokens, checked
 // before the model runs.
 const tpm = 8000
@@ -105,7 +111,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 	var out Day
 	movements, implements := a.Week.Candidates(day)
 	if len(movements) == 0 {
-		return out, fmt.Errorf("day %d: no candidate movements", day)
+		return out, fmt.Errorf("day %d: %w", day, ErrNoCandidates)
 	}
 	// The day's facts go in the first message. Every day needs all of them, so
 	// a turn spent fetching them would buy nothing and cost the whole prompt
@@ -212,7 +218,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		// converging, and every further turn re-sends the whole conversation.
 		if k := refusalKey(findings); k != "" && k == lastRefusal {
 			out.Messages = msgs
-			return out, fmt.Errorf("day %d: refused twice for the same thing (%s); stopping", day, k)
+			return out, fmt.Errorf("day %d: refused twice for the same thing (%s); stopping: %w", day, k, ErrNotConverged)
 		} else {
 			lastRefusal = k
 		}
@@ -221,7 +227,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			groq.Message{Role: "tool", ToolCallID: call.ID, Content: result})
 	}
 	out.Messages = msgs
-	return out, fmt.Errorf("day %d: no accepted submit in %d turns", day, maxTurns)
+	return out, fmt.Errorf("day %d: no accepted submit in %d turns: %w", day, maxTurns, ErrNotConverged)
 }
 
 // run executes one tool call and returns what goes back to the model.
@@ -372,7 +378,7 @@ func estimate(msgs []groq.Message, toolTok int) int {
 func FirstTurn(w Week, day int, decided []model.PlanDay) (sent, left int, err error) {
 	movements, implements := w.Candidates(day)
 	if len(movements) == 0 {
-		return 0, 0, fmt.Errorf("day %d: no candidate movements", day)
+		return 0, 0, fmt.Errorf("day %d: %w", day, ErrNoCandidates)
 	}
 	dayCtx, err := w.DayContext(day, decided)
 	if err != nil {

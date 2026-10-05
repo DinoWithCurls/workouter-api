@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,25 +168,10 @@ func (s *Server) week(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	var plan *model.Plan
-	var log *model.Log
-	for _, kind := range []string{"plan", "log"} {
-		raw, _, err := s.Store.WeekDoc(ctx, week, kind)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		into := any(&plan)
-		if kind == "log" {
-			into = &log
-		}
-		if err := json.Unmarshal(raw, into); err != nil {
-			s.fail(w, fmt.Errorf("week %d %s: %w", week, kind, err))
-			return
-		}
+	plan, _, log, err := s.weekDocs(ctx, week)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	var job *planning
 	open, ok, err := s.Store.OpenJob(ctx, PersonID)
@@ -245,4 +231,31 @@ func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeCode(w, http.StatusNotFound, "not_found", fmt.Sprintf("week %d day %d has no plan", week, day))
+}
+
+// weekDocs is a week's plan, where it came from, and its log; nil where there
+// is none.
+func (s *Server) weekDocs(ctx context.Context, week int) (*model.Plan, string, *model.Log, error) {
+	var plan *model.Plan
+	var log *model.Log
+	source := ""
+	for _, kind := range []string{"plan", "log"} {
+		raw, src, err := s.Store.WeekDoc(ctx, week, kind)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, "", nil, err
+		}
+		into := any(&plan)
+		if kind == "log" {
+			into = &log
+		} else {
+			source = src
+		}
+		if err := json.Unmarshal(raw, into); err != nil {
+			return nil, "", nil, fmt.Errorf("week %d %s: %w", week, kind, err)
+		}
+	}
+	return plan, source, log, nil
 }

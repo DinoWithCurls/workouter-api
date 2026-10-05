@@ -73,7 +73,7 @@ func (m *memStore) Person(context.Context, string) ([]byte, error) {
 	if m.profile != "" {
 		return []byte(m.profile), nil
 	}
-	return []byte(`{"body":{}}`), nil
+	return []byte(sixDays), nil
 }
 func (m *memStore) Phase(context.Context, int) (string, error) {
 	if m.phase != "" {
@@ -131,11 +131,11 @@ func (m *memStore) CreateJob(_ context.Context, j store.Job) error {
 	m.jobs[j.ID] = j
 	return nil
 }
-func (m *memStore) SetJob(_ context.Context, id, status string, spent int, e string) error {
+func (m *memStore) SetJob(_ context.Context, id, status string, spent int, e string, r *store.Reason) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j := m.jobs[id]
-	j.Status, j.Spent, j.Error = status, spent, e
+	j.Status, j.Spent, j.Error, j.Reason = status, spent, e, r
 	m.jobs[id] = j
 	return nil
 }
@@ -169,6 +169,16 @@ func (m *memStore) OpenJob(context.Context, string) (store.Job, bool, error) {
 		}
 	}
 	return open, open.ID != "", nil
+}
+func (m *memStore) JobByKey(_ context.Context, _ string, k string) (store.Job, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, j := range m.jobs {
+		if k != "" && j.IdempotencyKey == k {
+			return j, true, nil
+		}
+	}
+	return store.Job{}, false, nil
 }
 func (m *memStore) SpentSince(context.Context, string, time.Time) (int, error) {
 	m.mu.Lock()
@@ -309,10 +319,10 @@ func TestALogIsCheckedStoredAndIngested(t *testing.T) {
 func TestHisRealWeeksArePlannedOnlyAsBacktests(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
 	m.docs[key(5, "plan")] = doc{`{"week":5,"days":[]}`, "migrated"}
-	if c, _, _ := call(t, srv, "POST", "/v1/weeks/5/generate", "", `{"days":[1]}`); c != 409 {
-		t.Errorf("generate over a real week: %d, want 409", c)
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1]}`); c != 409 {
+		t.Errorf("planning a real week: %d, want 409", c)
 	}
-	c, body, h := call(t, srv, "POST", "/v1/weeks/5/generate", "", `{"days":[1],"backtest":true}`)
+	c, body, h := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1],"backtest":true}`)
 	if c != 202 || body["backtest"] != true || h.Get("Location") == "" {
 		t.Fatalf("backtest: %d %v", c, body)
 	}
@@ -328,14 +338,23 @@ func TestHisRealWeeksArePlannedOnlyAsBacktests(t *testing.T) {
 
 func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
-	for _, bad := range []string{`{"days":[0]}`, `{"days":[8]}`, `{"days":[1,1]}`, `{"days":"x"}`} {
-		if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", bad); c != 400 {
-			t.Errorf("%s: %d, want 400", bad, c)
+	for _, bad := range []string{
+		`{"kind":"plan","week":7,"days":[0]}`, `{"kind":"plan","week":7,"days":[8]}`,
+		`{"kind":"plan","week":7,"days":[1,1]}`, `{"kind":"plan","week":7,"days":"x"}`,
+		`{"kind":"plan","week":7,"days":[7]}`, // the rest day
+		`{"kind":"plan","week":0}`, `{"kind":"other","week":7}`, `{"week":7}`, `{"kind":"plan","week":7,"extra":1}`,
+	} {
+		if c, out, _ := call(t, srv, "POST", "/v1/jobs", "", bad); c != 400 || out["code"] != "invalid" {
+			t.Errorf("%s: %d %v, want 400 invalid", bad, c, out)
 		}
 	}
-	c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", "")
-	if c != 202 {
-		t.Fatalf("generate with no body: %d %v", c, body)
+	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`)
+	if c != 202 || body["kind"] != "plan" {
+		t.Fatalf("a job with no days named: %d %v", c, body)
+	}
+	// No days named is every training day: the six of the split, not the rest day.
+	if days := body["days"].([]any); len(days) != 6 {
+		t.Errorf("days resolved to %v, want 1-6", days)
 	}
 	id := body["id"].(string)
 	<-p.runs
@@ -346,12 +365,17 @@ func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
 	}
 
 	p.err = errors.New("groq: 503")
-	_, body, _ = call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`)
+	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`)
 	id = body["id"].(string)
 	<-p.runs
 	waitFor(t, func() bool { return m.status(id) == "failed" })
-	if _, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", ""); body["job"].(map[string]any)["error"] != "groq: 503" {
-		t.Errorf("failed job does not say why: %v", body)
+	_, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", "")
+	job := body["job"].(map[string]any)
+	if job["error"] != "groq: 503" {
+		t.Errorf("failed job does not keep the error: %v", body)
+	}
+	if r, _ := job["reason"].(map[string]any); r == nil || r["code"] != "internal" || r["text"] == "" {
+		t.Errorf("failed job does not say why in words: %v", job["reason"])
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/jobs/nope", "", ""); c != 404 {
 		t.Errorf("unknown job: %d", c)
@@ -425,22 +449,22 @@ func TestAProfileMustReadTheWayTheAgentReadsIt(t *testing.T) {
 func TestOnlyOneJobIsOpenAtATime(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
 	p.done = make(chan map[int]bool) // Run blocks until the test reads
-	c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`)
+	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`)
 	if c != 202 {
 		t.Fatalf("first: %d %v", c, body)
 	}
 	id := body["id"].(string)
 	<-p.runs
-	if c, body, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`); c != 200 || body["id"] != id {
+	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`); c != 200 || body["id"] != id {
 		t.Errorf("the same request again: %d %v, want 200 and job %s", c, body, id)
 	}
-	if c, _, h := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`); c != 409 || h.Get("Location") != "/v1/jobs/"+id {
+	if c, _, h := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 409 || h.Get("Location") != "/v1/jobs/"+id {
 		t.Errorf("another request while one is open: %d %s, want 409 pointing at %s", c, h.Get("Location"), id)
 	}
 	<-p.done
 	waitFor(t, func() bool { return m.status(id) == "done" })
 	p.done = nil
-	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[2]}`); c != 202 {
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 202 {
 		t.Errorf("after the job finished: %d", c)
 	}
 }
@@ -448,17 +472,17 @@ func TestOnlyOneJobIsOpenAtATime(t *testing.T) {
 func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
 	m, _, srv, _ := setup(t, "")
 	m.spent = DailyBudget - firstTurn + 1
-	c, body, h := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`)
+	c, body, h := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`)
 	if c != 429 || h.Get("Retry-After") == "" || body["resetsAt"] == nil {
 		t.Errorf("budget used: %d %v retry-after %q", c, body, h.Get("Retry-After"))
 	}
 	m.spent = 0
 	m.attempts[key(7, itoa(1))] = Regenerates
-	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1]}`); c != 429 {
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`); c != 429 {
 		t.Errorf("day planned %d times today: %d, want 429", Regenerates, c)
 	}
 	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
-	if c, _, _ := call(t, srv, "POST", "/v1/weeks/7/generate", "", `{"days":[1],"backtest":true}`); c != 202 {
+	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"backtest":true}`); c != 202 {
 		t.Errorf("a backtest is not a regeneration: %d", c)
 	}
 }

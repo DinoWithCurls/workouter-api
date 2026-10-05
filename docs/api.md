@@ -14,8 +14,8 @@ person (`default`). A second user would be a second token mapped to a `user_id` 
 tables; no route changes, so a client written against this contract keeps working.
 
 Errors are always `{"error": "<what went wrong, in words>"}` with a 4xx or 5xx. The per-day
-routes add a stable `"code"` the app can branch on (`invalid`, `not_found`, `stale`,
-`if_match_required`, `too_large`); the rest gain one as they move to the per-day contract.
+routes and the jobs add a stable `"code"` the app can branch on; the rest gain one as they
+move to the per-day contract.
 A 500 never carries internals; the server log has them.
 
 ## Routes
@@ -32,8 +32,8 @@ A 500 never carries internals; the server log has them.
 | GET | `/v1/weeks/{w}/plan` | the plan, verbatim, in the app's Plan schema. Header `X-Source`. 404 when there is none |
 | GET | `/v1/weeks/{w}/log` | the log, verbatim. 404 when there is none |
 | PUT | `/v1/weeks/{w}/log` | (kept for the file export until the app syncs by day) the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. 413 if a day holds more than 20 exercises, an exercise more than 10 sets, or a day more than 64 KB. Notes are stored as sent; the history keeps 500 characters of each, cleaned of control characters and chat-format markers, and shows the model 200 in quotes. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
-| POST | `/v1/weeks/{w}/generate` | body `{"days":[1]}` (or `{}` for every training day the plan does not have yet). **202** with the job; `Location: /v1/jobs/{id}`. 409 if `{w}` is a week that was actually trained (its plan is never overwritten; `"backtest":true` plans it without writing). **One open job per person:** the same request while it runs gets that job back (200); a different one gets 409 with the open job and its `Location`. **429** with `Retry-After` and `resetsAt` when today's token budget (60,000 a UTC day) is used, or a day of the week was already planned 3 times today (backtests excepted) |
-| GET | `/v1/jobs/{id}` | `{"job":{id, week, days, status, spent, error}, "days":[{day, accepted, plan, tokens, error}]}`. `status`: `queued`, `running`, `done`, `failed` |
+| POST | `/v1/jobs` | body `{"kind":"plan","week":8,"days":[1]}`; `days` omitted is every training day with neither a plan nor logged sets (a backtest: every training day). Send an `Idempotency-Key` header (printable ASCII, up to 200 characters): the same key again returns the job it started (200), whatever became of it; the same key with a different body is 422 `idempotency_mismatch`. **202** with the job and `Location: /v1/jobs/{id}`. 400 `invalid` for a day that is not a training day of the schedule (a rest day) or is listed twice. 409 `day_has_logs` for a day with logged sets (never planned again; add off-plan instead), `real_week` for a week that was trained (plan it with `"backtest":true`, which never writes), `nothing_to_plan`, or `job_open`: **one open job per person**, and asking for days the open job already has returns it (200). **429** with `Retry-After` and `resetsAt`: `daily_budget` (60,000 tokens a UTC day) or `rate_limited` (a day planned 3 times today; backtests excepted). 503 `busy` when the queue is full |
+| GET | `/v1/jobs/{id}` | `{"job":{id, kind, week, days, backtest, status, spent, error, reason}, "days":[{day, accepted, plan, tokens, error, reason}]}`. `status`: `queued`, `running`, `done` (ran to the end; each day says whether it was accepted), `failed` (stopped early). `reason` is `{code, text, retryAt}`: `text` is the words to show, `retryAt` when trying again can work. Codes: `checks`, `token_cap`, `daily_budget`, `model_limit`, `model_error`, `no_movements`, `not_stored`, `day_has_logs` (sets were logged while the job waited), `stopped`, `busy`, `internal`. `error` is the technical record |
 | GET | `/v1/profile` | the profile document |
 | PUT | `/v1/profile` | replaces the profile. Refused (400) unless it reads the way the agent reads it; an unknown top-level key is refused, not dropped. 413 over 32 KB or with any text field over 2,000 characters; 422 if it would make a day's first request too big to send (the profile goes whole into every turn). **Every replaced version is kept** (`person_history`), and a re-seed from the profile file no longer overwrites it |
 
@@ -46,15 +46,17 @@ The agent plans **one day per conversation**. A job plans the
 days it was given, in order, and **each accepted day is in the week's plan the
 moment it is accepted**. The app's flow:
 
-1. `POST /v1/weeks/7/generate {"days":[1]}` when the user opens day 1 (or `{}` for
-   the whole week at once).
-2. Poll `GET /v1/jobs/{id}` every few seconds. A clean day takes one model turn,
-   ~20-40 s including Groq's rate limiting; a day with a repair, about twice that.
-3. When the day shows `accepted: true`, `GET /v1/weeks/7/plan` has it.
-   A day with `accepted: false` has an `error` that says why (a check it could
-   not satisfy, or the token cap). A job that runs out of today's budget, or
-   meets the model's own daily limit, stops there and its `error` says which
-   and when it resets; a rate limit is waited out only up to a minute.
+1. `POST /v1/jobs {"kind":"plan","week":8,"days":[1]}` with a fresh `Idempotency-Key`
+   when the user asks for day 1 (omit `days` for the whole week). On a dropped
+   connection, send the same request with the same key.
+2. Poll `GET /v1/jobs/{id}` while it is `queued` or `running`: every 2 s for the
+   first 20 s, then every 5 s. A clean day takes one model turn, ~20-40 s
+   including Groq's rate limiting; a day with a repair, about twice that.
+3. When the day shows `accepted: true`, `GET /v1/weeks/8/days/1/plan` has it.
+   A day with `accepted: false` has a `reason` to show. A job that runs out of
+   today's budget, or meets the model's own daily limit, stops there with a
+   `reason` whose `retryAt` says when; a rate limit is waited out only up to a
+   minute.
 
 One worker runs jobs one at a time (the free tier is one conversation at a
 time). Only one process calls the model per Groq key: the server holds a lock
@@ -62,8 +64,9 @@ in Postgres for its key, and `cmd/agent` or `cmd/eval` on the same key and
 database refuses to start while it does (and the server's jobs wait while one
 of them runs). A deployed server has a key of its own. A job survives a server restart and does not redo days it had finished.
 
-Replacing a day that already has logged sets does not touch the log: logs and
-plans are separate documents.
+A day with logged sets is never planned again, so its logged entries never lose
+the slots they filled. If sets arrive while a job waits, the job leaves that day
+alone (`day_has_logs`).
 
 ## What a client does with it
 
