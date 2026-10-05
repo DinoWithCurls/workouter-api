@@ -85,7 +85,8 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			}
 			all = append(all, e)
 		}
-		sort.Slice(all, func(i, j int) bool {
+		// Stable, so two exposures on one day keep the order they were logged in.
+		sort.SliceStable(all, func(i, j int) bool {
 			if all[i].Week != all[j].Week {
 				return all[i].Week < all[j].Week
 			}
@@ -139,7 +140,7 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			}
 
 			diff := last.Difficulty
-			incomplete := false
+			incomplete := last.Incomplete
 			if diff == "couldn't complete" {
 				// An outcome wearing a difficulty. The CHECK on this column
 				// only knows easy/moderate/hard, so the outcome is kept in

@@ -101,8 +101,11 @@ type Log struct {
 }
 
 type LogDay struct {
-	DayNumber int           `json:"dayNumber"`
-	Exercises []LogExercise `json:"exercises"`
+	DayNumber int    `json:"dayNumber"`
+	LoggedAt  string `json:"loggedAt,omitempty"`
+	// BodyweightKg is what he weighed that day, when the app asked.
+	BodyweightKg *float64      `json:"bodyweightKg,omitempty"`
+	Exercises    []LogExercise `json:"exercises"`
 	// Notes is day-level free text. The load-drop classifier keys on the note,
 	// so this is infrastructure, not a nicety: without it every drop
 	// classifies as "nothing said".
@@ -110,6 +113,9 @@ type LogDay struct {
 }
 
 type LogExercise struct {
+	// SlotID is the plan slot this entry filled. Empty on an off-plan entry,
+	// and on logs from before slots, which are matched to the plan by movement.
+	SlotID         string      `json:"slotId,omitempty"`
 	PatternID      string      `json:"patternId"`
 	SetsLogged     []LoggedSet `json:"setsLogged"`
 	TargetSets     int         `json:"targetSets,omitempty"`
@@ -129,6 +135,9 @@ type LogExercise struct {
 	// guessed target in the same field as a prescribed one would make the
 	// generator read a guess as a prescription.
 	Unplanned bool `json:"unplanned,omitempty"`
+	// Outcome is completed, incomplete or skipped. Logs from before it carry
+	// "couldn't complete" in Difficulty instead.
+	Outcome string `json:"outcome,omitempty"`
 }
 
 type LoggedSet struct {

@@ -30,6 +30,8 @@ type Exposure struct {
 	// different one is tapped. Empty when neither said.
 	Implement string
 	Skipped   bool
+	// Incomplete is an entry logged with the outcome "incomplete".
+	Incomplete bool
 }
 
 // Movement is every exposure to one movement, oldest first.
@@ -41,73 +43,73 @@ type Movement struct {
 // Build walks plans and logs together. The plan supplies the target, the log
 // supplies what happened; an exercise that was planned and never logged is
 // carried as skipped rather than dropped, because a movement that keeps being
-// skipped is information the agent should act on.
+// skipped is information the agent should act on. Whatever was logged is
+// history, planned or not, on a day with a plan or without one.
 func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Movement {
 	byID := map[string]*Movement{}
-	get := func(id string) *Movement {
-		if m, ok := byID[id]; ok {
-			return m
+	add := func(id string, e Exposure) {
+		m, ok := byID[id]
+		if !ok {
+			m = &Movement{PatternID: id}
+			byID[id] = m
 		}
-		m := &Movement{PatternID: id}
-		byID[id] = m
-		return m
+		m.Exposures = append(m.Exposures, e)
 	}
 
-	for _, w := range load.SortedWeeks(plans) {
+	weeks := map[int]bool{}
+	for w := range plans {
+		weeks[w] = true
+	}
+	for w := range logs {
+		weeks[w] = true
+	}
+	for _, w := range load.SortedWeeks(weeks) {
 		if upToWeek > 0 && w > upToWeek {
 			continue
 		}
-		plan := plans[w]
 		lg, hasLog := logs[w]
-		for _, pd := range plan.Days {
-			logged := map[string]model.LogExercise{}
-			if hasLog {
-				for _, ld := range lg.Days {
-					if ld.DayNumber != pd.DayNumber {
-						continue
-					}
-					for _, le := range ld.Exercises {
-						logged[le.PatternID] = le
-					}
-				}
-			}
+		planDays := map[int]model.PlanDay{}
+		for _, pd := range plans[w].Days {
+			planDays[pd.DayNumber] = pd
+		}
+		logDays := map[int][]model.LogExercise{}
+		for _, ld := range lg.Days {
+			logDays[ld.DayNumber] = append(logDays[ld.DayNumber], ld.Exercises...)
+		}
+		days := map[int]bool{}
+		for d := range planDays {
+			days[d] = true
+		}
+		for d := range logDays {
+			days[d] = true
+		}
+		for _, d := range load.SortedWeeks(days) {
+			pd, entries := planDays[d], logDays[d]
+			used := make([]bool, len(entries))
 			for _, pe := range pd.Exercises {
-				le, ok := logged[pe.PatternID]
-				if !ok || len(le.SetsLogged) == 0 {
+				i := match(pe, entries, used)
+				if i < 0 || entries[i].Outcome == "skipped" || len(entries[i].SetsLogged) == 0 {
 					// A week with no log at all is not a week of skipped
 					// sessions — it simply has not happened yet.
 					if hasLog {
-						get(pe.PatternID).Exposures = append(get(pe.PatternID).Exposures, Exposure{
-							Week: w, Day: pd.DayNumber, Prescribed: pe.TargetWeightKg, Skipped: true,
-						})
+						add(pe.PatternID, Exposure{Week: w, Day: d, Prescribed: pe.TargetWeightKg, Skipped: true})
 					}
 					continue
 				}
-				ex := Exposure{
-					Week: w, Day: pd.DayNumber,
-					WeightKg:   carried(le.SetsLogged),
-					Reps:       reps(le.SetsLogged),
-					Difficulty: le.Difficulty,
-					Notes:      le.Notes,
-					Implement:  le.Implement,
-				}
+				used[i] = true
+				ex := exposure(w, d, entries[i])
 				if ex.Implement == "" {
 					ex.Implement = pe.Implement
 				}
 				if !sameLoad(ex.WeightKg, pe.TargetWeightKg) {
 					ex.Prescribed = pe.TargetWeightKg
 				}
-				get(pe.PatternID).Exposures = append(get(pe.PatternID).Exposures, ex)
+				add(pe.PatternID, ex)
 			}
-			// Anything logged that the plan did not prescribe is kept, not
-			// dropped.
-			for id, le := range logged {
-				if !plannedIn(pd, id) && len(le.SetsLogged) > 0 {
-					get(id).Exposures = append(get(id).Exposures, Exposure{
-						Week: w, Day: pd.DayNumber,
-						WeightKg: carried(le.SetsLogged), Reps: reps(le.SetsLogged),
-						Difficulty: le.Difficulty, Notes: le.Notes, Implement: le.Implement,
-					})
+			// Anything logged that no slot took is kept, not dropped.
+			for i, le := range entries {
+				if !used[i] && le.Outcome != "skipped" && len(le.SetsLogged) > 0 {
+					add(le.PatternID, exposure(w, d, le))
 				}
 			}
 		}
@@ -121,13 +123,35 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 	return out
 }
 
-func plannedIn(d model.PlanDay, id string) bool {
-	for _, e := range d.Exercises {
-		if e.PatternID == id {
-			return true
+// match is the entry that filled a plan slot, or -1: the entry carrying the
+// slot's id, else, for logs from before slots, the last unclaimed entry of the
+// same movement without an id.
+func match(pe model.PlanExercise, entries []model.LogExercise, used []bool) int {
+	if pe.SlotID != "" {
+		for i, le := range entries {
+			if !used[i] && le.SlotID == pe.SlotID {
+				return i
+			}
 		}
 	}
-	return false
+	for i := len(entries) - 1; i >= 0; i-- {
+		if !used[i] && entries[i].SlotID == "" && entries[i].PatternID == pe.PatternID {
+			return i
+		}
+	}
+	return -1
+}
+
+func exposure(week, day int, le model.LogExercise) Exposure {
+	return Exposure{
+		Week: week, Day: day,
+		WeightKg:   carried(le.SetsLogged),
+		Reps:       reps(le.SetsLogged),
+		Difficulty: le.Difficulty,
+		Notes:      le.Notes,
+		Implement:  le.Implement,
+		Incomplete: le.Outcome == "incomplete",
+	}
 }
 
 // carried is the load the working sets were done at: the modal weight, not the

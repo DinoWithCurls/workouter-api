@@ -52,6 +52,9 @@ type Store interface {
 	Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error)
 	Phase(ctx context.Context, week int) (string, error)
 	LastAttempts(ctx context.Context, personID string, week int) (map[int]bool, error)
+	MovementIDs(ctx context.Context) (map[string]bool, error)
+	DayLog(ctx context.Context, week, day int) (json.RawMessage, string, error)
+	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -118,6 +121,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/weeks/{week}", s.week)
 	mux.HandleFunc("GET /v1/weeks/{week}/plan", s.doc("plan"))
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/plan", s.dayPlan)
+	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/log", s.dayLog)
+	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
 	mux.HandleFunc("GET /v1/weeks/{week}/log", s.doc("log"))
 	mux.HandleFunc("PUT /v1/weeks/{week}/log", s.putLog)
 	mux.HandleFunc("POST /v1/weeks/{week}/generate", s.generate)
