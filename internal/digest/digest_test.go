@@ -69,6 +69,14 @@ func TestOffPlanWorkIsHistory(t *testing.T) {
 	if n := len(got["cable_crunch"]); n != 2 {
 		t.Errorf("cable_crunch: %d exposures, want 2", n)
 	}
+	for _, e := range got["cable_crunch"] {
+		if !e.OffPlan {
+			t.Errorf("cable_crunch w%dd%d not marked off-plan", e.Week, e.Day)
+		}
+	}
+	if e := got["seated_chest_press"]; len(e) != 1 || e[0].OffPlan {
+		t.Errorf("the planned exposure: %+v", e)
+	}
 	if e := got["elliptical"]; len(e) != 1 || e[0].Day != 7 {
 		t.Errorf("elliptical on the rest day: %+v", e)
 	}

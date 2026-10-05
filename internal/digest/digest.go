@@ -32,6 +32,8 @@ type Exposure struct {
 	Skipped   bool
 	// Incomplete is an entry logged with the outcome "incomplete".
 	Incomplete bool
+	// OffPlan is work no plan slot asked for.
+	OffPlan bool
 }
 
 // Movement is every exposure to one movement, oldest first.
@@ -109,7 +111,9 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 			// Anything logged that no slot took is kept, not dropped.
 			for i, le := range entries {
 				if !used[i] && le.Outcome != "skipped" && len(le.SetsLogged) > 0 {
-					add(le.PatternID, exposure(w, d, le))
+					ex := exposure(w, d, le)
+					ex.OffPlan = true
+					add(le.PatternID, ex)
 				}
 			}
 		}

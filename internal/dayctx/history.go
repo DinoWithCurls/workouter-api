@@ -106,6 +106,10 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			if g.Incomplete {
 				b.WriteString(" couldn't complete")
 			}
+			// Plain words, so the legend (sent on every request) needs no entry.
+			if g.OffPlan {
+				b.WriteString(" off-plan")
+			}
 			if g.Dropped {
 				b.WriteString(" dropped")
 			}
