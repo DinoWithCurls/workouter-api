@@ -85,9 +85,11 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	if c.gym, err = s.DB.GymProfile(ctx); err != nil {
 		return nil, fmt.Errorf("gym profile: %w", err)
 	}
-	raw, err := s.DB.Person(ctx, personID)
-	if err != nil {
-		return nil, err
+	raw := s.Profile
+	if raw == nil {
+		if raw, err = s.DB.Person(ctx, personID); err != nil {
+			return nil, err
+		}
 	}
 	if c.person, err = Person(raw, targetWeek); err != nil {
 		return nil, err

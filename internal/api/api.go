@@ -19,8 +19,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"workouter-api/internal/dayctx"
@@ -45,7 +47,22 @@ type Store interface {
 	SetJob(ctx context.Context, id, status string, spent int, errText string) error
 	Job(ctx context.Context, id string) (store.Job, []store.JobDay, error)
 	PendingJobs(ctx context.Context) ([]string, error)
+	OpenJob(ctx context.Context, personID string) (store.Job, bool, error)
+	SpentSince(ctx context.Context, personID string, since time.Time) (int, error)
+	Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error)
 }
+
+// The limits on what one person can make the model spend. Groq's free tier is
+// 200,000 tokens a day for the whole account; a clean day costs ~5.5k.
+const (
+	// DailyBudget is a person's tokens per UTC day: about two weeks of
+	// planning, so a looping client or a leaked token spends at most this.
+	DailyBudget = 60000
+	// Regenerates is how often one day of a week may be planned per UTC day.
+	Regenerates = 3
+	// firstTurn is what a day's first request may take: the gate.
+	firstTurn = 8000
+)
 
 // Planner runs the agent for a job. It records each day as it goes, so a job
 // that fails on day 3 has kept days 1 and 2. done is the days this job
@@ -62,8 +79,32 @@ type Server struct {
 	// Token, when set, is required as "Authorization: Bearer <token>" on /v1.
 	Token string
 	Log   *slog.Logger
+	// CheckProfile, when set, refuses a profile that would make a day's first
+	// request too big to send: the profile goes whole into every turn.
+	CheckProfile func(ctx context.Context, raw []byte) error
+	// Claim, when set, must return true before the worker runs a job: this
+	// process owns model calls (store.ClaimModel). Until it does, jobs queue.
+	Claim func(ctx context.Context) (bool, error)
+	// DailyBudget is a person's tokens per UTC day; 0 is the package default.
+	DailyBudget int
 
 	queue chan string
+	// open serialises the check for an open job and the job's creation.
+	open sync.Mutex
+}
+
+func (s *Server) dailyBudget() int {
+	if s.DailyBudget > 0 {
+		return s.DailyBudget
+	}
+	return DailyBudget
+}
+
+// today is the start of the UTC day budgets count from, and tomorrow is when
+// they reset.
+func today(now time.Time) (start, reset time.Time) {
+	start = now.UTC().Truncate(24 * time.Hour)
+	return start, start.Add(24 * time.Hour)
 }
 
 // Handler is every route, with logging and auth around it.
@@ -98,7 +139,22 @@ func (s *Server) Start(ctx context.Context) error {
 	return nil
 }
 
+// claimWait is how often a worker without the model asks again.
+var claimWait = 30 * time.Second
+
 func (s *Server) work(ctx context.Context) {
+	for s.Claim != nil {
+		ok, err := s.Claim(ctx)
+		if ok {
+			break
+		}
+		s.Log.Warn("model not claimed; jobs wait", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(claimWait):
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -180,9 +236,25 @@ func (s *Server) doc(kind string) http.HandlerFunc {
 	}
 }
 
-// maxBody is far above a real week's log (~20 KB) and far below anything that
+// maxBody is far above a real week's log (~10 KB) and far below anything that
 // could hurt.
 const maxBody = 1 << 20
+
+// What one logged day may hold. A real day is ~1.6 KB, at most 7 exercises of
+// at most 4 sets. A bigger one is a broken client, and every byte of it would
+// be read back on every planning turn.
+const (
+	maxDayBytes   = 64 << 10
+	maxDayEntries = 20
+	maxEntrySets  = 10
+)
+
+// What a profile may hold. The real one is ~10 KB, its longest field 959
+// characters, and the whole of it is sent on every turn.
+const (
+	maxProfile = 32 << 10
+	maxField   = 2000
+)
 
 func (s *Server) putLog(w http.ResponseWriter, r *http.Request) {
 	week, ok := weekParam(w, r)
@@ -206,6 +278,10 @@ func (s *Server) putLog(w http.ResponseWriter, r *http.Request) {
 	for _, d := range l.Days {
 		if d.DayNumber <= 0 {
 			writeErr(w, http.StatusBadRequest, "a day has no dayNumber")
+			return
+		}
+		if msg := dayTooBig(d); msg != "" {
+			writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("day %d: %s", d.DayNumber, msg))
 			return
 		}
 	}
@@ -234,6 +310,44 @@ func (s *Server) putLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func dayTooBig(d model.LogDay) string {
+	if len(d.Exercises) > maxDayEntries {
+		return fmt.Sprintf("%d exercises; a day holds at most %d", len(d.Exercises), maxDayEntries)
+	}
+	for _, e := range d.Exercises {
+		if len(e.SetsLogged) > maxEntrySets {
+			return fmt.Sprintf("%s has %d sets; an exercise holds at most %d", e.PatternID, len(e.SetsLogged), maxEntrySets)
+		}
+	}
+	if raw, _ := json.Marshal(d); len(raw) > maxDayBytes {
+		return fmt.Sprintf("%d bytes; a day holds at most %d", len(raw), maxDayBytes)
+	}
+	return ""
+}
+
+// longField is the path of the first string longer than max, or "".
+func longField(v any, path string, max int) string {
+	switch x := v.(type) {
+	case string:
+		if len([]rune(x)) > max {
+			return path
+		}
+	case map[string]any:
+		for k, c := range x {
+			if p := longField(c, path+"."+k, max); p != "" {
+				return p
+			}
+		}
+	case []any:
+		for i, c := range x {
+			if p := longField(c, fmt.Sprintf("%s[%d]", path, i), max); p != "" {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 type generateReq struct {
@@ -272,11 +386,54 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, fmt.Sprintf("week %d is a week that was trained; plan it only as a backtest (\"backtest\": true), which never writes to it", week))
 		return
 	}
-	now := time.Now().UTC()
-	j := store.Job{ID: newID(), Week: week, Days: req.Days, Backtest: req.Backtest, Status: "queued", CreatedAt: now, UpdatedAt: now}
-	if j.Days == nil {
-		j.Days = []int{}
+	if req.Days == nil {
+		req.Days = []int{}
 	}
+
+	s.open.Lock()
+	defer s.open.Unlock()
+	// One open job per person. Asking again for what is already planning
+	// gets that job back; asking for something else waits for it.
+	open, ok, err := s.Store.OpenJob(r.Context(), PersonID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if ok {
+		if open.Week == week && open.Backtest == req.Backtest && slices.Equal(open.Days, req.Days) {
+			w.Header().Set("Location", "/v1/jobs/"+open.ID)
+			writeJSON(w, http.StatusOK, open)
+			return
+		}
+		w.Header().Set("Location", "/v1/jobs/"+open.ID)
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a job is already planning; wait for it to finish", "job": open})
+		return
+	}
+	now := time.Now().UTC()
+	start, reset := today(now)
+	spent, err := s.Store.SpentSince(r.Context(), PersonID, start)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if left := s.dailyBudget() - spent; left < firstTurn {
+		tooMany(w, now, reset, fmt.Sprintf("today's planning budget is used: %d of %d tokens spent", spent, s.dailyBudget()))
+		return
+	}
+	if !req.Backtest {
+		for _, d := range req.Days {
+			n, err := s.Store.Attempts(r.Context(), PersonID, week, d, start)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if n >= Regenerates {
+				tooMany(w, now, reset, fmt.Sprintf("week %d day %d was planned %d times today, the most a day allows", week, d, n))
+				return
+			}
+		}
+	}
+	j := store.Job{ID: newID(), PersonID: PersonID, Week: week, Days: req.Days, Backtest: req.Backtest, Status: "queued", CreatedAt: now, UpdatedAt: now}
 	if err := s.Store.CreateJob(r.Context(), j); err != nil {
 		s.fail(w, err)
 		return
@@ -290,6 +447,12 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Location", "/v1/jobs/"+j.ID)
 	writeJSON(w, http.StatusAccepted, j)
+}
+
+// tooMany refuses with 429 and says when the limit resets.
+func tooMany(w http.ResponseWriter, now, reset time.Time, why string) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(reset.Sub(now).Seconds())+1))
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": why, "resetsAt": reset.Format(time.RFC3339)})
 }
 
 func (s *Server) job(w http.ResponseWriter, r *http.Request) {
@@ -321,13 +484,18 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 // an unknown top-level key is refused, not dropped, because a field the agent
 // never sees is a constraint that silently stops holding.
 func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProfile))
 	if err != nil {
-		writeErr(w, http.StatusRequestEntityTooLarge, "body too large or unreadable")
+		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("a profile is at most %d bytes", maxProfile))
 		return
 	}
-	if !json.Valid(raw) {
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
 		writeErr(w, http.StatusBadRequest, "not JSON")
+		return
+	}
+	if p := longField(v, "profile", maxField); p != "" {
+		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("%s is longer than %d characters", p, maxField))
 		return
 	}
 	if _, err := dayctx.Person(raw, 0); err != nil {
@@ -337,6 +505,12 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 	if _, err := dayctx.ExcludedMovements(raw); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
+	}
+	if s.CheckProfile != nil {
+		if err := s.CheckProfile(r.Context(), raw); err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, "profile: "+err.Error())
+			return
+		}
 	}
 	if err := s.Store.PutPerson(r.Context(), PersonID, raw); err != nil {
 		s.fail(w, err)

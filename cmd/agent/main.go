@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -89,6 +90,12 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		key, err := config.APIKey()
 		if err != nil {
 			return err
+		}
+		if ok, err := store.ClaimModel(ctx, conn, key); err != nil || !ok {
+			if err != nil {
+				return err
+			}
+			return errors.New(store.ErrModelOwned)
 		}
 		a.LLM = groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
 	}

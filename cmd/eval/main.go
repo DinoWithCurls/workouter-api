@@ -139,6 +139,12 @@ func run(s settings, dry bool) error {
 		if err != nil {
 			return err
 		}
+		if ok, err := store.ClaimModel(ctx, conn, key); err != nil || !ok {
+			if err != nil {
+				return err
+			}
+			return errors.New(store.ErrModelOwned)
+		}
 		llm := groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
 		for i := 1; i <= s.N; i++ {
 			fmt.Printf("\nrun %d of %d\n", i, s.N)

@@ -149,6 +149,7 @@ func (d *DB) Catalog(ctx context.Context) (json.RawMessage, error) {
 // Job is one request to plan days of a week.
 type Job struct {
 	ID        string    `json:"id"`
+	PersonID  string    `json:"-"`
 	Week      int       `json:"week"`
 	Days      []int     `json:"days"`
 	Backtest  bool      `json:"backtest"`
@@ -170,9 +171,43 @@ type JobDay struct {
 }
 
 func (d *DB) CreateJob(ctx context.Context, j Job) error {
-	_, err := d.Conn.Exec(ctx, `INSERT INTO jobs (id, week, days, backtest) VALUES ($1, $2, $3, $4)`,
-		j.ID, j.Week, j.Days, j.Backtest)
+	_, err := d.Conn.Exec(ctx, `INSERT INTO jobs (id, person_id, week, days, backtest) VALUES ($1, COALESCE(NULLIF($2, ''), 'default'), $3, $4, $5)`,
+		j.ID, j.PersonID, j.Week, j.Days, j.Backtest)
 	return err
+}
+
+// OpenJob is the person's queued or running job, if there is one.
+func (d *DB) OpenJob(ctx context.Context, personID string) (Job, bool, error) {
+	var j Job
+	err := d.Conn.QueryRow(ctx, `
+		SELECT id, person_id, week, days, backtest, status, spent, created_at, updated_at FROM jobs
+		WHERE person_id = $1 AND status IN ('queued', 'running') ORDER BY created_at LIMIT 1`, personID).
+		Scan(&j.ID, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &j.CreatedAt, &j.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return j, false, nil
+	}
+	return j, err == nil, err
+}
+
+// SpentSince is the tokens the person's jobs spent on days written since then.
+// A day is written as soon as it ends, so a running job's finished days count.
+func (d *DB) SpentSince(ctx context.Context, personID string, since time.Time) (int, error) {
+	var n int
+	err := d.Conn.QueryRow(ctx, `
+		SELECT COALESCE(SUM(g.tokens), 0) FROM generated_days g JOIN jobs j ON j.id = g.job_id
+		WHERE j.person_id = $1 AND g.created_at >= $2`, personID, since).Scan(&n)
+	return n, err
+}
+
+// Attempts is how many times a day of a week was planned since then, outside
+// backtests, accepted or not.
+func (d *DB) Attempts(ctx context.Context, personID string, week, day int, since time.Time) (int, error) {
+	var n int
+	err := d.Conn.QueryRow(ctx, `
+		SELECT count(*) FROM generated_days g JOIN jobs j ON j.id = g.job_id
+		WHERE j.person_id = $1 AND NOT j.backtest AND g.week = $2 AND g.day = $3 AND g.created_at >= $4`,
+		personID, week, day, since).Scan(&n)
+	return n, err
 }
 
 func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText string) error {
@@ -184,8 +219,8 @@ func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText s
 func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
 	var j Job
 	var errText *string
-	err := d.Conn.QueryRow(ctx, `SELECT id, week, days, backtest, status, spent, error, created_at, updated_at FROM jobs WHERE id = $1`, id).
-		Scan(&j.ID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &errText, &j.CreatedAt, &j.UpdatedAt)
+	err := d.Conn.QueryRow(ctx, `SELECT id, person_id, week, days, backtest, status, spent, error, created_at, updated_at FROM jobs WHERE id = $1`, id).
+		Scan(&j.ID, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &errText, &j.CreatedAt, &j.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, nil, ErrNotFound
 	}
