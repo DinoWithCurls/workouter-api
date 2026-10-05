@@ -28,7 +28,6 @@ type memStore struct {
 	docs    map[string]doc // "5/plan"
 	jobs    map[string]store.Job
 	days    map[string][]store.JobDay
-	logs    int
 	// spent and attempts are what today's budget checks read.
 	spent    int
 	attempts map[string]int
@@ -61,13 +60,6 @@ func (m *memStore) WeekDoc(_ context.Context, w int, k string) (json.RawMessage,
 		return nil, "", store.ErrNotFound
 	}
 	return json.RawMessage(d.raw), d.source, nil
-}
-func (m *memStore) PutLog(_ context.Context, w int, raw []byte) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.docs[key(w, "log")] = doc{string(raw), "app"}
-	m.logs++
-	return nil
 }
 func (m *memStore) Person(context.Context, string) ([]byte, error) {
 	if m.profile != "" {
@@ -268,51 +260,12 @@ func TestHealthSaysWhenTheDatabaseIsDown(t *testing.T) {
 	}
 }
 
-func TestPlansAreServedVerbatimWithTheirSource(t *testing.T) {
-	m, _, srv, _ := setup(t, "")
-	if c, _, _ := call(t, srv, "GET", "/v1/weeks/7/plan", "", ""); c != 404 {
-		t.Errorf("no plan: %d", c)
-	}
-	m.docs[key(5, "plan")] = doc{`{"week":5,"days":[]}`, "migrated"}
-	c, body, h := call(t, srv, "GET", "/v1/weeks/5/plan", "", "")
-	if c != 200 || body["week"] != float64(5) || h.Get("X-Source") != "migrated" {
-		t.Errorf("plan: %d %v %q", c, body, h.Get("X-Source"))
-	}
+func TestAWeekNumberIsBounded(t *testing.T) {
+	_, _, srv, _ := setup(t, "")
 	for _, bad := range []string{"0", "-1", "x", "9999"} {
-		if c, _, _ := call(t, srv, "GET", "/v1/weeks/"+bad+"/plan", "", ""); c != 400 {
+		if c, _, _ := call(t, srv, "GET", "/v1/weeks/"+bad, "", ""); c != 400 {
 			t.Errorf("week %q: %d, want 400", bad, c)
 		}
-	}
-}
-
-func TestALogIsCheckedStoredAndIngested(t *testing.T) {
-	m, _, srv, ingested := setup(t, "")
-	cases := []struct {
-		body string
-		want int
-	}{
-		{`not json`, 400},
-		{`{"week":6,"days":[]}`, 400},                // path says 7
-		{`{"week":7,"days":[{"dayNumber":0}]}`, 400}, // a day with no number
-		{`{"week":7,"days":[{"dayNumber":1,"exercises":[]}]}`, 200},
-	}
-	for _, tc := range cases {
-		c, body, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", tc.body)
-		if c != tc.want {
-			t.Errorf("%s: %d %v, want %d", tc.body, c, body, tc.want)
-		}
-		if c == 200 {
-			if pains, _ := body["painNotes"].([]any); len(pains) != 1 || !strings.HasPrefix(pains[0].(string), "week 7 ") {
-				t.Errorf("pain notes are not this week's only: %v", body["painNotes"])
-			}
-		}
-	}
-	if m.logs != 1 || *ingested != 1 {
-		t.Errorf("stored %d logs and ingested %d times; only the valid one should count", m.logs, *ingested)
-	}
-	big := `{"week":7,"days":[],"pad":"` + strings.Repeat("x", maxBody) + `"}`
-	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", big); c != 413 {
-		t.Errorf("oversized log: %d, want 413", c)
 	}
 }
 
@@ -487,16 +440,8 @@ func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
 	}
 }
 
-func TestALogDayAndAProfileAreBounded(t *testing.T) {
-	m, _, srv, _ := setup(t, "")
-	sets := strings.TrimSuffix(strings.Repeat(`{"reps":10,"weightKg":20},`, maxEntrySets+1), ",")
-	big := `{"week":7,"days":[{"dayNumber":1,"exercises":[{"patternId":"leg_press","setsLogged":[` + sets + `]}]}]}`
-	if c, body, _ := call(t, srv, "PUT", "/v1/weeks/7/log", "", big); c != 413 {
-		t.Errorf("%d sets in one exercise: %d %v, want 413", maxEntrySets+1, c, body)
-	}
-	if m.logs != 0 {
-		t.Error("a refused log was stored")
-	}
+func TestAProfileIsBounded(t *testing.T) {
+	_, _, srv, _ := setup(t, "")
 	long := `{"body":{"weightKg":90},"holdsNote":"` + strings.Repeat("x", maxField+1) + `"}`
 	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", long); c != 413 || !strings.Contains(body["error"].(string), "profile.holdsNote") {
 		t.Errorf("a field over %d characters: %d %v, want 413 naming it", maxField, c, body)

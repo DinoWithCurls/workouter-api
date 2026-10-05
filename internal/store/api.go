@@ -77,18 +77,6 @@ func (d *DB) archive(ctx context.Context, week int, kind string) error {
 	return err
 }
 
-// PutLog stores the app's export of a week's log, replacing the one before
-// it, which is archived first.
-func (d *DB) PutLog(ctx context.Context, week int, doc []byte) error {
-	if err := d.archive(ctx, week, "log"); err != nil {
-		return err
-	}
-	_, err := d.Conn.Exec(ctx, `
-		INSERT INTO weeks (week, kind, source, doc) VALUES ($1, 'log', 'app', $2::jsonb)
-		ON CONFLICT (week, kind) DO UPDATE SET doc = EXCLUDED.doc, source = 'app'`, week, string(doc))
-	return err
-}
-
 // PutPlanDay stores one accepted day in the week's plan, replacing that day if
 // the plan has it. A migrated plan is a week that was actually trained and is
 // never touched: ErrMigrated.
