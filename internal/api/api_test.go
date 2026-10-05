@@ -37,6 +37,8 @@ type memStore struct {
 	profile string
 	phase   string
 	last    map[int]bool
+	// dayLogs is the stored days, by "week/day".
+	dayLogs map[string]string
 }
 
 func newMem() *memStore {
@@ -81,6 +83,41 @@ func (m *memStore) Phase(context.Context, int) (string, error) {
 }
 func (m *memStore) LastAttempts(context.Context, string, int) (map[int]bool, error) {
 	return m.last, nil
+}
+func (m *memStore) MovementIDs(context.Context) (map[string]bool, error) {
+	return map[string]bool{"leg_press": true, "cable_crunch": true, "seated_chest_press": true, "elliptical": true}, nil
+}
+
+// DayLog and PutDayLog keep the store's rules: a retry is free, a replace
+// needs the current ETag.
+func (m *memStore) DayLog(_ context.Context, w, d int) (json.RawMessage, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	raw, ok := m.dayLogs[key(w, itoa(d))]
+	if !ok {
+		return nil, "", store.ErrNotFound
+	}
+	return json.RawMessage(raw), store.ETag([]byte(raw)), nil
+}
+func (m *memStore) PutDayLog(_ context.Context, w, d int, raw []byte, ifMatch string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dayLogs == nil {
+		m.dayLogs = map[string]string{}
+	}
+	cur, ok := m.dayLogs[key(w, itoa(d))]
+	switch {
+	case !ok && ifMatch != "":
+		return "", false, store.ErrStale
+	case ok && cur == string(raw):
+		return store.ETag(raw), false, nil
+	case ok && ifMatch == "":
+		return "", false, store.ErrNoPrecondition
+	case ok && ifMatch != store.ETag([]byte(cur)):
+		return "", false, store.ErrStale
+	}
+	m.dayLogs[key(w, itoa(d))] = string(raw)
+	return store.ETag(raw), true, nil
 }
 func (m *memStore) PutPerson(_ context.Context, _ string, raw []byte) error {
 	m.mu.Lock()

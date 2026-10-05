@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"workouter-api/internal/model"
@@ -120,21 +119,27 @@ func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model
 	return out
 }
 
-// logState is done when every planned exercise has something logged, partial
-// when anything is logged short of that, and none when nothing is. Entries
-// match the plan by movement until logs carry slot ids.
+// logState is done when every planned exercise has an answer (sets, a cardio
+// block, or an explicit skip), partial when something does short of that, and
+// none when nothing does. An entry answers its slot; one logged before slots
+// answers its movement.
 func logState(pd model.PlanDay, ld model.LogDay) string {
-	did := map[string]bool{}
+	slots, movements := map[string]bool{}, map[string]bool{}
 	for _, e := range ld.Exercises {
-		if len(e.SetsLogged) > 0 || e.CompletedWithoutSets {
-			did[e.PatternID] = true
+		if len(e.SetsLogged) == 0 && !e.CompletedWithoutSets && e.Outcome != "skipped" {
+			continue
+		}
+		if e.SlotID != "" {
+			slots[e.SlotID] = true
+		} else {
+			movements[e.PatternID] = true
 		}
 	}
-	if len(did) == 0 {
+	if len(slots)+len(movements) == 0 {
 		return "none"
 	}
 	for _, e := range pd.Exercises {
-		if !did[e.PatternID] {
+		if !slots[e.SlotID] && !movements[e.PatternID] {
 			return "partial"
 		}
 	}
@@ -217,13 +222,8 @@ type DayPlan struct {
 }
 
 func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
-	week, ok := weekParam(w, r)
+	week, day, ok := weekDayParams(w, r)
 	if !ok {
-		return
-	}
-	day, err := strconv.Atoi(r.PathValue("day"))
-	if err != nil || day < 1 || day > 7 {
-		writeErr(w, http.StatusBadRequest, "day must be a number from 1 to 7")
 		return
 	}
 	raw, source, err := s.Store.WeekDoc(r.Context(), week, "plan")
@@ -244,5 +244,5 @@ func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeErr(w, http.StatusNotFound, fmt.Sprintf("week %d day %d has no plan", week, day))
+	writeCode(w, http.StatusNotFound, "not_found", fmt.Sprintf("week %d day %d has no plan", week, day))
 }

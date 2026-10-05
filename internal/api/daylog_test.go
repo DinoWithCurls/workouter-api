@@ -1,0 +1,156 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"workouter-api/internal/model"
+)
+
+func callH(t *testing.T, srv *httptest.Server, method, path, body string, h map[string]string) (int, map[string]any, http.Header) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	for k, v := range h {
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out, res.Header
+}
+
+const plan8 = `{"week":8,"days":[{"dayNumber":1,"label":"Legs","exercises":[
+	{"slotId":"s1","patternId":"leg_press","targetSets":3,"targetReps":"8-10","targetWeightKg":100},
+	{"slotId":"s2","patternId":"leg_press","targetSets":2,"targetReps":"12-15","targetWeightKg":80}]}]}`
+
+const day1 = `{"day":1,"loggedAt":"2026-10-05T18:00:00Z","bodyweightKg":91,"entries":[
+	{"slotId":"s1","patternId":"leg_press","implement":"plate_loaded","sets":[{"weightKg":100,"reps":10},{"weightKg":100,"reps":9}],"outcome":"completed","difficulty":"moderate","performedOrder":1},
+	{"slotId":null,"patternId":"cable_crunch","sets":[{"weightKg":20,"reps":15}],"outcome":"completed","performedOrder":2}]}`
+
+func TestADayLogRoundTrips(t *testing.T) {
+	m, _, srv, ingested := setup(t, "")
+	m.docs[key(8, "plan")] = doc{plan8, "generated"}
+
+	if c, out, _ := call(t, srv, "GET", "/v1/weeks/8/days/1/log", "", ""); c != 404 || out["code"] != "not_found" {
+		t.Errorf("before: %d %v", c, out)
+	}
+	c, out, h := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", day1)
+	if c != 200 || out["changed"] != true || h.Get("ETag") == "" || *ingested != 1 {
+		t.Fatalf("put: %d %v etag %q ingested %d", c, out, h.Get("ETag"), *ingested)
+	}
+	tag := h.Get("ETag")
+
+	// What is stored is what ingest reads: the slot, the outcome, off-plan.
+	var stored model.LogDay
+	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
+	if e := stored.Exercises; len(e) != 2 || e[0].SlotID != "s1" || e[0].Outcome != "completed" || e[0].Unplanned || !e[1].Unplanned || e[1].SlotID != "" {
+		t.Errorf("stored: %+v", stored)
+	}
+
+	c, out, h = call(t, srv, "GET", "/v1/weeks/8/days/1/log", "", "")
+	if c != 200 || h.Get("ETag") != tag {
+		t.Fatalf("get: %d etag %q want %q", c, h.Get("ETag"), tag)
+	}
+	entries := out["entries"].([]any)
+	if e := entries[0].(map[string]any); e["slotId"] != "s1" || e["outcome"] != "completed" {
+		t.Errorf("entry 0: %v", e)
+	}
+	if e := entries[1].(map[string]any); e["slotId"] != nil {
+		t.Errorf("entry 1 should be off-plan: %v", e)
+	}
+
+	// A retry of the same request: no ETag needed, nothing re-ingested.
+	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", day1); c != 200 || out["changed"] != false || *ingested != 1 {
+		t.Errorf("retry: %d %v ingested %d", c, out, *ingested)
+	}
+
+	changed := strings.Replace(day1, `"reps":9`, `"reps":10`, 1)
+	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", changed); c != 428 || out["code"] != "if_match_required" {
+		t.Errorf("blind replace: %d %v", c, out)
+	}
+	if c, out, _ := callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", changed, map[string]string{"If-Match": `"old"`}); c != 412 || out["code"] != "stale" {
+		t.Errorf("stale replace: %d %v", c, out)
+	}
+	c, _, h = callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", changed, map[string]string{"If-Match": tag})
+	if c != 200 || h.Get("ETag") == tag || *ingested != 2 {
+		t.Errorf("replace: %d etag %q ingested %d", c, h.Get("ETag"), *ingested)
+	}
+}
+
+func TestADayLogIsChecked(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	m.docs[key(8, "plan")] = doc{plan8, "generated"}
+	entry := func(s string) string { return `{"day":1,"entries":[` + s + `]}` }
+	for name, body := range map[string]string{
+		"day differs":       `{"day":2,"entries":[]}`,
+		"unknown field":     `{"day":1,"entries":[],"mood":"ok"}`,
+		"unknown movement":  entry(`{"slotId":null,"patternId":"moon_press","sets":[],"outcome":"completed"}`),
+		"no outcome":        entry(`{"slotId":null,"patternId":"leg_press","sets":[]}`),
+		"outcome in diff":   entry(`{"slotId":null,"patternId":"leg_press","sets":[],"outcome":"completed","difficulty":"couldn't complete"}`),
+		"skipped with sets": entry(`{"slotId":"s1","patternId":"leg_press","sets":[{"weightKg":100,"reps":10}],"outcome":"skipped"}`),
+		"not a slot":        entry(`{"slotId":"s9","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
+		"slot twice":        entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
+		"slot's movement":   entry(`{"slotId":"s1","patternId":"cable_crunch","sets":[],"outcome":"skipped"}`),
+		"negative reps":     entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":100,"reps":-1}],"outcome":"completed"}`),
+		"absurd weight":     entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":5000,"reps":1}],"outcome":"completed"}`),
+	} {
+		c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", body)
+		if c != 400 || out["code"] != "invalid" {
+			t.Errorf("%s: %d %v", name, c, out)
+		}
+	}
+	// Two leg press slots: each can be logged, and an off-plan leg press too.
+	ok := entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":60,"reps":20}],"outcome":"completed"}`)
+	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", ok); c != 200 {
+		t.Errorf("valid day: %d %v", c, out)
+	}
+	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", strings.Repeat(" ", maxDayBytes+1)); c != 413 {
+		t.Errorf("huge body: %d, want 413", c)
+	}
+	// A day with no plan takes only off-plan entries.
+	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/days/7/log", "", `{"day":7,"entries":[{"slotId":null,"patternId":"elliptical","sets":[],"outcome":"completed"}]}`); c != 200 {
+		t.Errorf("rest-day cardio: %d", c)
+	}
+}
+
+func TestADayLoggedBeforeSlotsReadsInTheNewShape(t *testing.T) {
+	// The shape the app exported in weeks 1-6.
+	old := model.LogDay{DayNumber: 1, Exercises: []model.LogExercise{
+		{PatternID: "leg_press", SetsLogged: sets100(10, 10), Completed: true},
+		{PatternID: "leg_press", SetsLogged: sets100(8), Completed: true, Difficulty: "couldn't complete"},
+		{PatternID: "hip_abduction", SetsLogged: []model.LoggedSet{}, Completed: false},
+		{PatternID: "elliptical", Completed: true, CompletedWithoutSets: true},
+		{PatternID: "cable_crunch", SetsLogged: sets100(15), Completed: true, Unplanned: true},
+	}}
+	var plan model.Plan
+	json.Unmarshal([]byte(plan8), &plan)
+	got := dayLogFrom(old, plan.Days[0]).Entries
+	want := []struct{ slot, outcome string }{
+		{"s1", "completed"}, {"s2", "incomplete"}, {"", "skipped"}, {"", "completed"}, {"", "completed"},
+	}
+	for i, w := range want {
+		slot := ""
+		if got[i].SlotID != nil {
+			slot = *got[i].SlotID
+		}
+		if slot != w.slot || got[i].Outcome != w.outcome || got[i].Difficulty == "couldn't complete" {
+			t.Errorf("entry %d: slot %q outcome %q difficulty %q, want %q %q", i, slot, got[i].Outcome, got[i].Difficulty, w.slot, w.outcome)
+		}
+	}
+}
+
+func sets100(reps ...int) []model.LoggedSet {
+	kg := 100.0
+	out := make([]model.LoggedSet, len(reps))
+	for i, r := range reps {
+		out[i] = model.LoggedSet{WeightKg: &kg, Reps: r}
+	}
+	return out
+}

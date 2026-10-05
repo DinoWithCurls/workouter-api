@@ -111,3 +111,19 @@ func TestADayPlanCarriesItsSlots(t *testing.T) {
 		t.Errorf("day 9: %d, want 400", c)
 	}
 }
+
+func TestLogStateGoesBySlot(t *testing.T) {
+	pd := model.PlanDay{Exercises: []model.PlanExercise{{SlotID: "s1", PatternID: "leg_press"}, {SlotID: "s2", PatternID: "leg_press"}}}
+	kg := 100.0
+	one := model.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{{WeightKg: &kg, Reps: 10}}}
+	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{one}}); got != "partial" {
+		t.Errorf("one of two slots: %s, want partial", got)
+	}
+	skipped := model.LogExercise{SlotID: "s2", PatternID: "leg_press", Outcome: "skipped", SetsLogged: []model.LoggedSet{}}
+	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{one, skipped}}); got != "done" {
+		t.Errorf("one done, one skipped: %s, want done", got)
+	}
+	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{}}}}); got != "none" {
+		t.Errorf("an entry with nothing in it: %s, want none", got)
+	}
+}

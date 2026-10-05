@@ -13,7 +13,9 @@ refused on a public address).
 person (`default`). A second user would be a second token mapped to a `user_id` on the
 tables; no route changes, so a client written against this contract keeps working.
 
-Errors are always `{"error": "<what went wrong, in words>"}` with a 4xx or 5xx.
+Errors are always `{"error": "<what went wrong, in words>"}` with a 4xx or 5xx. The per-day
+routes add a stable `"code"` the app can branch on (`invalid`, `not_found`, `stale`,
+`if_match_required`, `too_large`); the rest gain one as they move to the per-day contract.
 A 500 never carries internals; the server log has them.
 
 ## Routes
@@ -25,9 +27,11 @@ A 500 never carries internals; the server log has them.
 | GET | `/v1/weeks` | `{"weeks":[{week, plan, log, planDays}]}`; `plan`/`log` is the source (`migrated`, `generated`, `app`) or absent |
 | GET | `/v1/weeks/{w}` | the week as the app renders it: `{week, phase, days:[{day, type, label, plan, log, offPlanAllowed}]}`. The days come from the profile's split, so a week with no plan yet still has all its days. `plan`: `none`, `planning` (a job is on it), `ready`, `failed` (the latest attempt was refused). `log`: `none`, `partial`, `done` (every planned exercise has something logged). Any week from 1 is a 200 |
 | GET | `/v1/weeks/{w}/days/{d}/plan` | one day: `{day, label, generatedAt, source, exercises}`, each exercise with its `slotId`. 404 when the day has no plan |
+| GET | `/v1/weeks/{w}/days/{d}/log` | one day's log: `{day, loggedAt, bodyweightKg, notes, entries:[{slotId, patternId, implement, sets:[{weightKg, reps}], outcome, difficulty, notes, performedOrder}]}`, with an `ETag` header. `slotId` null is off-plan; `outcome` is `completed`, `incomplete` or `skipped`. A day logged before slots is read in this shape too (entries matched to slots by movement, the outcome read from the old fields). 404 when the day has no log |
+| PUT | `/v1/weeks/{w}/days/{d}/log` | the day, whole; the week's other days are left as they are. **Replacing a stored day needs its `ETag` in `If-Match`**: 428 `if_match_required` without it, 412 `stale` when it no longer matches (read the day again and merge). Sending the day exactly as stored is a retry: 200 with `"changed": false`, no `If-Match` needed. 400 `invalid` names the field: `day` must match the path, a `slotId` must be a slot of that day's plan and carry that slot's movement (a different movement is an off-plan entry), a movement must be in the library, `skipped` has no sets, `difficulty` is easy/moderate/hard. Unknown fields are refused, not dropped. 413 over 64 KB, 20 entries or 10 sets. Each replaced day is kept (`day_log_history`). Rebuilds the history and returns `{stored, week, day, changed, digests, painNotes}` (this day's notes that mention the body) and the new `ETag` |
 | GET | `/v1/weeks/{w}/plan` | the plan, verbatim, in the app's Plan schema. Header `X-Source`. 404 when there is none |
 | GET | `/v1/weeks/{w}/log` | the log, verbatim. 404 when there is none |
-| PUT | `/v1/weeks/{w}/log` | the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. 413 if a day holds more than 20 exercises, an exercise more than 10 sets, or a day more than 64 KB. Notes are stored as sent; the history keeps 500 characters of each, cleaned of control characters and chat-format markers, and shows the model 200 in quotes. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
+| PUT | `/v1/weeks/{w}/log` | (kept for the file export until the app syncs by day) the app's export of the week's log (the whole week, as the app exports it today). The `week` inside must match `{w}`. Replaces the stored log; **the one it replaces is kept** (`week_history`). Rebuilds the history the agent reads. 413 if a day holds more than 20 exercises, an exercise more than 10 sets, or a day more than 64 KB. Notes are stored as sent; the history keeps 500 characters of each, cleaned of control characters and chat-format markers, and shows the model 200 in quotes. Returns `{"stored":true, "digests":N, "painNotes":[...]}`: the notes from **this week** that mention the body, so the app can offer to turn one into an open issue |
 | POST | `/v1/weeks/{w}/generate` | body `{"days":[1]}` (or `{}` for every training day the plan does not have yet). **202** with the job; `Location: /v1/jobs/{id}`. 409 if `{w}` is a week that was actually trained (its plan is never overwritten; `"backtest":true` plans it without writing). **One open job per person:** the same request while it runs gets that job back (200); a different one gets 409 with the open job and its `Location`. **429** with `Retry-After` and `resetsAt` when today's token budget (60,000 a UTC day) is used, or a day of the week was already planned 3 times today (backtests excepted) |
 | GET | `/v1/jobs/{id}` | `{"job":{id, week, days, status, spent, error}, "days":[{day, accepted, plan, tokens, error}]}`. `status`: `queued`, `running`, `done`, `failed` |
 | GET | `/v1/profile` | the profile document |
@@ -65,7 +69,8 @@ plans are separate documents.
 
 - **Per-day generation**: a "plan this day" action on a day with no plan, a
   pending state while the job runs, and the day appearing when it is accepted.
-- **Log sync**: `PUT` the week's log after a session.
+- **Log sync**: `PUT` each day's log as it goes, with the `ETag` from the last read or write in
+  `If-Match`; on 412, read the day again and merge.
 - **Library refresh**: `GET /v1/library` instead of (or on top of) a bundled copy.
 - **Profile**: `GET`/`PUT /v1/profile`; show open issues with their `clearsWhen`.
 - The token belongs in the client's secure storage, not in the bundle.
