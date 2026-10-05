@@ -1,0 +1,5 @@
+{"day": 3, "type": "legs", "movements": [
+  {"patternId": "leg_press", "implements": ["plate_loaded"], "last": {"weightKg": 80, "implement": "plate_loaded", "week": 6},
+   "limitedBy": [{"id": "knee-and-achilles-2026-08", "level": "hold"}]},
+  {"patternId": "elliptical", "implements": ["cardio"]}
+]}

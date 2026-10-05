@@ -1,0 +1,4 @@
+{"day": 1, "label": "Push", "generatedAt": "2026-10-05T12:00:00Z", "source": "generated", "exercises": [
+  {"slotId": "01a10c276065d403beecef27", "patternId": "seated_chest_press", "targetSets": 3, "targetReps": "8-10",
+   "targetWeightKg": 25, "restSeconds": 90, "notes": "Up one rung: every set reached 10 last week.", "implement": "pin_stack"}
+]}

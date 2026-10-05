@@ -20,6 +20,11 @@ A 500 never carries internals; the server log has them.
 
 ## Routes
 
+**`docs/examples/` holds one example of each response** (and `day-log.json` is also a valid
+PUT body). They are the contract with the app: `internal/api/examples_test.go` serves every
+response and fails when its keys or JSON types depart from the example, and the app's
+schemas parse the same files. Change an example and the code together.
+
 | method | path | does |
 |---|---|---|
 | GET | `/healthz` | `{"ok":true}`, or 503 when Postgres is not answering |

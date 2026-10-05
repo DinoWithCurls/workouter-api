@@ -1,0 +1,5 @@
+{"week": 8, "phase": "build", "days": [
+  {"day": 1, "type": "push", "label": "Push", "plan": "ready", "log": "partial", "offPlanAllowed": true},
+  {"day": 2, "type": "pull", "label": "Pull", "plan": "failed", "log": "none", "offPlanAllowed": true},
+  {"day": 7, "type": "rest", "label": "Rest", "plan": "none", "log": "none", "offPlanAllowed": true}
+]}
