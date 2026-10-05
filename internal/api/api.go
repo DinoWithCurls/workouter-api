@@ -26,7 +26,6 @@ import (
 
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/ingest"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 )
 
@@ -39,7 +38,6 @@ type Store interface {
 	Catalog(ctx context.Context) (json.RawMessage, error)
 	WeekIndex(ctx context.Context) ([]store.WeekInfo, error)
 	WeekDoc(ctx context.Context, week int, kind string) (json.RawMessage, string, error)
-	PutLog(ctx context.Context, week int, doc []byte) error
 	Person(ctx context.Context, id string) ([]byte, error)
 	PutPerson(ctx context.Context, id string, raw []byte) error
 	CreateJob(ctx context.Context, j store.Job) error
@@ -121,13 +119,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/library", s.library)
 	mux.HandleFunc("GET /v1/weeks", s.weeks)
 	mux.HandleFunc("GET /v1/weeks/{week}", s.week)
-	mux.HandleFunc("GET /v1/weeks/{week}/plan", s.doc("plan"))
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/plan", s.dayPlan)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/log", s.dayLog)
 	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/movements", s.dayMovements)
-	mux.HandleFunc("GET /v1/weeks/{week}/log", s.doc("log"))
-	mux.HandleFunc("PUT /v1/weeks/{week}/log", s.putLog)
 	mux.HandleFunc("POST /v1/jobs", s.createJob)
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job)
 	mux.HandleFunc("GET /v1/profile", s.profile)
@@ -233,30 +228,6 @@ func (s *Server) weeks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"weeks": idx})
 }
 
-func (s *Server) doc(kind string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		week, ok := weekParam(w, r)
-		if !ok {
-			return
-		}
-		doc, source, err := s.Store.WeekDoc(r.Context(), week, kind)
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, fmt.Sprintf("week %d has no %s", week, kind))
-			return
-		}
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		w.Header().Set("X-Source", source)
-		writeRaw(w, http.StatusOK, doc)
-	}
-}
-
-// maxBody is far above a real week's log (~10 KB) and far below anything that
-// could hurt.
-const maxBody = 1 << 20
-
 // What one logged day may hold. A real day is ~1.6 KB, at most 7 exercises of
 // at most 4 sets. A bigger one is a broken client, and every byte of it would
 // be read back on every planning turn.
@@ -272,77 +243,6 @@ const (
 	maxProfile = 32 << 10
 	maxField   = 2000
 )
-
-func (s *Server) putLog(w http.ResponseWriter, r *http.Request) {
-	week, ok := weekParam(w, r)
-	if !ok {
-		return
-	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	if err != nil {
-		writeErr(w, http.StatusRequestEntityTooLarge, "body too large or unreadable")
-		return
-	}
-	var l model.Log
-	if err := json.Unmarshal(raw, &l); err != nil {
-		writeErr(w, http.StatusBadRequest, "not a log: "+err.Error())
-		return
-	}
-	if l.Week != week {
-		writeErr(w, http.StatusBadRequest, fmt.Sprintf("the log says week %d and the path says week %d", l.Week, week))
-		return
-	}
-	for _, d := range l.Days {
-		if d.DayNumber <= 0 {
-			writeErr(w, http.StatusBadRequest, "a day has no dayNumber")
-			return
-		}
-		if msg := dayTooBig(d); msg != "" {
-			writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("day %d: %s", d.DayNumber, msg))
-			return
-		}
-	}
-	if err := s.Store.PutLog(r.Context(), week, raw); err != nil {
-		s.fail(w, err)
-		return
-	}
-	resp := map[string]any{"stored": true, "week": week}
-	if s.Ingest != nil {
-		c, err := s.Ingest(r.Context())
-		if err != nil {
-			// The log is stored; the digests are derivable from it and can be
-			// rebuilt. Say so rather than failing a request whose data is safe.
-			s.Log.Error("ingest after log", "week", week, "err", err)
-			resp["ingest"] = "failed: " + err.Error()
-		} else {
-			// The notes that mention the body, from this week only: the app
-			// shows them back so a pain report can become an open issue.
-			pains := []string{}
-			for _, p := range c.Pains {
-				if strings.HasPrefix(p, fmt.Sprintf("week %d ", week)) {
-					pains = append(pains, p)
-				}
-			}
-			resp["digests"], resp["painNotes"] = c.Written, pains
-		}
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
-func dayTooBig(d model.LogDay) string {
-	if len(d.Exercises) > maxDayEntries {
-		return fmt.Sprintf("%d exercises; a day holds at most %d", len(d.Exercises), maxDayEntries)
-	}
-	for _, e := range d.Exercises {
-		if len(e.SetsLogged) > maxEntrySets {
-			return fmt.Sprintf("%s has %d sets; an exercise holds at most %d", e.PatternID, len(e.SetsLogged), maxEntrySets)
-		}
-	}
-	if raw, _ := json.Marshal(d); len(raw) > maxDayBytes {
-		return fmt.Sprintf("%d bytes; a day holds at most %d", len(raw), maxDayBytes)
-	}
-	return ""
-}
 
 // longField is the path of the first string longer than max, or "".
 func longField(v any, path string, max int) string {

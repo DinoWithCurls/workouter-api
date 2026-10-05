@@ -85,7 +85,7 @@ func TestPutDayLogKeepsAnExportedWeek(t *testing.T) {
 	// A whole week from the app's export, with a field the store knows
 	// nothing about.
 	week := `{"week": 8, "exportedBy": "app 1.4", "days": [{"dayNumber": 1, "exercises": [], "mood": "ok"}, {"dayNumber": 2, "exercises": []}]}`
-	if err := db.PutLog(ctx, 8, []byte(week)); err != nil {
+	if _, err := db.Conn.Exec(ctx, `INSERT INTO weeks (week, kind, source, doc) VALUES (8, 'log', 'app', $1::jsonb)`, week); err != nil {
 		t.Fatal(err)
 	}
 	_, tag, err := db.DayLog(ctx, 8, 2)
