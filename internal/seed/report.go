@@ -21,6 +21,8 @@ type report struct {
 	loadPatterns int
 	weeks        int
 	skipped      int
+	// untrained is plan files with no log beside them, not loaded.
+	untrained []string
 
 	// orphans counts references to a patternId that is not in the library,
 	// per kind ("plan" or "log"). These rows are stored inside the document
@@ -123,6 +125,9 @@ func printReport(r report, dryRun bool) {
 		head, r.implements, r.movements, r.loadPatterns, r.weeks)
 	if r.skipped > 0 {
 		fmt.Printf("  %d weeks already present, left alone (use -reset to reload)\n", r.skipped)
+	}
+	if len(r.untrained) > 0 {
+		fmt.Printf("  not loaded, no log beside them (not trained yet): %s\n", strings.Join(r.untrained, ", "))
 	}
 
 	fmt.Println()
