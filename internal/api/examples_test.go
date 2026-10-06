@@ -165,6 +165,10 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/weeks/8", "", "")
 	matches(t, "week.json", body)
 
+	m.weeks = []store.WeekInfo{{Week: 7, Plan: "migrated", Log: "app", PlanDays: 6}, {Week: 8, Plan: "generated", PlanDays: 2}}
+	_, body, _ = call(t, srv, "GET", "/v1/weeks", "", "")
+	matches(t, "weeks.json", body)
+
 	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":8,"days":[2]}`)
 	matches(t, "job.json", body)
 	<-p.runs

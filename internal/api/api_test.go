@@ -38,6 +38,8 @@ type memStore struct {
 	last    map[int]bool
 	// dayLogs is the stored days, by "week/day".
 	dayLogs map[string]string
+	// weeks is what WeekIndex returns.
+	weeks []store.WeekInfo
 }
 
 func newMem() *memStore {
@@ -51,7 +53,7 @@ func (m *memStore) Ping(context.Context) error { return m.pingErr }
 func (m *memStore) Catalog(context.Context) (json.RawMessage, error) {
 	return json.RawMessage(`{"movements":[],"implements":{}}`), nil
 }
-func (m *memStore) WeekIndex(context.Context) ([]store.WeekInfo, error) { return nil, nil }
+func (m *memStore) WeekIndex(context.Context) ([]store.WeekInfo, error) { return m.weeks, nil }
 func (m *memStore) WeekDoc(_ context.Context, w int, k string) (json.RawMessage, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

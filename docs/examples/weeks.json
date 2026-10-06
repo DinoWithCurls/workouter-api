@@ -1,0 +1,6 @@
+{
+  "weeks": [
+    { "week": 7, "plan": "migrated", "log": "app", "planDays": 6 },
+    { "week": 8, "plan": "generated", "planDays": 2 }
+  ]
+}
