@@ -3,7 +3,6 @@ package dayctx
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 
@@ -304,11 +303,20 @@ func (c *Context) anchors() map[int]validate.Anchor {
 	return out
 }
 
+// LeftOut is a movement of the day's type that OffPlan does not offer, and
+// why: excluded from every plan, or blocked by these open issues and holds.
+type LeftOut struct {
+	PatternID string
+	Excluded  bool
+	BlockedBy []string
+}
+
 // OffPlan is what a day of this type offers beyond its plan: the type's
 // movements plus cardio, which any day offers (a rest day offers cardio only),
 // less what is excluded or blocked for the target week. An open injury limits
-// what he can add the same way it limits what the agent can prescribe.
-func (c *Context) OffPlan(dayType string) []string {
+// what he can add the same way it limits what the agent can prescribe. What
+// it removes is returned too, so the app can say why a movement is missing.
+func (c *Context) OffPlan(dayType string) ([]string, []LeftOut) {
 	want := map[string]bool{"cardio": true}
 	for _, m := range DayMuscles[dayType] {
 		want[m] = true
@@ -320,14 +328,26 @@ func (c *Context) OffPlan(dayType string) []string {
 		}
 	}
 	var out []string
+	var left []LeftOut
 	for _, p := range c.lib.Patterns {
-		if !want[p.Muscle] || c.excluded[p.ID] || slices.ContainsFunc(blocks, func(cs validate.Constraint) bool { return cs.Applies(p.ID) }) {
+		if !want[p.Muscle] {
+			continue
+		}
+		var by []string
+		for _, cs := range blocks {
+			if cs.Applies(p.ID) {
+				by = append(by, cs.ID)
+			}
+		}
+		if c.excluded[p.ID] || len(by) > 0 {
+			left = append(left, LeftOut{PatternID: p.ID, Excluded: c.excluded[p.ID], BlockedBy: by})
 			continue
 		}
 		out = append(out, p.ID)
 	}
 	sort.Strings(out)
-	return out
+	sort.Slice(left, func(i, j int) bool { return left[i].PatternID < left[j].PatternID })
+	return out, left
 }
 
 // Implements is what a movement can be loaded with, in the order the gym

@@ -118,3 +118,23 @@ func TestLogsFromBeforeSlotsMatchByMovement(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestASwappedSlotIsNotSkipped(t *testing.T) {
+	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		{SlotID: "a", PatternID: "face_pull", TargetWeightKg: kg(15)},
+		{SlotID: "b", PatternID: "seated_cable_row", TargetWeightKg: kg(40)},
+	}}}}}
+	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		{PatternID: "rear_delt_fly", Unplanned: true, InsteadOf: "a", SetsLogged: sets(25, 15)},
+	}}}}}
+	got := byID(Build(plans, logs, 0))
+	if e := got["face_pull"]; len(e) != 1 || !e[0].Swapped || e[0].Skipped {
+		t.Errorf("face_pull: %+v, want one swapped exposure", e)
+	}
+	if e := got["seated_cable_row"]; len(e) != 1 || !e[0].Skipped || e[0].Swapped {
+		t.Errorf("seated_cable_row: %+v, want one skipped exposure", e)
+	}
+	if e := got["rear_delt_fly"]; len(e) != 1 || !e[0].OffPlan || *e[0].WeightKg != 25 {
+		t.Errorf("rear_delt_fly: %+v, want the off-plan work", e)
+	}
+}

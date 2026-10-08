@@ -6,14 +6,20 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"testing"
+
+	"workouter-api/internal/dayctx"
 )
 
 type fakeMovements struct{ asked []string }
 
-func (f *fakeMovements) Options(_ context.Context, week int, dayType string) ([]Option, error) {
+func (f *fakeMovements) Options(_ context.Context, week int, dayType string) (Offer, error) {
 	f.asked = append(f.asked, dayType)
-	return []Option{{PatternID: "elliptical", Implements: []string{"cardio"}},
-		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &Last{WeightKg: 100, Implement: "plate_loaded", Week: week}}}, nil
+	if dayType == "rest" {
+		return Offer{}, nil
+	}
+	return Offer{Movements: []Option{{PatternID: "elliptical", Implements: []string{"cardio"}},
+		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &Last{WeightKg: 100, Implement: "plate_loaded", Week: week}}},
+		LeftOut: []LeftOut{{PatternID: "barbell_back_squat", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}}}, nil
 }
 
 func TestAMovementsListIsForTheDayType(t *testing.T) {
@@ -32,10 +38,32 @@ func TestAMovementsListIsForTheDayType(t *testing.T) {
 	if _, ok := ms[0].(map[string]any)["last"]; ok {
 		t.Errorf("a movement never logged has a last: %v", ms[0])
 	}
-	if c, body, _ := call(t, srv, "GET", "/v1/weeks/8/days/7/movements", "", ""); c != 200 || body["type"] != "rest" {
+	left := body["leftOut"].([]any)
+	if l := left[0].(map[string]any); len(left) != 2 || l["excluded"] != true || l["blockedBy"] != nil {
+		t.Errorf("left out: %v", left)
+	}
+	if l := left[1].(map[string]any); l["excluded"] != nil || len(l["blockedBy"].([]any)) != 1 {
+		t.Errorf("left out by an issue: %v", l)
+	}
+	// Nothing offered and nothing left out are empty lists, not nulls.
+	c, body, _ = call(t, srv, "GET", "/v1/weeks/8/days/7/movements", "", "")
+	if ms, ok := body["movements"].([]any); c != 200 || body["type"] != "rest" || !ok || len(ms) != 0 {
 		t.Errorf("rest day: %d %v", c, body)
+	}
+	if l, ok := body["leftOut"].([]any); !ok || len(l) != 0 {
+		t.Errorf("rest day left out: %v", body["leftOut"])
 	}
 	if len(f.asked) != 2 || f.asked[0] != "legs" || f.asked[1] != "rest" {
 		t.Errorf("asked for %v", f.asked)
+	}
+}
+
+func TestLeftOutKeepsWhy(t *testing.T) {
+	got := leftOut([]dayctx.LeftOut{{PatternID: "deadlift", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}})
+	if len(got) != 2 || got[0].PatternID != "deadlift" || !got[0].Excluded || got[1].PatternID != "leg_extension" || len(got[1].BlockedBy) != 1 || got[1].BlockedBy[0] != "knee" {
+		t.Errorf("%+v", got)
+	}
+	if got := leftOut(nil); got == nil || len(got) != 0 {
+		t.Errorf("nothing left out: %#v, want an empty list", got)
 	}
 }

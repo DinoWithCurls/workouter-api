@@ -2,5 +2,7 @@
   {"slotId": "01a10c276065d403beecef27", "patternId": "seated_chest_press", "implement": "pin_stack",
    "sets": [{"weightKg": 25, "reps": 10}, {"weightKg": 25, "reps": 9}], "outcome": "completed",
    "difficulty": "moderate", "notes": "Last set slow.", "performedOrder": 1},
-  {"slotId": null, "patternId": "cable_crunch", "sets": [{"weightKg": 20, "reps": 15}], "outcome": "completed", "performedOrder": 2}
+  {"slotId": null, "insteadOf": "01a10c276065d403beecef28", "patternId": "cable_crossover", "implement": "pin_stack",
+   "sets": [{"weightKg": 15, "reps": 12}], "outcome": "completed", "performedOrder": 2},
+  {"slotId": null, "patternId": "cable_crunch", "sets": [{"weightKg": 20, "reps": 15}], "outcome": "completed", "performedOrder": 3}
 ]}

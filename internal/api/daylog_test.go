@@ -89,17 +89,20 @@ func TestADayLogIsChecked(t *testing.T) {
 	m.docs[key(8, "plan")] = doc{plan8, "generated"}
 	entry := func(s string) string { return `{"day":1,"entries":[` + s + `]}` }
 	for name, body := range map[string]string{
-		"day differs":       `{"day":2,"entries":[]}`,
-		"unknown field":     `{"day":1,"entries":[],"mood":"ok"}`,
-		"unknown movement":  entry(`{"slotId":null,"patternId":"moon_press","sets":[],"outcome":"completed"}`),
-		"no outcome":        entry(`{"slotId":null,"patternId":"leg_press","sets":[]}`),
-		"outcome in diff":   entry(`{"slotId":null,"patternId":"leg_press","sets":[],"outcome":"completed","difficulty":"couldn't complete"}`),
-		"skipped with sets": entry(`{"slotId":"s1","patternId":"leg_press","sets":[{"weightKg":100,"reps":10}],"outcome":"skipped"}`),
-		"not a slot":        entry(`{"slotId":"s9","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
-		"slot twice":        entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
-		"slot's movement":   entry(`{"slotId":"s1","patternId":"cable_crunch","sets":[],"outcome":"skipped"}`),
-		"negative reps":     entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":100,"reps":-1}],"outcome":"completed"}`),
-		"absurd weight":     entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":5000,"reps":1}],"outcome":"completed"}`),
+		"day differs":        `{"day":2,"entries":[]}`,
+		"unknown field":      `{"day":1,"entries":[],"mood":"ok"}`,
+		"unknown movement":   entry(`{"slotId":null,"patternId":"moon_press","sets":[],"outcome":"completed"}`),
+		"no outcome":         entry(`{"slotId":null,"patternId":"leg_press","sets":[]}`),
+		"outcome in diff":    entry(`{"slotId":null,"patternId":"leg_press","sets":[],"outcome":"completed","difficulty":"couldn't complete"}`),
+		"skipped with sets":  entry(`{"slotId":"s1","patternId":"leg_press","sets":[{"weightKg":100,"reps":10}],"outcome":"skipped"}`),
+		"not a slot":         entry(`{"slotId":"s9","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
+		"slot twice":         entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
+		"slot's movement":    entry(`{"slotId":"s1","patternId":"cable_crunch","sets":[],"outcome":"skipped"}`),
+		"negative reps":      entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":100,"reps":-1}],"outcome":"completed"}`),
+		"absurd weight":      entry(`{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":5000,"reps":1}],"outcome":"completed"}`),
+		"instead, in a slot": entry(`{"slotId":"s1","insteadOf":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"}`),
+		"instead of no slot": entry(`{"slotId":null,"insteadOf":"s9","patternId":"cable_crunch","sets":[],"outcome":"completed"}`),
+		"swapped, with sets": entry(`{"slotId":"s1","patternId":"leg_press","sets":[{"weightKg":100,"reps":10}],"outcome":"completed"},{"slotId":null,"insteadOf":"s1","patternId":"cable_crunch","sets":[],"outcome":"completed"}`),
 	} {
 		c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", body)
 		if c != 400 || out["code"] != "invalid" {
@@ -108,8 +111,19 @@ func TestADayLogIsChecked(t *testing.T) {
 	}
 	// Two leg press slots: each can be logged, and an off-plan leg press too.
 	ok := entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":60,"reps":20}],"outcome":"completed"}`)
-	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", ok); c != 200 {
+	c, out, h := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", ok)
+	if c != 200 {
 		t.Errorf("valid day: %d %v", c, out)
+	}
+	// A slot swapped out may say it was skipped, or say nothing.
+	swapped := entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":null,"insteadOf":"s1","patternId":"cable_crunch","sets":[{"weightKg":20,"reps":15}],"outcome":"completed"},{"slotId":null,"insteadOf":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"}`)
+	if c, out, _ := callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", swapped, map[string]string{"If-Match": h.Get("ETag")}); c != 200 {
+		t.Errorf("swapped day: %d %v", c, out)
+	}
+	var stored model.LogDay
+	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
+	if e := stored.Exercises; len(e) != 3 || e[1].InsteadOf != "s1" || !e[1].Unplanned || e[2].InsteadOf != "s2" || e[0].InsteadOf != "" {
+		t.Errorf("stored: %+v", stored.Exercises)
 	}
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", strings.Repeat(" ", maxDayBytes+1)); c != 413 {
 		t.Errorf("huge body: %d, want 413", c)

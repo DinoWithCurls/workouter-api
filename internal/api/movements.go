@@ -26,6 +26,20 @@ type Limit struct {
 	Level string `json:"level"`
 }
 
+// LeftOut is a movement of the day's type that is not offered, and why:
+// excluded from every plan, or blocked by these open issues and holds.
+type LeftOut struct {
+	PatternID string   `json:"patternId"`
+	Excluded  bool     `json:"excluded,omitempty"`
+	BlockedBy []string `json:"blockedBy,omitempty"`
+}
+
+// Offer is a day's off-plan options and what was left out of them.
+type Offer struct {
+	Movements []Option
+	LeftOut   []LeftOut
+}
+
 type Last struct {
 	WeightKg  float64 `json:"weightKg"`
 	Implement string  `json:"implement,omitempty"`
@@ -34,7 +48,7 @@ type Last struct {
 
 // Movements lists the off-plan options for a day type in a week.
 type Movements interface {
-	Options(ctx context.Context, week int, dayType string) ([]Option, error)
+	Options(ctx context.Context, week int, dayType string) (Offer, error)
 }
 
 // StoreMovements reads the options from the store, through the same context
@@ -44,19 +58,20 @@ type StoreMovements struct {
 	Rules []byte
 }
 
-func (m StoreMovements) Options(ctx context.Context, week int, dayType string) ([]Option, error) {
+func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (Offer, error) {
 	c, err := dayctx.Source{Rules: m.Rules, DB: m.DB}.Load(ctx, PersonID, week)
 	if err != nil {
-		return nil, err
+		return Offer{}, err
 	}
 	// The latest row of each movement up to and including this week: a load
 	// logged earlier this week is the one to pre-fill.
 	hist, err := m.DB.History(ctx, 1, week)
 	if err != nil {
-		return nil, err
+		return Offer{}, err
 	}
-	out := []Option{}
-	for _, id := range c.OffPlan(dayType) {
+	ids, left := c.OffPlan(dayType)
+	out := Offer{Movements: []Option{}, LeftOut: leftOut(left)}
+	for _, id := range ids {
 		o := Option{PatternID: id, Implements: c.Implements(id)}
 		if o.Implements == nil {
 			o.Implements = []string{}
@@ -76,9 +91,17 @@ func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (
 		for _, cs := range c.Limits(id) {
 			o.LimitedBy = append(o.LimitedBy, Limit{ID: cs.ID, Level: cs.Level})
 		}
-		out = append(out, o)
+		out.Movements = append(out.Movements, o)
 	}
 	return out, nil
+}
+
+func leftOut(left []dayctx.LeftOut) []LeftOut {
+	out := make([]LeftOut, 0, len(left))
+	for _, l := range left {
+		out = append(out, LeftOut{PatternID: l.PatternID, Excluded: l.Excluded, BlockedBy: l.BlockedBy})
+	}
+	return out
 }
 
 func (s *Server) dayMovements(w http.ResponseWriter, r *http.Request) {
@@ -101,10 +124,16 @@ func (s *Server) dayMovements(w http.ResponseWriter, r *http.Request) {
 	if day <= len(sch.Split) {
 		dayType = sch.Split[day-1]
 	}
-	opts, err := s.Movements.Options(r.Context(), week, dayType)
+	offer, err := s.Movements.Options(r.Context(), week, dayType)
 	if err != nil {
 		s.fail(w, fmt.Errorf("week %d day %d movements: %w", week, day, err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"day": day, "type": dayType, "movements": opts})
+	if offer.Movements == nil {
+		offer.Movements = []Option{}
+	}
+	if offer.LeftOut == nil {
+		offer.LeftOut = []LeftOut{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"day": day, "type": dayType, "movements": offer.Movements, "leftOut": offer.LeftOut})
 }

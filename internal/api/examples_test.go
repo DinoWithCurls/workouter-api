@@ -145,7 +145,8 @@ func exampleBody(t *testing.T, name string) string {
 func TestResponsesMatchTheExamples(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
 	m.docs[key(8, "plan")] = doc{`{"week":8,"generatedAt":"2026-10-05T12:00:00Z","days":[{"dayNumber":1,"label":"Push","exercises":[
-		{"slotId":"01a10c276065d403beecef27","patternId":"seated_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":25,"restSeconds":90,"notes":"n","implement":"pin_stack"}]}]}`, "generated"}
+		{"slotId":"01a10c276065d403beecef27","patternId":"seated_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":25,"restSeconds":90,"notes":"n","implement":"pin_stack"},
+		{"slotId":"01a10c276065d403beecef28","patternId":"pec_deck_fly","targetSets":3,"targetReps":"10-12","targetWeightKg":30,"restSeconds":60,"notes":"n","implement":"pin_stack"}]}]}`, "generated"}
 	m.last = map[int]bool{2: false}
 
 	_, body, _ := call(t, srv, "GET", "/v1/weeks/8/days/1/plan", "", "")
@@ -195,10 +196,10 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 
 type limitedMovements struct{}
 
-func (limitedMovements) Options(_ context.Context, week int, _ string) ([]Option, error) {
-	return []Option{
+func (limitedMovements) Options(_ context.Context, week int, _ string) (Offer, error) {
+	return Offer{Movements: []Option{
 		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &Last{WeightKg: 80, Implement: "plate_loaded", Week: 6},
 			LimitedBy: []Limit{{ID: "knee", Level: "hold"}}},
 		{PatternID: "elliptical", Implements: []string{"cardio"}},
-	}, nil
+	}, LeftOut: []LeftOut{{PatternID: "barbell_back_squat", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}}}, nil
 }

@@ -92,6 +92,9 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 	if c.Skipped > 0 {
 		fmt.Printf("  %d prescribed exposures had nothing logged against them\n", c.Skipped)
 	}
+	if c.Swapped > 0 {
+		fmt.Printf("  %d prescribed exposures were swapped for off-plan work\n", c.Swapped)
+	}
 	fmt.Printf("  %d of them say what their load was lifted on; the rest name none, and the\n", c.WithImplement)
 	fmt.Println("    history block reads those as the movement's first listed implement, the app's fallback")
 	if len(c.UnknownImplements) > 0 {

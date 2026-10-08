@@ -23,9 +23,11 @@ type DayLog struct {
 	Entries      []LogEntry `json:"entries"`
 }
 
-// LogEntry is one exercise done. A null slotId is off-plan.
+// LogEntry is one exercise done. A null slotId is off-plan; insteadOf is the
+// slot an off-plan entry replaced.
 type LogEntry struct {
 	SlotID         *string           `json:"slotId"`
+	InsteadOf      string            `json:"insteadOf,omitempty"`
 	PatternID      string            `json:"patternId"`
 	Implement      string            `json:"implement,omitempty"`
 	Sets           []model.LoggedSet `json:"sets"`
@@ -80,6 +82,14 @@ func (l DayLog) check(day int, slots map[string]model.PlanExercise, known map[st
 		if e.PerformedOrder < 0 {
 			return fmt.Sprintf("%s.performedOrder: negative", at)
 		}
+		if e.InsteadOf != "" {
+			if e.SlotID != nil {
+				return fmt.Sprintf("%s.insteadOf: an entry that fills a slot is not instead of another; slotId must be null", at)
+			}
+			if _, ok := slots[e.InsteadOf]; !ok {
+				return fmt.Sprintf("%s.insteadOf: %q is not a slot of this day's plan", at, e.InsteadOf)
+			}
+		}
 		if e.SlotID == nil {
 			continue
 		}
@@ -94,6 +104,17 @@ func (l DayLog) check(day int, slots map[string]model.PlanExercise, known map[st
 		}
 		seen[*e.SlotID] = true
 	}
+	// A slot swapped out was not done; sets logged against it say it was.
+	for i, e := range l.Entries {
+		if e.SlotID == nil || len(e.Sets) == 0 {
+			continue
+		}
+		for _, o := range l.Entries {
+			if o.InsteadOf == *e.SlotID {
+				return fmt.Sprintf("entries[%d]: slot %q has sets and was swapped out", i, *e.SlotID)
+			}
+		}
+	}
 	return ""
 }
 
@@ -103,7 +124,7 @@ func (l DayLog) stored() model.LogDay {
 		Exercises: make([]model.LogExercise, 0, len(l.Entries))}
 	for _, e := range l.Entries {
 		x := model.LogExercise{
-			PatternID: e.PatternID, Implement: e.Implement, SetsLogged: e.Sets,
+			PatternID: e.PatternID, InsteadOf: e.InsteadOf, Implement: e.Implement, SetsLogged: e.Sets,
 			Outcome: e.Outcome, Difficulty: e.Difficulty, Notes: e.Notes, PerformedOrder: e.PerformedOrder,
 			// The two fields readers of the older shape go by.
 			Completed:            e.Outcome == "completed",
@@ -134,7 +155,7 @@ func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 		}
 	}
 	for _, e := range d.Exercises {
-		x := LogEntry{PatternID: e.PatternID, Implement: e.Implement, Sets: e.SetsLogged, Outcome: e.Outcome,
+		x := LogEntry{PatternID: e.PatternID, InsteadOf: e.InsteadOf, Implement: e.Implement, Sets: e.SetsLogged, Outcome: e.Outcome,
 			Difficulty: e.Difficulty, Notes: e.Notes, PerformedOrder: e.PerformedOrder}
 		if x.Sets == nil {
 			x.Sets = []model.LoggedSet{}

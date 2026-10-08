@@ -30,6 +30,9 @@ type Exposure struct {
 	// different one is tapped. Empty when neither said.
 	Implement string
 	Skipped   bool
+	// Swapped is a planned exercise replaced by off-plan work (a machine was
+	// busy): not done, and not skipped either.
+	Swapped bool
 	// Incomplete is an entry logged with the outcome "incomplete".
 	Incomplete bool
 	// OffPlan is work no plan slot asked for.
@@ -88,13 +91,20 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 		for _, d := range load.SortedWeeks(days) {
 			pd, entries := planDays[d], logDays[d]
 			used := make([]bool, len(entries))
+			swapped := map[string]bool{}
+			for _, le := range entries {
+				if le.InsteadOf != "" {
+					swapped[le.InsteadOf] = true
+				}
+			}
 			for _, pe := range pd.Exercises {
 				i := match(pe, entries, used)
 				if i < 0 || entries[i].Outcome == "skipped" || len(entries[i].SetsLogged) == 0 {
 					// A week with no log at all is not a week of skipped
 					// sessions — it simply has not happened yet.
 					if hasLog {
-						add(pe.PatternID, Exposure{Week: w, Day: d, Prescribed: pe.TargetWeightKg, Skipped: true})
+						sw := pe.SlotID != "" && swapped[pe.SlotID]
+						add(pe.PatternID, Exposure{Week: w, Day: d, Prescribed: pe.TargetWeightKg, Skipped: !sw, Swapped: sw})
 					}
 					continue
 				}

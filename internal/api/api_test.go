@@ -79,7 +79,7 @@ func (m *memStore) LastAttempts(context.Context, string, int) (map[int]bool, err
 	return m.last, nil
 }
 func (m *memStore) MovementIDs(context.Context) (map[string]bool, error) {
-	return map[string]bool{"leg_press": true, "cable_crunch": true, "seated_chest_press": true, "elliptical": true}, nil
+	return map[string]bool{"leg_press": true, "cable_crunch": true, "seated_chest_press": true, "elliptical": true, "pec_deck_fly": true, "cable_crossover": true}, nil
 }
 
 // DayLog and PutDayLog keep the store's rules: a retry is free, a replace
