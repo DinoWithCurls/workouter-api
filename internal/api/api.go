@@ -53,6 +53,8 @@ type Store interface {
 	MovementIDs(ctx context.Context) (map[string]bool, error)
 	DayLog(ctx context.Context, week, day int) (json.RawMessage, string, error)
 	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
+	Bodyweight(ctx context.Context, personID string, limit int) ([]store.Reading, error)
+	AddBodyweight(ctx context.Context, personID string, r store.Reading) (added, latest bool, err error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -127,6 +129,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job)
 	mux.HandleFunc("GET /v1/profile", s.profile)
 	mux.HandleFunc("PUT /v1/profile", s.putProfile)
+	mux.HandleFunc("GET /v1/bodyweight", s.bodyweight)
+	mux.HandleFunc("POST /v1/bodyweight", s.addBodyweight)
 	return s.logged(s.authed(mux))
 }
 

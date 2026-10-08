@@ -73,9 +73,9 @@ func Person(raw []byte, targetWeek int) (string, error) {
 
 	var p struct {
 		Body struct {
-			HeightCm    int    `json:"heightCm"`
-			WeightKg    int    `json:"weightKg"`
-			TrainingAge string `json:"trainingAge"`
+			HeightCm    int     `json:"heightCm"`
+			WeightKg    float64 `json:"weightKg"`
+			TrainingAge string  `json:"trainingAge"`
 		} `json:"body"`
 		Goals    []string `json:"goals"`
 		Schedule struct {
@@ -123,7 +123,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 
 	var b strings.Builder
 	b.WriteString("PERSON\n")
-	fmt.Fprintf(&b, "%dcm %dkg. %s\n", p.Body.HeightCm, p.Body.WeightKg, p.Body.TrainingAge)
+	fmt.Fprintf(&b, "%dcm %skg. %s\n", p.Body.HeightCm, trimFloat(p.Body.WeightKg), p.Body.TrainingAge)
 	fmt.Fprintf(&b, "Goals: %s\n", strings.Join(p.Goals, "; "))
 	fmt.Fprintf(&b, "Split: %s (%d days)\n", strings.Join(p.Schedule.Split, "/"), p.Schedule.DaysPerWeek)
 	for _, k := range sortedKeys(p.Schedule.SessionBudget) {

@@ -42,3 +42,16 @@ func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 		}
 	}
 }
+
+// A bodyweight reading from the app has a decimal; a whole one reads as before.
+func TestPersonBodyweight(t *testing.T) {
+	for kg, want := range map[string]string{"90": "180cm 90kg.", "90.5": "180cm 90.5kg."} {
+		out, err := Person([]byte(`{"body": {"heightCm": 180, "weightKg": `+kg+`, "trainingAge": "a year"}}`), 1)
+		if err != nil {
+			t.Fatalf("%s: %v", kg, err)
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("%s kg: no %q in\n%s", kg, want, out)
+		}
+	}
+}
