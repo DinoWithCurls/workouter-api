@@ -112,6 +112,16 @@ type LogDay struct {
 	Notes string `json:"notes,omitempty"`
 }
 
+// Trained is a day with sets on it, or a cardio block done without sets.
+func (d LogDay) Trained() bool {
+	for _, e := range d.Exercises {
+		if len(e.SetsLogged) > 0 || e.CompletedWithoutSets {
+			return true
+		}
+	}
+	return false
+}
+
 type LogExercise struct {
 	// SlotID is the plan slot this entry filled. Empty on an off-plan entry,
 	// and on logs from before slots, which are matched to the plan by movement.

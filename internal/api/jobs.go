@@ -43,10 +43,8 @@ func loggedDays(l *model.Log) map[int]bool {
 		return out
 	}
 	for _, d := range l.Days {
-		for _, e := range d.Exercises {
-			if len(e.SetsLogged) > 0 || e.CompletedWithoutSets {
-				out[d.DayNumber] = true
-			}
+		if d.Trained() {
+			out[d.DayNumber] = true
 		}
 	}
 	return out

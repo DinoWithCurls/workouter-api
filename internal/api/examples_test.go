@@ -166,7 +166,10 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/weeks/8", "", "")
 	matches(t, "week.json", body)
 
-	m.weeks = []store.WeekInfo{{Week: 7, Plan: "migrated", Log: "app", PlanDays: 6}, {Week: 8, Plan: "generated", PlanDays: 2}}
+	m.weeks = []store.WeekInfo{
+		{Week: 7, Plan: "migrated", Log: "app", PlanDays: 6, Phase: "build", TrainedDays: 5, Sets: 92},
+		{Week: 8, Plan: "generated", PlanDays: 2, Phase: "build"},
+	}
 	_, body, _ = call(t, srv, "GET", "/v1/weeks", "", "")
 	matches(t, "weeks.json", body)
 
