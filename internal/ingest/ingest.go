@@ -25,6 +25,7 @@ import (
 type Counts struct {
 	Written   int
 	Skipped   int
+	Swapped   int
 	Orphans   map[string]int
 	Dropped   int
 	Collapsed int
@@ -79,6 +80,10 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 		// a week-to-week comparison cannot see it.
 		var all []digest.Exposure
 		for _, e := range m.Exposures {
+			if e.Swapped {
+				c.Swapped++
+				continue
+			}
 			if e.Skipped || len(e.Reps) == 0 {
 				c.Skipped++
 				continue

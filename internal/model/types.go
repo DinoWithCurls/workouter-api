@@ -135,6 +135,10 @@ type LogExercise struct {
 	// guessed target in the same field as a prescribed one would make the
 	// generator read a guess as a prescription.
 	Unplanned bool `json:"unplanned,omitempty"`
+	// InsteadOf is the plan slot an unplanned entry was done in place of, when
+	// the planned exercise was swapped out (a machine was busy). That slot was
+	// not skipped.
+	InsteadOf string `json:"insteadOf,omitempty"`
 	// Outcome is completed, incomplete or skipped. Logs from before it carry
 	// "couldn't complete" in Difficulty instead.
 	Outcome string `json:"outcome,omitempty"`

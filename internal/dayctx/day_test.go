@@ -1,6 +1,7 @@
 package dayctx
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -245,19 +246,26 @@ func TestOffPlanIsTheDayTypePlusCardioLessExcludedAndBlocked(t *testing.T) {
 		model.Pattern{ID: "shoulder_press", Muscle: "shoulders", LoadPatterns: []string{"overhead"}},
 		model.Pattern{ID: "incline_press", Muscle: "chest", LoadPatterns: []string{"incline"}},
 	)
+	// Excluded, but a back movement: not a push day's to leave out.
+	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "bent_over_row", Muscle: "back"})
+	c.excluded["bent_over_row"] = true
 	c.issues = []openIssue{
 		{ID: "shoulder", Week: 4, Level: "block", LoadPatterns: []string{"overhead"}}, // judges week 5
 		{ID: "later", Week: 5, Level: "block", LoadPatterns: []string{"incline"}},     // judges week 6 on
 	}
 	c.holds = []hold{{ID: "easy", Week: 5, Level: "light", Scope: "patterns", Movements: []string{"dumbbell_fly"}}}
-	got := strings.Join(c.OffPlan("push"), ",")
+	ids, left := c.OffPlan("push")
 	// cable_crossover is excluded, shoulder_press blocked; incline_press's
 	// block starts next week, and a light hold does not remove a movement.
-	if got != "dumbbell_fly,elliptical,incline_press,lateral_raise,seated_chest_press" {
+	if got := strings.Join(ids, ","); got != "dumbbell_fly,elliptical,incline_press,lateral_raise,seated_chest_press" {
 		t.Errorf("push: %s", got)
 	}
-	if got := strings.Join(c.OffPlan("rest"), ","); got != "elliptical" {
-		t.Errorf("rest: %s", got)
+	// What was removed says why, and only movements of the day's type are listed.
+	if got := fmt.Sprintf("%+v", left); got != "[{PatternID:cable_crossover Excluded:true BlockedBy:[]} {PatternID:shoulder_press Excluded:false BlockedBy:[shoulder]}]" {
+		t.Errorf("push left out: %s", got)
+	}
+	if ids, left := c.OffPlan("rest"); strings.Join(ids, ",") != "elliptical" || len(left) != 0 {
+		t.Errorf("rest: %v, left out %+v", ids, left)
 	}
 	if l := c.Limits("dumbbell_fly"); len(l) != 1 || l[0].ID != "easy" {
 		t.Errorf("limits on dumbbell_fly: %+v", l)
