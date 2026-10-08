@@ -173,14 +173,6 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/weeks", "", "")
 	matches(t, "weeks.json", body)
 
-	c, body, _ = call(t, srv, "POST", "/v1/bodyweight", "", exampleBody(t, "bodyweight-reading.json"))
-	if c != 201 {
-		t.Fatalf("POST the example reading: %d %v", c, body)
-	}
-	matches(t, "bodyweight-stored.json", body)
-	_, body, _ = call(t, srv, "GET", "/v1/bodyweight", "", "")
-	matches(t, "bodyweight.json", body)
-
 	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":8,"days":[2]}`)
 	matches(t, "job.json", body)
 	<-p.runs

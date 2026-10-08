@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -41,8 +40,6 @@ type memStore struct {
 	dayLogs map[string]string
 	// weeks is what WeekIndex returns.
 	weeks []store.WeekInfo
-	// readings is the bodyweight readings, in the order added.
-	readings []store.Reading
 }
 
 func newMem() *memStore {
@@ -83,37 +80,6 @@ func (m *memStore) LastAttempts(context.Context, string, int) (map[int]bool, err
 }
 func (m *memStore) MovementIDs(context.Context) (map[string]bool, error) {
 	return map[string]bool{"leg_press": true, "cable_crunch": true, "seated_chest_press": true, "elliptical": true, "pec_deck_fly": true, "cable_crossover": true}, nil
-}
-
-// Bodyweight and AddBodyweight keep the store's rules: newest first, a retry
-// is free, a different weight at the same moment is refused.
-func (m *memStore) Bodyweight(_ context.Context, _ string, limit int) ([]store.Reading, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := append([]store.Reading(nil), m.readings...)
-	sort.Slice(out, func(i, j int) bool { return out[i].MeasuredAt.After(out[j].MeasuredAt) })
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
-}
-func (m *memStore) AddBodyweight(_ context.Context, _ string, r store.Reading) (bool, bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	latest := true
-	for _, x := range m.readings {
-		if x.MeasuredAt.Equal(r.MeasuredAt) {
-			if x.Kg != r.Kg {
-				return false, false, store.ErrReadingTaken
-			}
-			return false, false, nil
-		}
-		if x.MeasuredAt.After(r.MeasuredAt) {
-			latest = false
-		}
-	}
-	m.readings = append(m.readings, r)
-	return true, latest, nil
 }
 
 // DayLog and PutDayLog keep the store's rules: a retry is free, a replace
