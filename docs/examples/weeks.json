@@ -1,6 +1,6 @@
 {
   "weeks": [
-    { "week": 7, "plan": "migrated", "log": "app", "planDays": 6 },
-    { "week": 8, "plan": "generated", "planDays": 2 }
+    { "week": 7, "plan": "migrated", "log": "app", "planDays": 6, "phase": "build", "trainedDays": 5, "sets": 92 },
+    { "week": 8, "plan": "generated", "planDays": 2, "phase": "build", "trainedDays": 0, "sets": 0 }
   ]
 }

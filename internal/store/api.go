@@ -25,11 +25,20 @@ type WeekInfo struct {
 	Plan     string `json:"plan,omitempty"` // the source, or empty when there is none
 	Log      string `json:"log,omitempty"`
 	PlanDays int    `json:"planDays"`
+	// Phase is the week's own, or the latest earlier week's, as Phase reads it.
+	Phase string `json:"phase"`
+	// TrainedDays is the logged days with sets on them (model.LogDay.Trained).
+	TrainedDays int `json:"trainedDays"`
+	// Sets is every set logged in the week, off-plan ones too.
+	Sets int `json:"sets"`
 }
 
 // WeekIndex is every week with what it holds.
 func (d *DB) WeekIndex(ctx context.Context) ([]WeekInfo, error) {
-	rows, err := d.Conn.Query(ctx, `SELECT week, kind, source, COALESCE(jsonb_array_length(doc->'days'), 0) FROM weeks ORDER BY week`)
+	rows, err := d.Conn.Query(ctx, `
+		SELECT week, kind, source, COALESCE(jsonb_array_length(doc->'days'), 0),
+			COALESCE(doc->>'phase', ''), CASE WHEN kind = 'log' THEN doc END
+		FROM weeks ORDER BY week`)
 	if err != nil {
 		return nil, err
 	}
@@ -37,25 +46,48 @@ func (d *DB) WeekIndex(ctx context.Context) ([]WeekInfo, error) {
 	by := map[int]*WeekInfo{}
 	for rows.Next() {
 		var w, n int
-		var kind, source string
-		if err := rows.Scan(&w, &kind, &source, &n); err != nil {
+		var kind, source, phase string
+		var doc []byte
+		if err := rows.Scan(&w, &kind, &source, &n, &phase, &doc); err != nil {
 			return nil, err
 		}
 		if by[w] == nil {
 			by[w] = &WeekInfo{Week: w}
 		}
 		if kind == "plan" {
-			by[w].Plan, by[w].PlanDays = source, n
-		} else {
-			by[w].Log = source
+			by[w].Plan, by[w].PlanDays, by[w].Phase = source, n, phase
+			continue
 		}
+		by[w].Log = source
+		var l model.Log
+		if err := json.Unmarshal(doc, &l); err != nil {
+			return nil, fmt.Errorf("week %d log: %w", w, err)
+		}
+		for _, day := range l.Days {
+			if day.Trained() {
+				by[w].TrainedDays++
+			}
+			for _, e := range day.Exercises {
+				by[w].Sets += len(e.SetsLogged)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	out := make([]WeekInfo, 0, len(by))
 	for _, v := range by {
 		out = append(out, *v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Week < out[j].Week })
-	return out, rows.Err()
+	phase := "build"
+	for i := range out {
+		if out[i].Phase == "" {
+			out[i].Phase = phase
+		}
+		phase = out[i].Phase
+	}
+	return out, nil
 }
 
 // WeekDoc is one stored document, verbatim, and where it came from.
