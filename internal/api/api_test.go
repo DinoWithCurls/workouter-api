@@ -34,8 +34,10 @@ type memStore struct {
 	// profile is what Person returns, when set; phase is what Phase returns;
 	// last is LastAttempts' answer for every week.
 	profile string
-	phase   string
-	last    map[int]bool
+	// noProfile makes Person fail the way the store does with no row.
+	noProfile bool
+	phase     string
+	last      map[int]bool
 	// dayLogs is the stored days, by "week/day".
 	dayLogs map[string]string
 	// weeks is what WeekIndex returns.
@@ -64,6 +66,9 @@ func (m *memStore) WeekDoc(_ context.Context, w int, k string) (json.RawMessage,
 	return json.RawMessage(d.raw), d.source, nil
 }
 func (m *memStore) Person(context.Context, string) ([]byte, error) {
+	if m.noProfile {
+		return nil, errors.New("person: no rows in result set")
+	}
 	if m.profile != "" {
 		return []byte(m.profile), nil
 	}
@@ -80,6 +85,10 @@ func (m *memStore) LastAttempts(context.Context, string, int) (map[int]bool, err
 }
 func (m *memStore) MovementIDs(context.Context) (map[string]bool, error) {
 	return map[string]bool{"leg_press": true, "cable_crunch": true, "seated_chest_press": true, "elliptical": true, "pec_deck_fly": true, "cable_crossover": true}, nil
+}
+
+func (m *memStore) MovementNames(context.Context) (map[string]string, error) {
+	return map[string]string{"leg_press": "Leg Press", "leg_press_single": "Single-Leg Press", "pec_deck_fly": "Pec Deck Fly"}, nil
 }
 
 // DayLog and PutDayLog keep the store's rules: a retry is free, a replace
@@ -439,6 +448,49 @@ func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
 	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
 	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"backtest":true}`); c != 202 {
 		t.Errorf("a backtest is not a regeneration: %d", c)
+	}
+}
+
+func TestProfileViewNamesMovementsAndKeepsReferences(t *testing.T) {
+	m, _, srv, _ := setup(t, "s3cret")
+	m.profile = `{"body":{"weightKg":82.5},"excludedMovements":[{"patternId":"pec_deck_fly","reason":"no leg_press_single either"}],"extra":{"deep":[{"n":1,"ok":true,"none":null}]}}`
+	c, body, _ := call(t, srv, "GET", "/v1/profile/view", "s3cret", "")
+	if c != 200 {
+		t.Fatalf("view: %d %v", c, body)
+	}
+	profile := body["profile"].(map[string]any)
+	ex := profile["excludedMovements"].([]any)[0].(map[string]any)
+	if ex["patternId"] != "pec_deck_fly" {
+		t.Errorf("an id reference was changed: %v", ex["patternId"])
+	}
+	if ex["reason"] != "no Single-Leg Press either" {
+		t.Errorf("prose: %v", ex["reason"])
+	}
+	deep := profile["extra"].(map[string]any)["deep"].([]any)[0].(map[string]any)
+	if deep["n"] != float64(1) || deep["ok"] != true || deep["none"] != nil {
+		t.Errorf("an unknown nested key was not kept: %v", deep)
+	}
+	if profile["body"].(map[string]any)["weightKg"] != 82.5 {
+		t.Errorf("a number changed: %v", profile["body"])
+	}
+	names := body["names"].(map[string]any)
+	if len(names) != 2 || names["pec_deck_fly"] != "Pec Deck Fly" || names["leg_press_single"] != "Single-Leg Press" {
+		t.Errorf("names: %v", names)
+	}
+	if c, _, _ := call(t, srv, "GET", "/v1/profile/view", "", ""); c != 401 {
+		t.Errorf("view without a token: %d, want 401", c)
+	}
+}
+
+func TestProfileViewWithNoProfileAnswersAsTheProfileDoes(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	m.noProfile = true
+	want, _, _ := call(t, srv, "GET", "/v1/profile", "", "")
+	if want == 200 {
+		t.Fatal("the profile read succeeded with no profile")
+	}
+	if c, _, _ := call(t, srv, "GET", "/v1/profile/view", "", ""); c != want {
+		t.Errorf("view with no profile: %d, the profile answers %d", c, want)
 	}
 }
 
