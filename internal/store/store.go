@@ -131,52 +131,50 @@ type Digest struct {
 	OffPlan bool
 }
 
-// PutDigest writes one row, replacing any previous distillation of the same
-// movement-week. Upsert and not insert-only: re-running ingest after a change
-// to the classifier must produce the current result, and `digest_version` says
-// which rule produced it.
-func (d *DB) PutDigest(ctx context.Context, g Digest) error {
-	if g.DigestVersion == 0 {
-		g.DigestVersion = 1
-	}
-	if g.Exposures == 0 {
-		g.Exposures = 1
-	}
-	_, err := d.Conn.Exec(ctx, `
-		INSERT INTO week_digests (
-			week, movement_id, day, carried_load_kg, reps, difficulty, note,
-			prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
-			pain_site, rep_slope, exposures, digest_version, implement,
-			top_load_kg, implement_outgrown, incomplete, off_plan, computed_at)
-		VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())
-		ON CONFLICT (week, movement_id) DO UPDATE SET
-			day                  = EXCLUDED.day,
-			carried_load_kg      = EXCLUDED.carried_load_kg,
-			implement            = EXCLUDED.implement,
-			top_load_kg          = EXCLUDED.top_load_kg,
-			implement_outgrown   = EXCLUDED.implement_outgrown,
-			incomplete           = EXCLUDED.incomplete,
-			off_plan             = EXCLUDED.off_plan,
-			reps                 = EXCLUDED.reps,
-			difficulty           = EXCLUDED.difficulty,
-			note                 = EXCLUDED.note,
-			prescribed_weight_kg = EXCLUDED.prescribed_weight_kg,
-			prescribed_reps      = EXCLUDED.prescribed_reps,
-			dropped              = EXCLUDED.dropped,
-			pain_flag            = EXCLUDED.pain_flag,
-			pain_site            = EXCLUDED.pain_site,
-			rep_slope            = EXCLUDED.rep_slope,
-			exposures            = EXCLUDED.exposures,
-			digest_version       = EXCLUDED.digest_version,
-			computed_at          = now()`,
-		g.Week, g.MovementID, g.Day, g.CarriedLoadKg, intArray(g.Reps),
-		g.Difficulty, g.Note, g.PrescribedWeightKg, g.PrescribedReps,
-		g.Dropped, g.PainFlag, g.PainSite, g.RepSlope, g.Exposures, g.DigestVersion, g.Implement,
-		g.TopLoadKg, g.ImplementOutgrown, g.Incomplete, g.OffPlan)
+// ReplaceDigests makes the digests of weeks up to upTo (0 is every week)
+// exactly gs: rows a rebuild no longer derives -- a movement taken out of a
+// day's log, a week removed -- are deleted with it, in one transaction, so a
+// reader sees the old history or the new one and never a stale mix. The
+// table lock queues two rebuilds (two days sent at once) instead of letting
+// the later one keep rows only the earlier one wrote; reads are not blocked.
+func (d *DB) ReplaceDigests(ctx context.Context, upTo int, gs []Digest) error {
+	tx, err := d.Conn.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("week %d %s: %w", g.Week, g.MovementID, err)
+		return err
 	}
-	return nil
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `LOCK TABLE week_digests IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM week_digests WHERE $1 = 0 OR week <= $1`, upTo); err != nil {
+		return err
+	}
+	for _, g := range gs {
+		if upTo > 0 && g.Week > upTo {
+			return fmt.Errorf("week %d %s: past week %d", g.Week, g.MovementID, upTo)
+		}
+		if g.DigestVersion == 0 {
+			g.DigestVersion = 1
+		}
+		if g.Exposures == 0 {
+			g.Exposures = 1
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO week_digests (
+				week, movement_id, day, carried_load_kg, reps, difficulty, note,
+				prescribed_weight_kg, prescribed_reps, dropped, pain_flag,
+				pain_site, rep_slope, exposures, digest_version, implement,
+				top_load_kg, implement_outgrown, incomplete, off_plan, computed_at)
+			VALUES ($1, $2, $3, $4, $5::int[], $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())`,
+			g.Week, g.MovementID, g.Day, g.CarriedLoadKg, intArray(g.Reps),
+			g.Difficulty, g.Note, g.PrescribedWeightKg, g.PrescribedReps,
+			g.Dropped, g.PainFlag, g.PainSite, g.RepSlope, g.Exposures, g.DigestVersion, g.Implement,
+			g.TopLoadKg, g.ImplementOutgrown, g.Incomplete, g.OffPlan); err != nil {
+			return fmt.Errorf("week %d %s: %w", g.Week, g.MovementID, err)
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // CountDigests is the cheap "did that do anything" check.

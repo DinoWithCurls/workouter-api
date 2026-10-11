@@ -1,7 +1,7 @@
 // Package ingest distils the stored weeks into week_digests. It runs after a
 // log arrives, from cmd/dbingest or from the API, and is safe to run again at
-// any time: every digest is derivable from `weeks`, and a digest is keyed by
-// (week, movement), so a rerun replaces rather than duplicates.
+// any time: every digest is derivable from `weeks`, and a rerun replaces the
+// digests it covers, deleting the ones no longer derived.
 //
 // What it stores are facts, not rulings: whether a load came down, whether the
 // note mentions pain, and the rep slope. See internal/classify.
@@ -66,6 +66,7 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 	}
 	c := Counts{Orphans: map[string]int{}, UnknownImplements: map[string]int{}, Outgrown: map[string]int{}}
 	movements := digest.Build(plans, logs, upTo)
+	var out []store.Digest
 
 	for _, m := range movements {
 		if !known[m.PatternID] {
@@ -206,15 +207,16 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				// an unplanned lateral raise carried the shoulder-pain note.
 				OffPlan: last.OffPlan,
 			}
-			if !dryRun {
-				if err := db.PutDigest(ctx, g); err != nil {
-					return c, err
-				}
-			}
+			out = append(out, g)
 			c.Written++
 		}
 	}
 
+	if !dryRun {
+		if err := db.ReplaceDigests(ctx, upTo, out); err != nil {
+			return c, err
+		}
+	}
 	return c, nil
 }
 

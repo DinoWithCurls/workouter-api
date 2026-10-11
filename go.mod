@@ -1,6 +1,6 @@
 module workouter-api
 
-go 1.27.0
+go 1.27.2
 
 require (
 	// The first dependency this module has ever had, and it is a Postgres driver.
