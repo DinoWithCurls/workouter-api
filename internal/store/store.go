@@ -96,6 +96,25 @@ func (d *DB) MovementIDs(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
+// MovementNames is every movement's display name, by id: what the profile
+// view puts where the stored text has an id.
+func (d *DB) MovementNames(ctx context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	rows, err := d.Conn.Query(ctx, `SELECT id, name FROM movements`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}
+
 // Digest is one movement's week, after distillation.
 type Digest struct {
 	Week               int

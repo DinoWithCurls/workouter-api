@@ -51,6 +51,7 @@ type Store interface {
 	Phase(ctx context.Context, week int) (string, error)
 	LastAttempts(ctx context.Context, personID string, week int) (map[int]bool, error)
 	MovementIDs(ctx context.Context) (map[string]bool, error)
+	MovementNames(ctx context.Context) (map[string]string, error)
 	DayLog(ctx context.Context, week, day int) (json.RawMessage, string, error)
 	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
 }
@@ -127,6 +128,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job)
 	mux.HandleFunc("GET /v1/profile", s.profile)
 	mux.HandleFunc("PUT /v1/profile", s.putProfile)
+	mux.HandleFunc("GET /v1/profile/view", s.profileView)
 	return s.logged(s.authed(mux))
 }
 
@@ -296,6 +298,28 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeRaw(w, http.StatusOK, raw)
+}
+
+// profileView is the profile as the app shows it: the same document with the
+// movement ids in its prose turned into names, and the names it used.
+func (s *Server) profileView(w http.ResponseWriter, r *http.Request) {
+	raw, err := s.Store.Person(r.Context(), PersonID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	all, err := s.Store.MovementNames(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		s.fail(w, err)
+		return
+	}
+	view, names := nameMovements(doc, all)
+	writeJSON(w, http.StatusOK, map[string]any{"profile": view, "names": names})
 }
 
 // putProfile replaces the profile. It must read the way the agent reads it --
