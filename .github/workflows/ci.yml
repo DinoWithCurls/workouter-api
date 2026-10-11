@@ -26,7 +26,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  STATICCHECK: honnef.co/go/tools/cmd/staticcheck@2026.2.1
   GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.8.0
 
 jobs:
@@ -45,7 +44,7 @@ jobs:
       - name: go mod tidy
         run: go mod tidy -diff
       - run: go vet ./...
-      - run: go run "$STATICCHECK" ./...
+      - run: go tool -modfile=tools/go.mod staticcheck ./...
       - run: go run "$GOVULNCHECK" ./...
 
   test:
