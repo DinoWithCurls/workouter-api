@@ -92,14 +92,14 @@ to the same rungs is the point.
 
 ## Choosing the movements
 
-**Anchors hold.** The compound that opens a day stays for three or four weeks. It
+**Anchors stay.** The compound that opens a day stays for three or four weeks. It
 carries the progression thread, and rule 3 cannot mean anything without repeat
 exposures.
 
-**Rotation varies.** For accessory and isolation slots, prefer a movement they have
-not done in two or three weeks over the one they did last week. At most two or three
-movements in the week should be ones they have never done: variety fights monotony,
-it is not a plan they have to study.
+**The week carries over.** Each day keeps last week's movements for that day. Swap
+one or two accessory or isolation slots in the whole week, beyond what pain or a hold
+forces, preferring a movement not done in two or three weeks: every swap restarts
+a load from a guess.
 
 **The days are not copies of each other.** Two days with the same movements at the
 same loads is not a week. When a day type appears twice in the week, the second

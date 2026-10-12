@@ -66,7 +66,7 @@ type Anchor struct {
 	Weeks int
 }
 
-// AnchorHoldWeeks is how long an anchor holds before it may rotate out.
+// AnchorHoldWeeks is how long an anchor stays before it may rotate out.
 const AnchorHoldWeeks = 3
 
 // MaxNewPerWeek is the rules' "at most two or three movements in the week

@@ -20,6 +20,17 @@ func lastNumber(r string) string {
 	return ns[len(ns)-1]
 }
 
+// RepTop is the top of a rep range as the app reads it: the last number, so
+// "8-12" is 12 and "15" is 15. ok is false when there is no number.
+func RepTop(r string) (int, bool) {
+	ns := numbers.FindAllString(r, -1)
+	if len(ns) == 0 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(ns[len(ns)-1])
+	return n, err == nil
+}
+
 // downhill reports a range written high-low, which the app would prefill at
 // its low end.
 func downhill(r string) bool {
