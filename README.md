@@ -86,9 +86,11 @@ this repo); they are data, not part of the repo:
 
 `dbseed` prints what it wrote and what it did not: movement ids that stored weeks
 reference but the library lacks, and counts of logged rows missing information.
-`implements` and `movements` are append-only (a trigger refuses UPDATE and
-DELETE), so a seed that disagrees with the stored rows fails and names the
-fields. `-reset` deletes weeks and digests and reloads them; `-dry-run` reports
+`implements` is append-only (a trigger refuses UPDATE and DELETE); so are a
+movement's id, muscle and implements, and the row itself. A seed that disagrees
+with the stored rows on any of those fails and names the fields. A movement's
+display text (name, spot_it, youtube, cues) is updated from the file, one line
+printed per movement. `-reset` deletes weeks and digests and reloads them; `-dry-run` reports
 only. To start over completely:
 
 ```sh

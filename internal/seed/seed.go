@@ -105,14 +105,17 @@ func Run(o Options) error {
 		fmt.Println("reset: weeks and digests deleted")
 	}
 
-	// Drift. `implements` and `movements` are append-only, so a row that
-	// already exists and no longer matches its file is not something a re-seed
-	// can fix: ON CONFLICT DO NOTHING skips it silently, and every load check
-	// downstream then runs against a ladder the file no longer describes.
+	// Drift. `implements`, and `movements.id`, `muscle` and `implements`, are
+	// append-only, so a row that already exists and no longer matches its file
+	// is not something a re-seed can fix: ON CONFLICT DO NOTHING skips it
+	// silently, and every load check downstream then runs against a ladder the
+	// file no longer describes.
 	//
-	// Reported, never repaired. Repairing it means an UPDATE on an append-only
-	// table, which the trigger refuses; the honest move is to fail and say
-	// exactly which fields differ, so the fix is a migration written on purpose.
+	// Reported, never repaired. Repairing it means an UPDATE the trigger
+	// refuses; the honest move is to fail and say exactly which fields differ,
+	// so the fix is a migration written on purpose. A movement's display text is
+	// the exception and is updated below. This runs first, so a refusal leaves
+	// the store untouched.
 	if err := reportDrift(ctx, conn, lib, gym); err != nil {
 		return err
 	}
@@ -138,23 +141,30 @@ func Run(o Options) error {
 	// being skipped: the library is the authority on what exists, the profile
 	// only on how it can be loaded here.
 	for _, p := range lib.Patterns {
-		cues, err := json.Marshal(p.Cues)
+		cues, err := cuesJSON(p.Cues)
 		if err != nil {
 			return fmt.Errorf("movement %s cues: %w", p.ID, err)
-		}
-		if p.Cues == nil {
-			cues = []byte(`[]`)
 		}
 		tag, err := conn.Exec(ctx, `
 			INSERT INTO movements (id, muscle, name, implements, spot_it, youtube, cues)
 			VALUES ($1, $2, $3, $4::text[], $5, $6, $7::jsonb)
 			ON CONFLICT (id) DO NOTHING`,
 			p.ID, p.Muscle, p.Name, textArray(gym.Movements[p.ID]),
-			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), string(cues))
+			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues)
 		if err != nil {
 			return fmt.Errorf("movement %s: %w", p.ID, err)
 		}
 		rep.movements += int(tag.RowsAffected())
+	}
+
+	// Display text is the part of a movement the file may change after the row
+	// exists. One line per movement, printed as it happens.
+	updated, err := syncDisplayText(ctx, conn, lib)
+	if err != nil {
+		return err
+	}
+	for _, line := range updated {
+		fmt.Println(line)
 	}
 
 	// Load patterns. A separate table and a separate loop because `movements`
