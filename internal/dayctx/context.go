@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"workouter-api/internal/model"
@@ -44,6 +45,10 @@ type Context struct {
 	plans      map[int]model.Plan
 	// db serves what a tool fetches beyond the first read: deeper history.
 	db *store.DB
+
+	// trained is the day numbers the last WeekSoFar read from the log, which
+	// weekState words differently from a planned day.
+	trained map[int]bool
 
 	// split is the day type by day number; split[0] is unused.
 	split []string
@@ -270,10 +275,72 @@ func (c *Context) constraintText(ids map[string]bool) string {
 		strings.Join(lines, "\n") + "\n"
 }
 
+// WeekSoFar is the week's other days as the planner should read them: every day
+// in the plan or the log, by day number. A day he trained is the day as done,
+// planned work and off-plan work alike, and skipped work left out, so work not
+// done neither caps nor steers a later day; any other day is its plan day.
+func (c *Context) WeekSoFar(plan []model.PlanDay, log *model.Log) []model.PlanDay {
+	c.trained = map[int]bool{}
+	byDay := map[int]model.PlanDay{}
+	for _, d := range plan {
+		byDay[d.DayNumber] = d
+	}
+	if log != nil {
+		for _, d := range log.Days {
+			if d.Trained() {
+				c.trained[d.DayNumber] = true
+				byDay[d.DayNumber] = c.asDone(d)
+			}
+		}
+	}
+	out := make([]model.PlanDay, 0, len(byDay))
+	for _, d := range byDay {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DayNumber < out[j].DayNumber })
+	return out
+}
+
+// Trained is whether the last WeekSoFar read day n from the log.
+func (c *Context) Trained(day int) bool { return c.trained[day] }
+
+// asDone is a trained log day as a plan day: what he did, one exercise per
+// entry that has sets or was done without them.
+func (c *Context) asDone(d model.LogDay) model.PlanDay {
+	pd := model.PlanDay{DayNumber: d.DayNumber, Label: c.Label(d.DayNumber)}
+	for _, e := range d.Exercises {
+		x := model.PlanExercise{PatternID: e.PatternID, Implement: e.Implement}
+		if len(e.SetsLogged) > 0 {
+			x.TargetSets = len(e.SetsLogged)
+			lo, hi := e.SetsLogged[0].Reps, e.SetsLogged[0].Reps
+			for _, s := range e.SetsLogged {
+				lo, hi = min(lo, s.Reps), max(hi, s.Reps)
+				// The heaviest load is the largest number, or the smallest
+				// where the number is the assist.
+				if s.WeightKg != nil && (x.TargetWeightKg == nil ||
+					(!c.inverted(x) && *s.WeightKg > *x.TargetWeightKg) ||
+					(c.inverted(x) && *s.WeightKg < *x.TargetWeightKg)) {
+					w := *s.WeightKg
+					x.TargetWeightKg = &w
+				}
+			}
+			x.TargetReps = strconv.Itoa(lo)
+			if lo != hi {
+				x.TargetReps += "-" + strconv.Itoa(hi)
+			}
+		} else if !e.CompletedWithoutSets {
+			continue
+		}
+		pd.Exercises = append(pd.Exercises, x)
+	}
+	return pd
+}
+
 // weekState is what a request needs from the days already decided this week:
 // any day of the same type, one line each, so this one is a variation and not a
 // copy; the movements every other day uses, for the week's count of new ones;
-// and the loads those days fix for this one.
+// and the loads those days fix for this one. A day he trained is read from its
+// log, and is worded as trained.
 //
 // The limits are the same arithmetic the mid-week-rise check does, stated: the
 // model left to work the limit out of raw decided days gets refused for it, and
@@ -291,7 +358,11 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 		if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] {
 			parts := make([]string, len(d.Exercises))
 			for i, e := range d.Exercises {
-				parts[i] = fmt.Sprintf("%s %dx%s", e.PatternID, e.TargetSets, e.TargetReps)
+				parts[i] = e.PatternID
+				if e.TargetSets == 0 {
+					continue
+				}
+				parts[i] += fmt.Sprintf(" %dx%s", e.TargetSets, e.TargetReps)
 				if e.TargetWeightKg != nil {
 					parts[i] += " " + trimFloat(*e.TargetWeightKg)
 					if e.Implement != "" {
@@ -299,7 +370,11 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 					}
 				}
 			}
-			fmt.Fprintf(&b, "Already decided, same day type, day %d: %s\n", d.DayNumber, strings.Join(parts, " | "))
+			state := "Already decided"
+			if c.trained[d.DayNumber] {
+				state = "Trained"
+			}
+			fmt.Fprintf(&b, "%s, same day type, day %d: %s\n", state, d.DayNumber, strings.Join(parts, " | "))
 			same = true
 			continue
 		}

@@ -41,16 +41,20 @@ func main() {
 		turns  = flag.Int("turns", 6, "turns per day before giving up")
 		budget = flag.Int("cap", 12000, "most this run may spend, in tokens; a turn that could pass it is not sent")
 		prior  = flag.String("decided", "", "a runs/*-agent-*.json whose accepted days count as already decided")
+		sofar  = flag.Bool("sofar", false, "the week's other days as the server reads them: the stored plan, or the log where a day was trained")
 		dry    = flag.Bool("dry", false, "print the system prompt and day context with token counts; call nothing")
 	)
 	flag.Parse()
-	if err := run(*week, *days, *rules, *effort, *maxOut, *turns, *budget, *prior, *dry); err != nil {
+	if err := run(*week, *days, *rules, *effort, *maxOut, *turns, *budget, *prior, *sofar, *dry); err != nil {
 		fmt.Fprintln(os.Stderr, "agent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int, prior string, dry bool) error {
+func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int, prior string, sofar, dry bool) error {
+	if sofar && prior != "" {
+		return fmt.Errorf("-sofar and -decided both say what is decided: use one")
+	}
 	if week <= 0 {
 		return fmt.Errorf("-week is required")
 	}
@@ -117,6 +121,42 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		}
 		fmt.Printf("%d days already decided, from %s\n", len(decided), prior)
 	}
+	if sofar {
+		db := store.New(conn)
+		plan, log, err := weekDocs(ctx, db, week)
+		if err != nil {
+			return err
+		}
+		mine := map[int]bool{}
+		for _, d := range days {
+			mine[d] = true
+		}
+		var planDays []model.PlanDay
+		for _, d := range plan.Days {
+			if !mine[d.DayNumber] {
+				planDays = append(planDays, d)
+			}
+		}
+		// A replay: the days being planned are not yet trained.
+		if log != nil {
+			kept := *log
+			kept.Days = nil
+			for _, d := range log.Days {
+				if !mine[d.DayNumber] {
+					kept.Days = append(kept.Days, d)
+				}
+			}
+			log = &kept
+		}
+		decided = c.WeekSoFar(planDays, log)
+		trained := 0
+		for _, d := range decided {
+			if c.Trained(d.DayNumber) {
+				trained++
+			}
+		}
+		fmt.Printf("%d days so far (%d trained)\n", len(decided), trained)
+	}
 	if dry {
 		fmt.Printf("system prompt (rules): %d tokens\n", tokens.Count(c.Rules()))
 		for _, d := range days {
@@ -153,4 +193,29 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	}
 	fmt.Printf("\n%d of %d days accepted, %d tokens against the daily budget; %s\n", accepted, len(days), spent, name)
 	return nil
+}
+
+// weekDocs is the week's stored plan (any source) and log; a missing one is
+// empty, and the log is nil.
+func weekDocs(ctx context.Context, db *store.DB, week int) (model.Plan, *model.Log, error) {
+	var plan model.Plan
+	raw, _, err := db.WeekDoc(ctx, week, "plan")
+	if err == nil {
+		err = json.Unmarshal(raw, &plan)
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return plan, nil, fmt.Errorf("week %d plan: %w", week, err)
+	}
+	var log model.Log
+	raw, _, err = db.WeekDoc(ctx, week, "log")
+	if errors.Is(err, store.ErrNotFound) {
+		return plan, nil, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &log)
+	}
+	if err != nil {
+		return plan, nil, fmt.Errorf("week %d log: %w", week, err)
+	}
+	return plan, &log, nil
 }
