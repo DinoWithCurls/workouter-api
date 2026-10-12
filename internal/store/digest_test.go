@@ -6,6 +6,27 @@ import (
 	"testing"
 )
 
+func TestDigestLaterRoundTrips(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	if _, err := db.Conn.Exec(ctx, `INSERT INTO movements (id, muscle, name) VALUES ('leg_press', 'quads', 'Leg Press')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceDigests(ctx, 0, []Digest{
+		{Week: 1, MovementID: "leg_press"},
+		{Week: 2, MovementID: "leg_press", Later: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h, err := db.History(ctx, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := h["leg_press"]
+	if len(rows) != 2 || rows[0].Later || !rows[1].Later {
+		t.Errorf("later by week: %+v, want only week 2", rows)
+	}
+}
+
 func TestReplaceDigestsDeletesWhatIsNoLongerDerived(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
 	if _, err := db.Conn.Exec(ctx, `INSERT INTO movements (id, muscle, name) VALUES

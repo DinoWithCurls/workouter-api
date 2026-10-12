@@ -41,6 +41,9 @@ type Source struct {
 //	           that collapsed into one row, so a reader comparing the loads on
 //	           these lines cannot recover it. 5kg on Monday and 2.5kg on
 //	           Thursday is a drop the week-grain line cannot show.
+//	later      RENDERED. The order within a session is not on the line, and a
+//	           collapse in reps late in a session is not the same fact as one
+//	           early in it.
 //	note       RENDERED, cleaned and in quotes (internal/note). It is the only
 //	           thing that says why, and the model is the only reader in this
 //	           system that can read it. The quotes make it his words, not an
@@ -72,7 +75,7 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 	// guesses at shapes nobody has given it. Facts belong in the block; the
 	// rules stay judgment.
 	b.WriteString("w5d2 = week 5 day 2 | xN = N exposures that week on one line | " +
-		"of R = the rep target, latest week | dropped = the load fell within the week | (asked N) = N was prescribed, something else was carried | " +
+		"of R = the rep target, latest week | dropped = lighter than the exposure before it | later = done later in the session than the exposure before it | (asked N) = N was prescribed, something else was carried | " +
 		"Nkg@x = lifted on implement x; no @ = on the first implement MOVEMENTS lists for it\n")
 	for _, id := range ids {
 		rows := byMovement[id]
@@ -112,6 +115,9 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			}
 			if g.Dropped {
 				b.WriteString(" dropped")
+			}
+			if g.Later {
+				b.WriteString(" later")
 			}
 			if g.PrescribedWeightKg != nil && !sameLoad(g.PrescribedWeightKg, g.CarriedLoadKg) {
 				fmt.Fprintf(&b, " (asked %s)", kg(g.PrescribedWeightKg))

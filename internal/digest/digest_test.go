@@ -85,6 +85,23 @@ func TestOffPlanWorkIsHistory(t *testing.T) {
 	}
 }
 
+func TestTheOrderPerformedRidesOnTheExposure(t *testing.T) {
+	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		{SlotID: "a", PatternID: "leg_press"},
+	}}}}}
+	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		{SlotID: "a", PatternID: "leg_press", SetsLogged: sets(100, 10), PerformedOrder: 3},
+		{PatternID: "cable_crunch", SetsLogged: sets(20, 15), PerformedOrder: 4},
+	}}}}}
+	got := byID(Build(plans, logs, 0))
+	if e := got["leg_press"]; len(e) != 1 || e[0].Order != 3 {
+		t.Errorf("leg_press: %+v, want order 3", e)
+	}
+	if e := got["cable_crunch"]; len(e) != 1 || e[0].Order != 4 {
+		t.Errorf("cable_crunch (off-plan): %+v, want order 4", e)
+	}
+}
+
 func TestOutcomes(t *testing.T) {
 	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
 		{SlotID: "a", PatternID: "leg_press"},

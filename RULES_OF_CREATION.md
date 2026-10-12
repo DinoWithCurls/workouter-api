@@ -38,8 +38,8 @@ missing: let it sharpen the step (`easy` at the top, take the rung; `hard`, work
 the reps), never let its absence block one.
 
 **4. One bad session moves nothing; two in a row moves it.** A single collapse in
-reps is noise — order in the session, sleep, a bad day. Reduce a load only when
-the same movement underperforms in two consecutive exposures. Training a movement twice a
+reps is noise — sleep, a bad day — and a session marked `later` is not a bad one.
+Reduce a load only when the same movement underperforms in two consecutive exposures. Training a movement twice a
 week surfaces a real regression within a fortnight; it just has to prove itself first.
 
 **5. Pain overrides 1-4 immediately and does not wait for a second exposure.**
