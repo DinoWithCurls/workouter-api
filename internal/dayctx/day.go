@@ -69,6 +69,7 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
 	b.WriteString(c.weekState(day, ids, decided))
+	b.WriteString(c.lastWeek(day, decided))
 	b.WriteString(c.dayLimits(day, ids))
 	b.WriteString(c.loadChoices(day, ids, decided))
 	b.WriteString(c.constraintText(ids))
@@ -130,7 +131,7 @@ func (c *Context) dayLimits(day int, ids map[string]bool) string {
 	f := c.Facts()
 	var b strings.Builder
 	if a, ok := validate.OpenWith(day, c.target, f); ok && (ids == nil || ids[a.ID]) {
-		fmt.Fprintf(&b, "Open the day with %s: it has opened every %s day for %d week(s), and an anchor holds three or four.\n", a.ID, c.split[day], a.Weeks)
+		fmt.Fprintf(&b, "Open the day with %s: it has opened every %s day for %d week(s), and an anchor stays three or four weeks.\n", a.ID, c.split[day], a.Weeks)
 	}
 	var cands []string
 	for id := range ids {
@@ -185,6 +186,9 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 		if len(f.MovementImplements[id]) > 1 {
 			s += "@" + lc.Implement
 		}
+		if lc.Up > 0 && earned(c.hist[id]) {
+			s += " earned"
+		}
 		if !lc.Floor {
 			s += " (may go lower)"
 		}
@@ -193,7 +197,48 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 	if len(parts) == 0 {
 		return ""
 	}
-	return "LOADS: hold the last load or take the one step after it, both on a rung. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
+	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
+}
+
+// earned is rule 3's trigger read off a movement's rows, oldest first: every
+// set of the latest row reached the top of its prescribed range, or some did
+// and every set of the row before did, at whatever load that was. It states
+// the arithmetic only; whether the load steps is still the agent's call, with
+// difficulty, pain and notes. A row with no target cannot meet either clause.
+func earned(rows []store.Digest) bool {
+	if len(rows) == 0 {
+		return false
+	}
+	all, some := atTop(rows[len(rows)-1])
+	if all {
+		return true
+	}
+	if !some || len(rows) < 2 {
+		return false
+	}
+	prev, _ := atTop(rows[len(rows)-2])
+	return prev
+}
+
+// atTop says whether every set of a row reached the top of the range it was
+// prescribed, and whether at least one did.
+func atTop(g store.Digest) (all, some bool) {
+	if len(g.Reps) == 0 || g.PrescribedReps == nil {
+		return false, false
+	}
+	top, ok := validate.RepTop(*g.PrescribedReps)
+	if !ok {
+		return false, false
+	}
+	all = true
+	for _, r := range g.Reps {
+		if r >= top {
+			some = true
+		} else {
+			all = false
+		}
+	}
+	return all, some
 }
 
 // neverUsed is how many never-trained movements the week's decided days already
@@ -243,8 +288,148 @@ func (c *Context) muscleSets() string {
 	return fmt.Sprintf("SETS PER MUSCLE, weeks %d-%d: %s\n", c.target-2, c.target-1, strings.Join(parts, ", "))
 }
 
+// MaxSwapsPerWeek is the rules' allowance for swapping carried-over movements
+// across the whole week, beyond what pain or a hold forces.
+const MaxSwapsPerWeek = 2
+
+// lastWeekIDs is the movement ids of the previous week's plan for a day number,
+// in plan order. nil for week 1, or when that week has no plan or no such day.
+func (c *Context) lastWeekIDs(day int) []string {
+	for _, d := range c.plans[c.target-1].Days {
+		if d.DayNumber != day || len(d.Exercises) == 0 {
+			continue
+		}
+		ids := make([]string, len(d.Exercises))
+		for i, e := range d.Exercises {
+			ids[i] = e.PatternID
+		}
+		return ids
+	}
+	return nil
+}
+
+// lastWeek is the movement ids of the previous week's plan for this day number,
+// in plan order, for the rule that the week carries over, and how many swaps
+// the week's decided days have already spent. Ids only: loads and reps are in
+// the history lines, and every token here is paid on every turn.
+// "" for week 1, or when that week has no plan or no such day.
+func (c *Context) lastWeek(day int, decided []model.PlanDay) string {
+	ids := c.lastWeekIDs(day)
+	if ids == nil {
+		return ""
+	}
+	s := fmt.Sprintf("LAST WEEK, day %d: %s", day, strings.Join(ids, ", "))
+	if free := c.freeDrops(day, c.forcedOut()); free > 0 {
+		s += fmt.Sprintf("; this day holds %d, so %d of them may go without counting", c.budget[day], free)
+	}
+	n := c.swapsMade(day, decided)
+	if k := MaxSwapsPerWeek - n; k > 0 {
+		s += fmt.Sprintf("; this day may swap at most %d of them (the week has used %d of %d; pain or a hold does not count)", k, n, MaxSwapsPerWeek)
+	} else {
+		s += "; this day may swap none of them (the week has used both; pain or a hold does not count)"
+	}
+	return s + "\n"
+}
+
+// swapsMade is how many of last week's movements the decided days (any day but
+// this one) dropped without being forced.
+func (c *Context) swapsMade(day int, decided []model.PlanDay) int {
+	var others []model.PlanDay
+	for _, d := range decided {
+		if d.DayNumber != day {
+			others = append(others, d)
+		}
+	}
+	n, _ := c.Swaps(day, others)
+	return n
+}
+
+// forcedOut says whether a movement is out of the week by something other
+// than the agent's choice: excluded, out for pain, or blocked by an open issue
+// or hold for the target week.
+func (c *Context) forcedOut() func(id string) bool {
+	forced := map[string]bool{}
+	for id := range c.excluded {
+		forced[id] = true
+	}
+	for _, p := range OutForPain(c.hist, c.plans, c.target) {
+		forced[p.MovementID] = true
+	}
+	var blocks []validate.Constraint
+	for _, cs := range c.Constraints() {
+		if cs.Level == validate.LevelBlock && cs.FromWeek <= c.target {
+			blocks = append(blocks, cs)
+		}
+	}
+	return func(id string) bool {
+		if forced[id] {
+			return true
+		}
+		for _, cs := range blocks {
+			if cs.Applies(id) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// freeDrops is how many of last week's movements for a day may go without
+// counting as swaps: a day that holds fewer exercises than last week's did has
+// to drop that many, whatever the agent prefers. The forced ones are taken off
+// first, so a day that shrank by pain and by budget is not credited twice.
+// 0 when the day has no budget.
+func (c *Context) freeDrops(day int, forced func(string) bool) int {
+	if c.budget[day] <= 0 {
+		return 0
+	}
+	n := 0
+	ids := c.lastWeekIDs(day)
+	for _, id := range ids {
+		if !forced(id) {
+			n++
+		}
+	}
+	if free := n - c.budget[day]; free > 0 {
+		return free
+	}
+	return 0
+}
+
+// Swaps counts the week's unforced swaps: the movements of last week's same day
+// that each of days dropped, other than the ones that are excluded, out for
+// pain, or blocked by an open issue or hold for the target week, and other than
+// the drops a smaller day forces (freeDrops). dropped is the ones the day
+// numbered day dropped, in last week's plan order, when it dropped more than it
+// was free to. This is the one counting rule: the LAST WEEK line states it and
+// the submit gate enforces it.
+func (c *Context) Swaps(day int, days []model.PlanDay) (total int, dropped []string) {
+	forced := c.forcedOut()
+	for _, d := range days {
+		kept := map[string]bool{}
+		for _, e := range d.Exercises {
+			kept[e.PatternID] = true
+		}
+		var drops []string
+		for _, id := range c.lastWeekIDs(d.DayNumber) {
+			if !kept[id] && !forced(id) {
+				drops = append(drops, id)
+			}
+		}
+		n := len(drops) - c.freeDrops(d.DayNumber, forced)
+		if n <= 0 {
+			continue
+		}
+		total += n
+		if d.DayNumber == day {
+			dropped = drops
+		}
+	}
+	return total, dropped
+}
+
 // opened is which movement opened this day type in each of the last three
-// weeks: the anchor the rules say holds for three or four weeks. The history
+// weeks: the anchor the rules say stays for three or four weeks. The history
 // lines cannot show it; they merge a week's days and say nothing of order.
 func (c *Context) opened(day int) string {
 	var parts []string

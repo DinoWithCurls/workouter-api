@@ -117,11 +117,11 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 			}
 		}
 
-		// The anchor holds three or four weeks. A warning: which movement opens a
+		// The anchor stays three or four weeks. A warning: which movement opens a
 		// day is judgement, and a pain note can be reason to move it.
 		if a, ok := OpenWith(d.DayNumber, week, f); ok && (len(d.Exercises) == 0 || d.Exercises[0].PatternID != a.ID) {
 			add(Warn, "anchor", where,
-				"%s has opened every day of this type for %d week(s), and an anchor holds three or four; open the day with it",
+				"%s has opened every day of this type for %d week(s), and an anchor stays three or four weeks; open the day with it",
 				a.ID, a.Weeks)
 		}
 
@@ -211,6 +211,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 
 	out = append(out, constraints(ds, week, f)...)
 	out = append(out, midWeekIncreases(ds, f)...)
+	out = append(out, movementFrequency(ds)...)
 	out = append(out, stepSizes(ds, f)...)
 	out = append(out, reductions(ds, week, f)...)
 	out = append(out, firstLoads(ds, f)...)

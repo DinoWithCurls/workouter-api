@@ -13,12 +13,22 @@ import (
 	"workouter-api/internal/validate"
 )
 
-type week struct{ ctxCalls, histCalls int }
+type week struct {
+	ctxCalls, histCalls int
+	// swaps is what Swaps answers; swapDays is the days it was asked about.
+	swapTotal   int
+	swapDropped []string
+	swapDays    []model.PlanDay
+}
 
 func (w *week) Target() int      { return 5 }
 func (w *week) Label(int) string { return "Push" }
 func (w *week) Budget(int) int   { return 2 }
 func (w *week) Rules() string    { return "RULES" }
+func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
+	w.swapDays = days
+	return w.swapTotal, w.swapDropped
+}
 func (w *week) Candidates(int) ([]string, []string) {
 	return []string{"incline_chest_press", "lat_pulldown"}, []string{"dumbbell", "pin_stack"}
 }
@@ -144,6 +154,30 @@ func TestARefusalNamesTheFixAndTheRetryCarriesTheCall(t *testing.T) {
 	if tool.Role != "tool" || tool.ToolCallID != "call_submit_day" || !strings.HasPrefix(tool.Content, "refused") ||
 		!strings.Contains(tool.Content, "day 1 slot 2") {
 		t.Errorf("the refusal does not say where: %+v", tool)
+	}
+}
+
+// The reasoning text is kept on the turn so a run can say why the model chose
+// what it did, and is never part of the next request: only its token count is.
+func TestAThoughtIsRecordedAndNeverSentBack(t *testing.T) {
+	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
+	const secret = "PRIVATE-REASONING-xyzzy"
+	first := calls("submit_day", offRung)
+	first.Reasoning = secret
+	s := &script{replies: []any{first, calls("submit_day", good)}}
+	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted || len(s.got) != 2 {
+		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+	}
+	if got.Turns[0].Thought != secret || got.Turns[0].Reasoning == 0 || got.Turns[1].Thought != "" {
+		t.Errorf("turn thoughts: %q (%d tokens), %q", got.Turns[0].Thought, got.Turns[0].Reasoning, got.Turns[1].Thought)
+	}
+	b, err := json.Marshal(s.got[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), secret) {
+		t.Errorf("the reasoning went back to the model:\n%s", b)
 	}
 }
 
@@ -338,6 +372,43 @@ func TestOnlyThisDaysFindingsCount(t *testing.T) {
 			if strings.HasPrefix(f.Where, "day 1") {
 				t.Errorf("day 1's finding shown to day 4: %v", f)
 			}
+		}
+	}
+}
+
+// A day that would take the week past its swaps is refused with the ids it
+// drops; one inside the allowance, or one that drops nothing itself because the
+// earlier days spent the swaps, is accepted.
+func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
+	earlier := []model.PlanDay{{DayNumber: 1, Label: "Push"}}
+	for _, tc := range []struct {
+		name    string
+		total   int
+		dropped []string
+		refused bool
+	}{
+		{"over, and this day drops", 3, []string{"dumbbell_fly", "lateral_raise"}, true},
+		{"at the allowance", 2, []string{"dumbbell_fly"}, false},
+		{"over, but earlier days did it", 3, nil, false},
+	} {
+		w := &week{swapTotal: tc.total, swapDropped: tc.dropped}
+		s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
+		got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
+		if tc.refused {
+			// The mock keeps answering the same; the repeat stops the run.
+			if err == nil || got.Accepted {
+				t.Errorf("%s: accepted=%v err=%v", tc.name, got.Accepted, err)
+			}
+			want := "- day 2: drops dumbbell_fly, lateral_raise from last week's day 2; with the earlier days the week swaps 3, at most 2 beyond pain or a hold: keep last week's movements"
+			if r := got.Turns[0].Result; !strings.Contains(r, want) {
+				t.Errorf("%s: %q does not say %q", tc.name, r, want)
+			}
+		} else if err != nil || !got.Accepted || len(s.got) != 1 {
+			t.Errorf("%s: accepted=%v calls=%d err=%v", tc.name, got.Accepted, len(s.got), err)
+		}
+		// The week asked about is the decided days plus the submitted one.
+		if len(w.swapDays) != 2 || w.swapDays[0].DayNumber != 1 || w.swapDays[1].DayNumber != 2 || len(w.swapDays[1].Exercises) != 2 {
+			t.Errorf("%s: Swaps asked about %+v", tc.name, w.swapDays)
 		}
 	}
 }

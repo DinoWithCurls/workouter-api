@@ -803,3 +803,17 @@ func TestTheFourthNeverDoneMovementOfAWeekIsNamed(t *testing.T) {
 		}
 	}
 }
+
+func TestRepTopIsTheLastNumberOfARange(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want int
+		ok   bool
+	}{
+		{"8-12", 12, true}, {"15", 15, true}, {"30 s", 30, true}, {"8 each side", 8, true}, {"AMRAP", 0, false}, {"", 0, false},
+	} {
+		if got, ok := RepTop(c.in); got != c.want || ok != c.ok {
+			t.Errorf("RepTop(%q) = %d, %v; want %d, %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}

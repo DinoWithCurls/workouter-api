@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	"workouter-api/internal/dayctx"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/model"
 	"workouter-api/internal/tokens"
@@ -32,6 +33,7 @@ type Week interface {
 	Target() int
 	Label(day int) string
 	Budget(day int) int
+	Swaps(day int, days []model.PlanDay) (int, []string)
 	Rules() string
 	Candidates(day int) (movements, implements []string)
 	DayContext(day int, decided []model.PlanDay) (string, error)
@@ -81,6 +83,7 @@ type Turn struct {
 	MaxTokens int
 	Usage     groq.Usage
 	Reasoning int
+	Thought   string // the reasoning text as returned: for reading a run, never sent back
 	Finish    string
 	Tool      string
 	Args      string
@@ -163,7 +166,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			out.Messages = msgs
 			return out, fmt.Errorf("day %d turn %d: %w", day, n, err)
 		}
-		t.Usage, t.Finish, t.Reasoning = comp.Usage, comp.FinishReason, tokens.Count(comp.Reasoning)
+		t.Usage, t.Finish, t.Reasoning, t.Thought = comp.Usage, comp.FinishReason, tokens.Count(comp.Reasoning), comp.Reasoning
 		a.Spent += comp.Usage.TotalTokens
 
 		if len(comp.ToolCalls) == 0 {
@@ -277,6 +280,11 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 	if n := len(args.Exercises); n != a.Week.Budget(day) && a.Week.Budget(day) > 0 {
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "shape", Where: where,
 			Message: fmt.Sprintf("has %d exercises; this day holds %d", n, a.Week.Budget(day))})
+	}
+	if total, dropped := a.Week.Swaps(day, week); total > dayctx.MaxSwapsPerWeek && len(dropped) > 0 {
+		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "swaps", Where: where,
+			Message: fmt.Sprintf("drops %s from last week's day %d; with the earlier days the week swaps %d, at most %d beyond pain or a hold: keep last week's movements",
+				strings.Join(dropped, ", "), day, total, dayctx.MaxSwapsPerWeek)})
 	}
 	if validate.Errors(mine) == 0 {
 		msg := "accepted"
