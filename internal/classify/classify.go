@@ -42,8 +42,17 @@ var painWords = []string{
 // prev is the immediately preceding EXPOSURE, not the preceding week: 5kg on
 // Monday and 2.5kg on Thursday is a drop, and a week-to-week comparison cannot
 // see it.
-func Dropped(prev, cur *float64) bool {
-	return prev != nil && cur != nil && *cur < *prev
+//
+// inverted is an implement where a bigger number is the lighter load (an assist
+// stack): there the load came down when the number went up.
+func Dropped(prev, cur *float64, inverted bool) bool {
+	if prev == nil || cur == nil {
+		return false
+	}
+	if inverted {
+		return *cur > *prev
+	}
+	return *cur < *prev
 }
 
 // Pain reports whether a note says something about the body, and where.

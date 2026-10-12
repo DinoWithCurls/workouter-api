@@ -35,6 +35,29 @@ func TestHistoryShowsTheImplementOnlyWhereItIsNotTheDefault(t *testing.T) {
 	}
 }
 
+// A session done later than the one before it is marked, and the legend says
+// what both flags mean.
+func TestHistoryMarksALaterSessionAndExplainsIt(t *testing.T) {
+	kg := func(x float64) *float64 { return &x }
+	day := 2
+	rows := map[string][]store.Digest{
+		"leg_press": {
+			{Week: 6, Day: &day, CarriedLoadKg: kg(100), Reps: []int{10}},
+			{Week: 7, Day: &day, CarriedLoadKg: kg(100), Reps: []int{6}, Dropped: true, Later: true},
+		},
+	}
+	got := History(rows, nil, nil)
+	line := got[strings.Index(got, "leg_press:"):]
+	if !strings.Contains(line, "w7d2 100kg 6 dropped later") || strings.Count(line, "later") != 1 {
+		t.Errorf("history line:\n%s", line)
+	}
+	for _, want := range []string{"dropped = lighter than the exposure before it", "later = done later in the session than the exposure before it"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("legend missing %q:\n%s", want, got)
+		}
+	}
+}
+
 // Off-plan work is marked where it is the exposure a line carries, and only
 // there.
 func TestHistoryMarksOffPlanWork(t *testing.T) {

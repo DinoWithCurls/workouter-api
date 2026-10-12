@@ -37,6 +37,8 @@ type Exposure struct {
 	Incomplete bool
 	// OffPlan is work no plan slot asked for.
 	OffPlan bool
+	// Order is where it was done in the day, 1 first; 0 when not recorded.
+	Order int
 }
 
 // Movement is every exposure to one movement, oldest first.
@@ -165,6 +167,7 @@ func exposure(week, day int, le model.LogExercise) Exposure {
 		Notes:      le.Notes,
 		Implement:  le.Implement,
 		Incomplete: le.Outcome == "incomplete",
+		Order:      le.PerformedOrder,
 	}
 }
 

@@ -100,17 +100,10 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 		})
 
 		byWeek := map[int][]digest.Exposure{}
-		droppedAt := map[int]bool{} // week -> did the load come down at any point in it
-		var prev *float64
 		for _, e := range all {
-			if classify.Dropped(prev, e.WeightKg) {
-				droppedAt[e.Week] = true
-			}
 			byWeek[e.Week] = append(byWeek[e.Week], e)
-			if e.WeightKg != nil {
-				prev = e.WeightKg
-			}
 		}
+		flags := flagWeeks(m.PatternID, all, gym)
 
 		weeks := make([]int, 0, len(byWeek))
 		for w := range byWeek {
@@ -128,7 +121,7 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 			note := joinNotes(exs)
 			// ANY exposure in the week, not just the last one: a load that fell
 			// 10 to 5 on day 1 and held at 5 on day 4 still dropped.
-			dropped := droppedAt[w]
+			dropped := flags[w].dropped
 			if dropped {
 				c.Dropped++
 			}
@@ -196,12 +189,14 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 				PrescribedWeightKg: last.Prescribed,
 				PrescribedReps:     nilIfEmpty(prescribedReps(plans, w, last.Day, m.PatternID)),
 				Dropped:            dropped,
+				Later:              flags[w].later,
 				PainFlag:           painFlag,
 				PainSite:           nilIfEmpty(site),
 				RepSlope:           classify.Slope(last.Reps),
 				Exposures:          len(exs),
 				// 3: rows carry the implement. 4: and the outcome. 5: and off-plan.
-				DigestVersion: 5,
+				// 6: and whether it came later in the session.
+				DigestVersion: 6,
 				// Marked when the exposure whose load the row carries was
 				// off-plan. Off-plan work is history like any other: in week 2
 				// an unplanned lateral raise carried the shoulder-pain note.
@@ -218,6 +213,62 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 		}
 	}
 	return c, nil
+}
+
+// weekFlags is what comparing a week's exposures to the ones before them found.
+type weekFlags struct {
+	// dropped: any exposure in the week was lighter than the one before it.
+	dropped bool
+	// later: the exposure the row shows (the week's last) was done later in its
+	// session than the one before it. Not "any": the row carries that one's
+	// load and reps, and a flag from another session would describe a number
+	// the line does not show.
+	later bool
+}
+
+// flagWeeks judges each exposure against the one before it, across weeks. all
+// is one movement's exposures, oldest first.
+//
+// A drop needs the same implement on both sides: moving from the dumbbells to
+// the pin stack is a different number, not a lighter load. Where either side
+// names no implement and the movement has more than one, nothing says they
+// differ and the numbers are compared as they stand. On an inverted implement
+// (an assist stack) a bigger number is the lighter load.
+//
+// Later needs a recorded order on both sides; a missing one is not later.
+func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]weekFlags {
+	out := map[int]weekFlags{}
+	var prev *float64
+	var prevImpl string
+	var prevOrder int
+	for _, e := range all {
+		impl := implementOf(id, e, gym)
+		f := out[e.Week]
+		if (prevImpl == "" || impl == "" || prevImpl == impl) &&
+			classify.Dropped(prev, e.WeightKg, gym.Implements[impl].Inverted) {
+			f.dropped = true
+		}
+		// Overwritten by each exposure in the week, so the last one decides.
+		f.later = prevOrder > 0 && e.Order > prevOrder
+		out[e.Week] = f
+		if e.WeightKg != nil {
+			prev, prevImpl = e.WeightKg, impl
+		}
+		prevOrder = e.Order
+	}
+	return out
+}
+
+// implementOf is what an exposure's load was lifted on: the one recorded, else
+// the movement's only one, else "".
+func implementOf(id string, e digest.Exposure, gym model.GymProfile) string {
+	if e.Implement != "" {
+		return e.Implement
+	}
+	if legal := gym.Movements[id]; len(legal) == 1 {
+		return legal[0]
+	}
+	return ""
 }
 
 // joinNotes is the week's notes for a movement, cleaned and capped: the
