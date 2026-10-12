@@ -35,7 +35,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		return 0, err
 	}
 	// The days already in the week's plan are decided; the job's days are not.
-	var decided []model.PlanDay
+	var planDays []model.PlanDay
 	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (source != "migrated" || j.Backtest) {
 		var plan model.Plan
 		if err := json.Unmarshal(raw, &plan); err != nil {
@@ -49,11 +49,19 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			// A backtest decides against nothing but itself: the real week's
 			// days would give the answer away.
 			if !mine[d.DayNumber] && !j.Backtest {
-				decided = append(decided, d)
+				planDays = append(planDays, d)
 			}
 		}
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return 0, err
+	}
+	var decided []model.PlanDay
+	if !j.Backtest {
+		log, err := p.weekLog(ctx, j.Week)
+		if err != nil {
+			return 0, err
+		}
+		decided = c.WeekSoFar(planDays, log)
 	}
 	// The handler resolves and checks the days before the job exists.
 	days := j.Days
@@ -144,9 +152,18 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 
 // loggedDays is the days of a week's log with sets on them.
 func (p *AgentPlanner) loggedDays(ctx context.Context, week int) (map[int]bool, error) {
+	l, err := p.weekLog(ctx, week)
+	if err != nil {
+		return nil, err
+	}
+	return loggedDays(l), nil
+}
+
+// weekLog is a week's stored log, nil when there is none.
+func (p *AgentPlanner) weekLog(ctx context.Context, week int) (*model.Log, error) {
 	raw, _, err := p.DB.WeekDoc(ctx, week, "log")
 	if errors.Is(err, store.ErrNotFound) {
-		return map[int]bool{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -155,5 +172,5 @@ func (p *AgentPlanner) loggedDays(ctx context.Context, week int) (map[int]bool, 
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return nil, fmt.Errorf("week %d log: %w", week, err)
 	}
-	return loggedDays(&l), nil
+	return &l, nil
 }
