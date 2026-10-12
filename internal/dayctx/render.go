@@ -27,9 +27,10 @@ import (
 // column.
 func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map[string]bool) string {
 	var b strings.Builder
-	// The store does not carry a library version: `movements` is append-only,
-	// so "which version" is answered by what is in the table. A library read
-	// from a file has one, and it is printed when it exists.
+	// The store does not carry a library version: a movement's id, muscle and
+	// implements never change, so "which version" is answered by what is in the
+	// table. A library read from a file has one, and it is printed when it
+	// exists.
 	if lib.Version > 0 {
 		fmt.Fprintf(&b, "MOVEMENTS (library v%d) — id | muscle | implements | NEW = never trained\n", lib.Version)
 	} else {

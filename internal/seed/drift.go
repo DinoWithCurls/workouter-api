@@ -2,6 +2,7 @@ package seed
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -12,7 +13,9 @@ import (
 )
 
 // reportDrift compares what the files say against what the store already holds,
-// for the two append-only tables, and fails if they disagree.
+// for what is append-only (every `implements` column, and `movements.muscle`
+// and `movements.implements`), and fails if they disagree. A movement's display
+// text is not drift: syncDisplayText updates it.
 //
 // A new row is not drift -- that is the additive case these tables are built
 // for, and the inserts handle it. Drift is a row that exists and differs.
@@ -58,19 +61,19 @@ func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym mod
 		}
 	}
 
-	mrows, err := conn.Query(ctx, `SELECT id, muscle, name, implements FROM movements`)
+	mrows, err := conn.Query(ctx, `SELECT id, muscle, implements FROM movements`)
 	if err != nil {
 		return fmt.Errorf("drift check: %w", err)
 	}
 	type mrow struct {
-		muscle, name string
-		implements   []string
+		muscle     string
+		implements []string
 	}
 	storedM := map[string]mrow{}
 	for mrows.Next() {
 		var id string
 		var m mrow
-		if err := mrows.Scan(&id, &m.muscle, &m.name, &m.implements); err != nil {
+		if err := mrows.Scan(&id, &m.muscle, &m.implements); err != nil {
 			mrows.Close()
 			return fmt.Errorf("drift check: %w", err)
 		}
@@ -88,9 +91,6 @@ func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym mod
 		if was.muscle != p.Muscle {
 			diffs = append(diffs, fmt.Sprintf("movement %s: muscle stored %q, file %q", p.ID, was.muscle, p.Muscle))
 		}
-		if was.name != p.Name {
-			diffs = append(diffs, fmt.Sprintf("movement %s: name stored %q, file %q", p.ID, was.name, p.Name))
-		}
 		if !sameStrings(was.implements, gym.Movements[p.ID]) {
 			diffs = append(diffs, fmt.Sprintf("movement %s: implements stored %v, file %v",
 				p.ID, was.implements, gym.Movements[p.ID]))
@@ -101,8 +101,78 @@ func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym mod
 		return nil
 	}
 	sort.Strings(diffs)
-	return fmt.Errorf("the files and the store disagree on %d field(s), and these tables are\nappend-only so a re-seed cannot reconcile them:\n\n  %s\n\nWrite a migration, or start clean:\n  docker compose down -v && docker compose up -d && go run ./cmd/dbmigrate && go run ./cmd/dbseed",
+	return fmt.Errorf("the files and the store disagree on %d field(s), and these are\nappend-only so a re-seed cannot reconcile them:\n\n  %s\n\nWrite a migration, or start clean:\n  docker compose down -v && docker compose up -d && go run ./cmd/dbmigrate && go run ./cmd/dbseed",
 		len(diffs), strings.Join(diffs, "\n  "))
+}
+
+// syncDisplayText brings the stored display text of every movement the store
+// already holds (name, spot_it, youtube, cues) to what the file says, and
+// returns one line per movement changed. The trigger on `movements` lets these
+// four columns change; reportDrift has already refused anything else.
+func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]string, error) {
+	rows, err := conn.Query(ctx, `SELECT id, name, COALESCE(spot_it, ''), COALESCE(youtube, ''), cues FROM movements`)
+	if err != nil {
+		return nil, fmt.Errorf("display text: %w", err)
+	}
+	type text struct {
+		name, spotIt, youtube string
+		cues                  []string
+	}
+	stored := map[string]text{}
+	for rows.Next() {
+		var id string
+		var t text
+		var raw []byte
+		if err := rows.Scan(&id, &t.name, &t.spotIt, &t.youtube, &raw); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("display text: %w", err)
+		}
+		if err := json.Unmarshal(raw, &t.cues); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("display text: movement %s cues: %w", id, err)
+		}
+		stored[id] = t
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("display text: %w", err)
+	}
+
+	var lines []string
+	for _, p := range lib.Patterns {
+		was, ok := stored[p.ID]
+		if !ok {
+			continue
+		}
+		var changed []string
+		if was.name != p.Name {
+			changed = append(changed, "name")
+		}
+		if was.spotIt != p.SpotIt {
+			changed = append(changed, "spot_it")
+		}
+		if was.youtube != p.Youtube {
+			changed = append(changed, "youtube")
+		}
+		if !sameStrings(was.cues, p.Cues) {
+			changed = append(changed, "cues")
+		}
+		if len(changed) == 0 {
+			continue
+		}
+		cues, err := cuesJSON(p.Cues)
+		if err != nil {
+			return nil, fmt.Errorf("movement %s cues: %w", p.ID, err)
+		}
+		if _, err := conn.Exec(ctx, `
+			UPDATE movements SET name = $2, spot_it = $3, youtube = $4, cues = $5::jsonb
+			WHERE id = $1`,
+			p.ID, p.Name, nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues); err != nil {
+			return nil, fmt.Errorf("movement %s: %w", p.ID, err)
+		}
+		lines = append(lines, fmt.Sprintf("movement %s: %s updated", p.ID, strings.Join(changed, ", ")))
+	}
+	return lines, nil
 }
 
 func sameFloats(a, b []float64) bool {

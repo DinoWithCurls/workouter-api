@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,16 @@ func textArray(xs []string) string {
 		parts = append(parts, `"`+strings.ReplaceAll(x, `"`, `\"`)+`"`)
 	}
 	return "{" + strings.Join(parts, ",") + "}"
+}
+
+// cuesJSON is a movement's cues as the jsonb column holds them: an array, never
+// null.
+func cuesJSON(cues []string) (string, error) {
+	if cues == nil {
+		return "[]", nil
+	}
+	b, err := json.Marshal(cues)
+	return string(b), err
 }
 
 func nilIfEmpty(s string) *string {
