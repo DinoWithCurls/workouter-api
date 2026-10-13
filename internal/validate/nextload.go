@@ -19,6 +19,9 @@ type LoadChoice struct {
 	// assist stack. 0 when a constraint or rule 4 holds the load, or the ladder
 	// has no next rung.
 	Up float64
+	// Down is one rung below Last: down a ladder, up an assist stack. 0 when
+	// the ladder has none below. A lighter week takes it.
+	Down float64
 	// Floor says the reduction check refuses a load below Last (on an assist
 	// stack, more assist than Last).
 	Floor bool
@@ -41,7 +44,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 	if name == "" || !usable(id, name, f) {
 		return LoadChoice{}, false
 	}
-	lc := LoadChoice{Implement: name, Inverted: im.Inverted, Last: last.LoadKg}
+	lc := LoadChoice{Implement: name, Inverted: im.Inverted, Last: last.LoadKg, Down: rungBelow(last.LoadKg, im)}
 
 	limited, light := false, false
 	if h, ok := f.HeldAt[id]; ok && (week <= 0 || h.SinceWeek < week) {
@@ -93,4 +96,38 @@ func nextRung(w float64, im model.Implement) float64 {
 	}
 	n := math.Floor((w-top)/im.BeyondStep+eps) + 1
 	return top + n*im.BeyondStep
+}
+
+// rungBelow is the rung one step lighter than w: the next one down, or on an
+// inverted ladder the next one up. 0 when there is none.
+func rungBelow(w float64, im model.Implement) float64 {
+	const eps = 1e-9
+	if im.Inverted {
+		best := math.Inf(1)
+		for _, r := range im.Rungs {
+			if r > w+eps && r < best {
+				best = r
+			}
+		}
+		if !math.IsInf(best, 1) {
+			return best
+		}
+		// Past the top the ladder goes on in BeyondStep.
+		if im.BeyondStep > 0 && len(im.Rungs) > 0 {
+			return w + im.BeyondStep
+		}
+		return 0
+	}
+	best, top := 0.0, math.Inf(-1)
+	for _, r := range im.Rungs {
+		if r < w-eps && r > best {
+			best = r
+		}
+		top = math.Max(top, r)
+	}
+	// Past the top the ladder goes on in BeyondStep.
+	if im.BeyondStep > 0 && len(im.Rungs) > 0 && w-im.BeyondStep > top+eps {
+		return w - im.BeyondStep
+	}
+	return best
 }

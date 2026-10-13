@@ -57,6 +57,9 @@ func (c *Context) Candidates(day int) (movements, implements []string) {
 	return movements, implements
 }
 
+// easeLine is the skill's lighter week, said once on the day it applies to.
+const easeLine = "LIGHTER WEEK (his choice): each load a rung below its last where there is one, 2-3 sets, 12-15+ reps, effort about 5-6 of 10.\n"
+
 // DayContext is get_day_context: everything one day needs, in one result, so a
 // clean day is two turns (fetch, submit). Every extra tool call re-sends the
 // whole conversation, which is why the limits and the decided days ride here
@@ -68,6 +71,9 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
+	if c.Ease() {
+		b.WriteString(easeLine)
+	}
 	b.WriteString(c.weekState(day, ids, decided))
 	b.WriteString(c.lastWeek(day, decided))
 	b.WriteString(c.dayLimits(day, ids))
@@ -202,22 +208,30 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 			s += "assist "
 		}
 		s += trimFloat(lc.Last)
-		if lc.Up > 0 {
+		// A lighter week has no step to offer and no floor to keep: it takes
+		// the rung below.
+		if f.Ease && lc.Down > 0 {
+			s += "→" + trimFloat(lc.Down)
+		}
+		if lc.Up > 0 && !f.Ease {
 			s += " or " + trimFloat(lc.Up)
 		}
 		if len(f.MovementImplements[id]) > 1 {
 			s += "@" + lc.Implement
 		}
-		if lc.Up > 0 && earned(c.hist[id]) {
+		if lc.Up > 0 && !f.Ease && earned(c.hist[id]) {
 			s += " earned"
 		}
-		if !lc.Floor {
+		if !lc.Floor && !f.Ease {
 			s += " (may go lower)"
 		}
 		parts = append(parts, s)
 	}
 	if len(parts) == 0 {
 		return ""
+	}
+	if f.Ease {
+		return "LOADS: last→the rung below. This week take the rung below; where none is shown, hold (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 	}
 	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 }

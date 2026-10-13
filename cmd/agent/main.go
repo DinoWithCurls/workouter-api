@@ -42,16 +42,21 @@ func main() {
 		budget = flag.Int("cap", 12000, "most this run may spend, in tokens; a turn that could pass it is not sent")
 		prior  = flag.String("decided", "", "a runs/*-agent-*.json whose accepted days count as already decided")
 		sofar  = flag.Bool("sofar", false, "the week's other days as the server reads them: the stored plan, or the log where a day was trained")
+		phase  = flag.String("phase", "", "the kind of week: build, or ease for a lighter one; empty is the week's own, else build")
 		dry    = flag.Bool("dry", false, "print the system prompt and day context with token counts; call nothing")
 	)
 	flag.Parse()
-	if err := run(*week, *days, *rules, *effort, *maxOut, *turns, *budget, *prior, *sofar, *dry); err != nil {
+	if *phase != "" && *phase != "build" && *phase != "ease" {
+		fmt.Fprintf(os.Stderr, "agent: -phase %q: build or ease\n", *phase)
+		os.Exit(2)
+	}
+	if err := run(*week, *days, *rules, *effort, *maxOut, *turns, *budget, *prior, *phase, *sofar, *dry); err != nil {
 		fmt.Fprintln(os.Stderr, "agent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int, prior string, sofar, dry bool) error {
+func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int, prior, phase string, sofar, dry bool) error {
 	if sofar && prior != "" {
 		return fmt.Errorf("-sofar and -decided both say what is decided: use one")
 	}
@@ -85,6 +90,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	if err != nil {
 		return err
 	}
+	c.SetPhase(phase)
 
 	a := &agent.Agent{
 		Week: c, Facts: c.Facts(), Effort: effort, MaxOut: maxOut, MaxTurns: turns, Cap: budget,

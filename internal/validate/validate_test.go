@@ -591,6 +591,23 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 	}
 }
 
+// A lighter week lowers loads on purpose, so a drop needs no other reason; the
+// same drop in a normal week is the ratchet.
+func TestALighterWeekMayLowerALoad(t *testing.T) {
+	f := gym()
+	f.HeldAt = nil
+	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
+	down := slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"})
+
+	if got := count(Plan(down, 7, f), "reduction"); got != 1 {
+		t.Fatalf("a drop in a normal week: %d findings, want 1", got)
+	}
+	f.Ease = true
+	if got := count(Plan(down, 7, f), "reduction"); got != 0 {
+		t.Errorf("a drop in a lighter week: %d findings, want 0", got)
+	}
+}
+
 func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T) {
 	// "The lightest sensible rung" is what the rules say, and on an assist stack
 	// the lightest NUMBER is the most work: 5kg of assist at 90kg is an 85kg

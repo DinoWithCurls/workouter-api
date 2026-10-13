@@ -43,6 +43,8 @@ type Context struct {
 	bodyweight float64
 	hist       map[string][]store.Digest
 	plans      map[int]model.Plan
+	// phase is the kind of week the caller says this is: see Phase.
+	phase string
 	// db serves what a tool fetches beyond the first read: deeper history.
 	db *store.DB
 
@@ -447,6 +449,7 @@ func (c *Context) Facts() validate.Facts {
 		HeldAt:             map[string]validate.Hold{},
 		ExercisesPerDay:    c.budget,
 		Days:               len(c.split) - 1,
+		Ease:               c.Ease(),
 	}
 	for _, p := range c.lib.Patterns {
 		f.Movements[p.ID] = true
@@ -577,17 +580,26 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 // read together: the rules tell the model, this tells the repair loop.
 const MaxSteps = 1
 
-// Phase is the phase of the latest stored plan before the target week, which a
-// generated week carries on.
+// Phase is the kind of week being planned: "build" or "ease". The target
+// week's own stored plan decides, since its first day recorded what the week
+// is. Failing that, the phase the caller set. Failing that, "build": a lighter
+// week is chosen when a week starts and does not carry on into the next.
 func (c *Context) Phase() string {
-	best, phase := 0, "build"
-	for w, p := range c.plans {
-		if w < c.target && w > best && p.Phase != "" {
-			best, phase = w, p.Phase
-		}
+	if p := c.plans[c.target].Phase; p != "" {
+		return p
 	}
-	return phase
+	if c.phase != "" {
+		return c.phase
+	}
+	return "build"
 }
+
+// SetPhase is the phase the caller was asked for. Call it before Facts or
+// DayContext, which read it.
+func (c *Context) SetPhase(p string) { c.phase = p }
+
+// Ease is whether the week is a lighter one.
+func (c *Context) Ease() bool { return c.Phase() == "ease" }
 
 // Rest is how long to rest between sets of a movement: what the latest stored
 // plan that prescribed it said, and otherwise the usual rest for its muscle

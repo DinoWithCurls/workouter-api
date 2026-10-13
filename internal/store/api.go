@@ -188,8 +188,11 @@ type Job struct {
 	Week     int    `json:"week"`
 	Days     []int  `json:"days"`
 	Backtest bool   `json:"backtest"`
-	Status   string `json:"status"`
-	Spent    int    `json:"spent"`
+	// Phase is the kind of week he chose when starting it: "build", "ease", or
+	// empty when he did not.
+	Phase  string `json:"phase,omitempty"`
+	Status string `json:"status"`
+	Spent  int    `json:"spent"`
 	// Error is the technical record; Reason is what the app shows.
 	Error     string    `json:"error,omitempty"`
 	Reason    *Reason   `json:"reason,omitempty"`
@@ -224,21 +227,21 @@ type JobStep struct {
 // the day.
 const SkippedForLogs = "day_has_logs"
 
-const jobColumns = `id, kind, person_id, week, days, backtest, status, spent, COALESCE(error, ''), reason,
+const jobColumns = `id, kind, person_id, week, days, backtest, COALESCE(phase, ''), status, spent, COALESCE(error, ''), reason,
 	created_at, updated_at, COALESCE(idempotency_key, ''), COALESCE(request_hash, '')`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Kind, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Status, &j.Spent, &j.Error,
+	err := row.Scan(&j.ID, &j.Kind, &j.PersonID, &j.Week, &j.Days, &j.Backtest, &j.Phase, &j.Status, &j.Spent, &j.Error,
 		&j.Reason, &j.CreatedAt, &j.UpdatedAt, &j.IdempotencyKey, &j.RequestHash)
 	return j, err
 }
 
 func (d *DB) CreateJob(ctx context.Context, j Job) error {
 	_, err := d.Conn.Exec(ctx, `
-		INSERT INTO jobs (id, kind, person_id, week, days, backtest, idempotency_key, request_hash)
-		VALUES ($1, COALESCE(NULLIF($2, ''), 'plan'), COALESCE(NULLIF($3, ''), 'default'), $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''))`,
-		j.ID, j.Kind, j.PersonID, j.Week, j.Days, j.Backtest, j.IdempotencyKey, j.RequestHash)
+		INSERT INTO jobs (id, kind, person_id, week, days, backtest, phase, idempotency_key, request_hash)
+		VALUES ($1, COALESCE(NULLIF($2, ''), 'plan'), COALESCE(NULLIF($3, ''), 'default'), $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''))`,
+		j.ID, j.Kind, j.PersonID, j.Week, j.Days, j.Backtest, j.Phase, j.IdempotencyKey, j.RequestHash)
 	return err
 }
 

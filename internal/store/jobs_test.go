@@ -148,3 +148,18 @@ func TestJobStepsWrittenAtOnceAreNotLost(t *testing.T) {
 		}
 	}
 }
+
+func TestAJobKeepsTheKindOfWeekHeChose(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	for id, phase := range map[string]string{"build": "build", "ease": "ease", "none": ""} {
+		if err := db.CreateJob(ctx, Job{ID: id, Week: 8, Days: []int{1}, Phase: phase}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := db.Job(ctx, id); err != nil || got.Phase != phase {
+			t.Errorf("job started as %q reads back %q (%v)", phase, got.Phase, err)
+		}
+	}
+	if err := db.CreateJob(ctx, Job{ID: "bad", Week: 8, Days: []int{1}, Phase: "deload"}); err == nil {
+		t.Error("a job with an unknown phase was stored")
+	}
+}
