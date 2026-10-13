@@ -42,10 +42,55 @@ type memStore struct {
 	dayLogs map[string]string
 	// weeks is what WeekIndex returns.
 	weeks []store.WeekInfo
+	// tokens is every token minted, by the hash of its plaintext.
+	tokens map[string]*store.Token
 }
 
 func newMem() *memStore {
 	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}, attempts: map[string]int{}}
+}
+
+// mint stores a token the way the store does and returns its record, which
+// revoke can mark.
+func (m *memStore) mint(plain, name string) *store.Token {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.tokens == nil {
+		m.tokens = map[string]*store.Token{}
+	}
+	t := &store.Token{ID: "id-" + name, PersonID: PersonID, Name: name}
+	m.tokens[string(store.HashToken(plain))] = t
+	return t
+}
+
+func (m *memStore) revoke(plain string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	m.tokens[string(store.HashToken(plain))].RevokedAt = &now
+}
+
+func (m *memStore) TokenByHash(_ context.Context, hash []byte) (store.Token, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tokens[string(hash)]
+	if !ok || t.RevokedAt != nil {
+		return store.Token{}, false, nil
+	}
+	return *t, true, nil
+}
+
+func (m *memStore) TokenCounts(context.Context) (store.TokenCounts, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var c store.TokenCounts
+	for _, t := range m.tokens {
+		c.Ever++
+		if t.RevokedAt == nil {
+			c.Active++
+		}
+	}
+	return c, nil
 }
 
 func key(w int, k string) string { return strings.Join([]string{itoa(w), k}, "/") }
@@ -213,15 +258,28 @@ func (f *fakePlanner) Run(_ context.Context, j store.Job, done map[int]bool) (in
 	return 1234, f.err
 }
 
+// setup is a running server. A token, when given, is the one token minted, named
+// "phone"; none leaves /v1 open.
 func setup(t *testing.T, token string) (*memStore, *fakePlanner, *httptest.Server, *int) {
+	return setupWith(t, token, nil)
+}
+
+// setupWith lets the test set fields on the Server before it starts.
+func setupWith(t *testing.T, token string, tune func(*Server)) (*memStore, *fakePlanner, *httptest.Server, *int) {
 	t.Helper()
 	m, p := newMem(), &fakePlanner{runs: make(chan store.Job, 8)}
+	if token != "" {
+		m.mint(token, "phone")
+	}
 	ingested := 0
-	s := &Server{Store: m, Planner: p, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	s := &Server{Store: m, Planner: p, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Ingest: func(context.Context) (ingest.Counts, error) {
 			ingested++
 			return ingest.Counts{Written: 9, Pains: []string{"week 2 d4  lateral_raise  shoulder  old", "week 7 d1  leg_press  knee  new"}}, nil
 		}}
+	if tune != nil {
+		tune(s)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	if err := s.Start(ctx); err != nil {

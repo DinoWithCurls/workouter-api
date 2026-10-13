@@ -110,12 +110,18 @@ jobs:
           migrate -status | tee status.txt
           grep -q "nothing to apply" status.txt
 
+      - name: Mint a token (the server will not listen beyond loopback without one)
+        run: |
+          token=$(docker run --rm --network host -e DATABASE_URL --entrypoint /app/token "$IMAGE" -new ci)
+          echo "::add-mask::$token"
+          echo "TOKEN=$token" >> "$GITHUB_ENV"
+
       - name: Start the server
         run: |
           docker run -d --name api --network host \
-            -e DATABASE_URL -e GROQ_API_KEY=unused-in-ci -e API_TOKEN=ci-token "$IMAGE"
+            -e DATABASE_URL -e GROQ_API_KEY=unused-in-ci "$IMAGE"
           for i in $(seq 1 30); do
-            curl -fsS -H "Authorization: Bearer ci-token" localhost:8080/healthz && exit 0
+            curl -fsS localhost:8080/healthz && exit 0
             sleep 1
           done
           echo "server never became healthy"; exit 1
@@ -126,8 +132,11 @@ jobs:
           [ "$code" = 401 ] || { echo "no token: expected 401, got $code"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer wrong" localhost:8080/v1/weeks)
           [ "$code" = 401 ] || { echo "wrong token: expected 401, got $code"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ci-token" localhost:8080/v1/weeks)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/weeks)
           [ "$code" = 200 ] || { echo "right token: expected 200, got $code"; exit 1; }
+          docker run --rm --network host -e DATABASE_URL --entrypoint /app/token "$IMAGE" -revoke ci
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/weeks)
+          [ "$code" = 401 ] || { echo "revoked token: expected 401, got $code"; exit 1; }
 
       - name: Server log
         if: always()
