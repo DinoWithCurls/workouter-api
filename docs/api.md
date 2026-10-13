@@ -5,13 +5,23 @@ records a Log; the agent decides.
 
 ## Auth
 
-Every `/v1` route needs `Authorization: Bearer <API_TOKEN>`. `/healthz` does not.
-Without `API_TOKEN` set, the server only listens on loopback (fine on a laptop,
-refused on a public address).
+Every `/v1` route needs `Authorization: Bearer <token>`. `/healthz` does not.
+There is one token per device, minted with `go run ./cmd/token -new <name>` (shown once;
+only its SHA-256 is stored), listed with `-list`, and revoked with `-revoke <name>`: the
+next request with it is a 401. Until the first token is ever minted, `/v1` is open and the
+server only listens on loopback (a laptop); from then on every request needs a live token,
+even if all are later revoked, and the server refuses a public address with none live.
 
-**Whose data** comes from the token, never from the URL. Today there is one token and one
-person (`default`). A second user would be a second token mapped to a `user_id` on the
-tables; no route changes, so a client written against this contract keeps working.
+**Whose data** comes from the token, never from the URL. Today every token is the one
+person (`default`); a token row carries a `person_id`, so a second user would be a second
+token for another person, and no route changes.
+
+**Limits.** Per token: 5 requests a second (burst 20) on all of `/v1`, and `POST /v1/jobs`
+6 an hour (burst 3). Per client address: 10 requests a minute (burst 10) that fail auth,
+after which the address gets 429 before its token is even looked up. A refusal is
+`429` with `Retry-After` in seconds and `{"error": "...", "code": "rate_limited"}`.
+The address is the connection's; with `-trust-forwarded` it is the last hop of
+`X-Forwarded-For`, for a proxy on the same machine.
 
 Errors are always `{"error": "<what went wrong, in words>"}` with a 4xx or 5xx. The per-day
 routes and the jobs add a stable `"code"` the app can branch on; the rest gain one as they
@@ -85,11 +95,12 @@ alone (`day_has_logs`).
 ## Running it
 
 ```sh
-go run ./cmd/server                                   # 127.0.0.1:8080, no token
-API_TOKEN=... go run ./cmd/server -addr :8080          # reachable from the emulator
-docker build -t workouter-api . && docker run -p 8080:8080 -e DATABASE_URL=... -e GROQ_API_KEY=... -e API_TOKEN=... workouter-api
+go run ./cmd/server                                   # 127.0.0.1:8080, open until a token is minted
+go run ./cmd/server -addr :8080                        # reachable from the emulator; needs a live token
+docker build -t workouter-api . && docker run -p 8080:8080 -e DATABASE_URL=... -e GROQ_API_KEY=... workouter-api
 ```
 
 Flags: `-job-cap` (tokens one job may spend, default 60,000), `-max-out`,
-`-effort`, `-rules`. Logs are JSON lines on stdout: one per request, and one
-per agent turn with its tokens.
+`-effort`, `-rules`, `-trust-forwarded`. Logs are JSON lines on stdout: one per request
+(method, matched route, status, ms, token name, client address; never a header or a
+body), and one per agent turn with its tokens.

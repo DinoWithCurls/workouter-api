@@ -1,12 +1,14 @@
 // Command server is the API the app plugs into. See internal/api.
 //
-//	go run ./cmd/server                    # 127.0.0.1:8080, no token
-//	API_TOKEN=... go run ./cmd/server -addr :8080
+//	go run ./cmd/server                    # 127.0.0.1:8080
+//	go run ./cmd/server -addr :8080        # needs a token: go run ./cmd/token -new <name>
 //
-// Configuration is the environment or .env: DATABASE_URL, GROQ_API_KEY, and
-// API_TOKEN. Without a token the server refuses to listen anywhere but
-// loopback: an open /v1 on a public address would let anyone spend the Groq
-// budget and read the user's profile and notes.
+// Configuration is the environment or .env: DATABASE_URL and GROQ_API_KEY.
+// Tokens are in the database, one per device (cmd/token). Without a live token
+// the server refuses to listen anywhere but loopback: an open /v1 on a public
+// address would let anyone spend the Groq budget and read the user's profile
+// and notes. On loopback, /v1 is open until the first token is minted and
+// needs one from then on.
 package main
 
 import (
@@ -41,16 +43,17 @@ func main() {
 		maxOut = flag.Int("max-out", 2500, "max_completion_tokens per turn")
 		jobCap = flag.Int("job-cap", 60000, "most one generation job may spend, in tokens")
 		daily  = flag.Int("daily", api.DailyBudget, "most one person's jobs may spend in a UTC day, in tokens")
+		trust  = flag.Bool("trust-forwarded", false, "take the client address from the last X-Forwarded-For hop: for a proxy on this machine")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(log, *addr, *rules, *effort, *maxOut, *jobCap, *daily); err != nil {
+	if err := run(log, *addr, *rules, *effort, *maxOut, *jobCap, *daily, *trust); err != nil {
 		log.Error("server", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily int) error {
+func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily int, trustForwarded bool) error {
 	_ = config.LoadEnvFile(".env")
 	url, err := config.DatabaseURL()
 	if err != nil {
@@ -59,17 +62,6 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 	key, err := config.APIKey()
 	if err != nil {
 		return err
-	}
-	token := os.Getenv("API_TOKEN")
-	if token == "" {
-		host, _, err := net.SplitHostPort(addr)
-		if err != nil {
-			return err
-		}
-		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return fmt.Errorf("API_TOKEN is not set: refusing to listen on %s; set a token or use 127.0.0.1", addr)
-		}
-		log.Warn("API_TOKEN not set; loopback only")
 	}
 	rules, err := os.ReadFile(rulesPath)
 	if err != nil {
@@ -86,6 +78,25 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 	db := store.New(pool)
 	if err := db.Ping(ctx); err != nil {
 		return fmt.Errorf("database %s: %w (is it up? `docker compose up -d`)", config.RedactURL(url), err)
+	}
+
+	counts, err := db.TokenCounts(ctx)
+	if err != nil {
+		return err
+	}
+	if counts.Active == 0 {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return err
+		}
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			return fmt.Errorf("no live API token: refusing to listen on %s; mint one with `go run ./cmd/token -new <name>` or use 127.0.0.1", addr)
+		}
+		if counts.Ever == 0 {
+			log.Warn("no API token minted; /v1 is open, loopback only")
+		} else {
+			log.Warn("every API token is revoked; /v1 refuses all requests until one is minted")
+		}
 	}
 
 	// What would make a day too big to send is found now, not when he asks
@@ -124,9 +135,9 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 			}
 			return nil
 		},
-		Token:       token,
-		DailyBudget: daily,
-		Log:         log,
+		DailyBudget:    daily,
+		TrustForwarded: trustForwarded,
+		Log:            log,
 	}
 	if err := s.Start(ctx); err != nil {
 		return err

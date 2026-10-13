@@ -9,6 +9,7 @@ require (
 	// routing exact weights through a float. Run `go mod tidy` to write go.sum.
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/tiktoken-go/tokenizer v0.8.1
+	golang.org/x/time v0.16.0
 )
 
 require (

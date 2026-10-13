@@ -71,7 +71,8 @@ go run ./cmd/server             # the API on 127.0.0.1:8080
 `docker-compose.yml`) and the client's view of them (`DATABASE_URL`). They are
 the same account said twice and must agree. No trailing spaces: Compose keeps
 them, and a role named `admin ` fails authentication like a wrong password.
-`API_TOKEN` is required for the server to listen beyond loopback.
+A live API token (`go run ./cmd/token -new <name>`, one per device) is required for the
+server to listen beyond loopback; on loopback `/v1` is open until the first token is minted.
 
 **Seed inputs.** `dbseed` reads them from `-root` (default `..`, the parent of
 this repo); they are data, not part of the repo:

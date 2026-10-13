@@ -11,7 +11,6 @@ package api
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/time/rate"
 
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/ingest"
@@ -54,6 +55,8 @@ type Store interface {
 	MovementNames(ctx context.Context) (map[string]string, error)
 	DayLog(ctx context.Context, week, day int) (json.RawMessage, string, error)
 	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
+	TokenByHash(ctx context.Context, hash []byte) (store.Token, bool, error)
+	TokenCounts(ctx context.Context) (store.TokenCounts, error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -80,9 +83,12 @@ type Server struct {
 	Planner Planner
 	// Ingest rebuilds the digests after a log arrives.
 	Ingest func(ctx context.Context) (ingest.Counts, error)
-	// Token, when set, is required as "Authorization: Bearer <token>" on /v1.
-	Token string
-	Log   *slog.Logger
+	Log    *slog.Logger
+	// TrustForwarded takes the client address from the last hop of
+	// X-Forwarded-For instead of the connection: for a proxy on this machine.
+	TrustForwarded bool
+	// Now is the clock the limiters read; time.Now when nil.
+	Now func() time.Time
 	// CheckProfile, when set, refuses a profile that would make a day's first
 	// request too big to send: the profile goes whole into every turn.
 	CheckProfile func(ctx context.Context, raw []byte) error
@@ -95,8 +101,19 @@ type Server struct {
 	Movements Movements
 
 	queue chan string
+	// requests and jobs limit a token; badAuth limits an address.
+	requests, jobs, badAuth *limiters
+	// mux names the route of a request that was refused before it got there.
+	mux *http.ServeMux
 	// open serialises the check for an open job and the job's creation.
 	open sync.Mutex
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s *Server) dailyBudget() int {
@@ -115,7 +132,11 @@ func today(now time.Time) (start, reset time.Time) {
 
 // Handler is every route, with logging and auth around it.
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+	s.requests = newLimiters(RequestsPerSecond, RequestBurst)
+	s.jobs = newLimiters(rate.Every(time.Hour/JobsPerHour), JobsBurst)
+	s.badAuth = newLimiters(rate.Every(time.Minute/BadAuthPerMinute), BadAuthBurst)
+	s.mux = http.NewServeMux()
+	mux := s.mux
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /v1/library", s.library)
 	mux.HandleFunc("GET /v1/weeks", s.weeks)
@@ -124,7 +145,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/log", s.dayLog)
 	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/movements", s.dayMovements)
-	mux.HandleFunc("POST /v1/jobs", s.createJob)
+	mux.HandleFunc("POST /v1/jobs", s.jobsLimited(s.createJob))
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job)
 	mux.HandleFunc("GET /v1/profile", s.profile)
 	mux.HandleFunc("PUT /v1/profile", s.putProfile)
@@ -363,17 +384,65 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 
 // --- plumbing
 
+// authed lets a /v1 request through when its bearer token is one that has not
+// been revoked, looked up by hash on every request so that a revoke is felt at
+// once. Until the first token is ever minted /v1 is open: local development.
+// After that it is never open again, however many tokens are revoked. An
+// address that keeps failing is slowed down, but a right token is always
+// looked up first: behind a proxy every caller can share one address, and a
+// stranger's guesses must not lock the phone out.
 func (s *Server) authed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Token != "" && strings.HasPrefix(r.URL.Path, "/v1/") {
-			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.Token)) != 1 {
-				writeErr(w, http.StatusUnauthorized, "missing or wrong bearer token")
+		if !strings.HasPrefix(r.URL.Path, "/v1/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		info, now := infoOf(r), s.now()
+		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && bearer != "" {
+			t, found, err := s.Store.TokenByHash(r.Context(), store.HashToken(bearer))
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if found {
+				info.tokenID, info.tokenName = t.ID, t.Name
+				if ok, wait := s.requests.allow(t.ID, now); !ok {
+					refuse(w, wait, "too many requests from this device; slow down")
+					return
+				}
+				next.ServeHTTP(w, r)
 				return
 			}
 		}
-		next.ServeHTTP(w, r)
+		counts, err := s.Store.TokenCounts(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if counts.Ever == 0 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if ok, wait := s.badAuth.allow(info.ip, now); !ok {
+			refuse(w, wait, "too many requests with a wrong token from this address; wait and try again")
+			return
+		}
+		writeErr(w, http.StatusUnauthorized, "missing or wrong bearer token")
 	})
+}
+
+// jobsLimited holds a token to a few new jobs an hour: each can spend the
+// model's day. A request with no token (open, local) is not held.
+func (s *Server) jobsLimited(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if id := infoOf(r).tokenID; id != "" {
+			if ok, wait := s.jobs.allow(id, s.now()); !ok {
+				refuse(w, wait, "too many planning requests from this device; try again later")
+				return
+			}
+		}
+		next(w, r)
+	}
 }
 
 type recorder struct {
@@ -383,11 +452,23 @@ type recorder struct {
 
 func (r *recorder) WriteHeader(code int) { r.status = code; r.ResponseWriter.WriteHeader(code) }
 
+// logged writes one line per request: what was asked (the matched route, not
+// the path with its ids), how it went, and who asked. Never a header or a body.
 func (s *Server) logged(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start, rec := time.Now(), &recorder{ResponseWriter: w, status: http.StatusOK}
+		info := &reqInfo{ip: clientIP(r, s.TrustForwarded)}
+		r = withInfo(r, info)
 		next.ServeHTTP(rec, r)
-		s.Log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "ms", time.Since(start).Milliseconds())
+		route := r.Pattern
+		if route == "" {
+			_, route = s.mux.Handler(r)
+		}
+		if _, after, ok := strings.Cut(route, " "); ok {
+			route = after
+		}
+		s.Log.Info("request", "method", r.Method, "route", route, "status", rec.status,
+			"ms", time.Since(start).Milliseconds(), "token", info.tokenName, "ip", info.ip)
 	})
 }
 
