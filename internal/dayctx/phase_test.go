@@ -84,8 +84,8 @@ func TestALighterWeeksLoadsOfferNoStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := loadsLine(ease)
-	if !strings.HasPrefix(line, "LOADS: the last load, on a rung. This week each goes a rung lower where there is one, never higher") {
+	line := loadsLine(ease) + ","
+	if !strings.HasPrefix(line, "LOADS: last→the rung below. This week take the rung below; where none is shown, hold") {
 		t.Errorf("a lighter week's LOADS line does not say loads hold or come down:\n%s", line)
 	}
 	for _, bad := range []string{" or 25", "earned", "may go lower", "take the one step"} {
@@ -93,8 +93,8 @@ func TestALighterWeeksLoadsOfferNoStep(t *testing.T) {
 			t.Errorf("a lighter week's LOADS line has %q:\n%s", bad, line)
 		}
 	}
-	if !strings.Contains(line, "seated_chest_press 20") || !strings.Contains(line, "pec_deck_fly 25") {
-		t.Errorf("a lighter week's LOADS line lost the last load:\n%s", line)
+	if !strings.Contains(line, "seated_chest_press 20→15,") || !strings.Contains(line, "pec_deck_fly 25→20") {
+		t.Errorf("a lighter week's LOADS line does not give each load and the rung below:\n%s", line)
 	}
 }
 

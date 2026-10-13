@@ -208,7 +208,11 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 			s += "assist "
 		}
 		s += trimFloat(lc.Last)
-		// A lighter week has no step to offer and no floor to keep.
+		// A lighter week has no step to offer and no floor to keep: it takes
+		// the rung below.
+		if f.Ease && lc.Down > 0 {
+			s += "→" + trimFloat(lc.Down)
+		}
 		if lc.Up > 0 && !f.Ease {
 			s += " or " + trimFloat(lc.Up)
 		}
@@ -227,7 +231,7 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 		return ""
 	}
 	if f.Ease {
-		return "LOADS: the last load, on a rung. This week each goes a rung lower where there is one, never higher (more assist is lower): " + strings.Join(parts, ", ") + "\n"
+		return "LOADS: last→the rung below. This week take the rung below; where none is shown, hold (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 	}
 	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 }
