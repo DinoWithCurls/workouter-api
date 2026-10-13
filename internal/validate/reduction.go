@@ -14,16 +14,20 @@ import (
 // that: "every way a person avoids work reads as missing data, and missing data
 // must not read as reduce".
 //
-// A reduction is legitimate for three reasons and they are all visible here: a
+// A reduction is legitimate for four reasons and they are all visible here: a
 // constraint covering the movement (`light` asks for lighter, and that is the
-// whole point of it), pain on the last exposure, or a last exposure logged as
-// hard. Anything else is the ratchet.
+// whole point of it), pain on the last exposure, a last exposure logged as
+// hard, or a lighter week, which lowers loads by definition. Anything else is
+// the ratchet.
 //
 // A lighter SECOND slot is not a reduction when another slot of the same
 // movement in the week still carries the load: that is a heavy day and a light
 // day, and the movement as a whole has not come down. Keeping triceps pushdown
 // at 30 on day 1 and adding a lighter one on day 4 is not a drop.
 func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
+	if f.Ease {
+		return nil
+	}
 	var out []Finding
 	add := adder(&out)
 

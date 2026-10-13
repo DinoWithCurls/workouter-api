@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,5 +180,70 @@ func TestAJobShowsItsStepsAndNoStepsIsAnEmptyList(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/jobs/quiet", "", "")
 	if steps, ok := body["steps"].([]any); !ok || len(steps) != 0 {
 		t.Errorf("a job with no steps: %#v, want []", body["steps"])
+	}
+}
+
+func TestAWeekIsStartedAsNormalOrLighter(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	for _, bad := range []string{`"deload"`, `"Ease"`} {
+		c, out, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"phase":`+bad+`}`)
+		if c != 400 || out["code"] != "invalid" || !strings.Contains(fmt.Sprint(out["error"]), `"build" and "ease"`) {
+			t.Errorf("phase %s: %d %v, want 400 invalid naming both phases", bad, c, out)
+		}
+	}
+	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"phase":"ease"}`)
+	if c != 202 || body["phase"] != "ease" {
+		t.Fatalf("ease: %d %v", c, body)
+	}
+	id := body["id"].(string)
+	if j := <-p.runs; j.Phase != "ease" {
+		t.Errorf("the planner got phase %q, want ease", j.Phase)
+	}
+	waitFor(t, func() bool { return m.status(id) == "done" })
+	_, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", "")
+	if got := body["job"].(map[string]any)["phase"]; got != "ease" {
+		t.Errorf("the job reads back phase %v, want ease", got)
+	}
+	// Not choosing is allowed, and the job does not claim a phase.
+	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`)
+	if _, ok := body["phase"]; ok {
+		t.Errorf("a job started without a phase says %v", body["phase"])
+	}
+}
+
+func TestAWeekThatHasStartedKeepsItsKind(t *testing.T) {
+	m, p, srv, _ := setup(t, "")
+	m.docs[key(7, "plan")] = doc{`{"week":7,"phase":"build","days":[{"dayNumber":1,"exercises":[{"slotId":"a","patternId":"leg_press"}]}]}`, "generated"}
+	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2],"phase":"ease"}`)
+	if c != 409 || body["code"] != "week_started" {
+		t.Errorf("a kind for a week with a plan: %d %v, want 409 week_started", c, body)
+	}
+	if len(m.jobs) != 0 {
+		t.Errorf("%d jobs were created by a refused request", len(m.jobs))
+	}
+	// Planning more of the week without naming a kind is the usual case.
+	c, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`)
+	if c != 202 {
+		t.Errorf("more days, no kind: %d, want 202", c)
+	}
+	<-p.runs
+	waitFor(t, func() bool { return m.status(body["id"].(string)) == "done" })
+	// A backtest writes nothing, so it may name a kind even for a real week.
+	m.docs[key(5, "plan")] = doc{`{"week":5,"phase":"build","days":[]}`, "migrated"}
+	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1],"backtest":true,"phase":"ease"}`); c != 202 || body["phase"] != "ease" {
+		t.Errorf("a backtest with a kind: %d %v", c, body)
+	}
+}
+
+// The key's request hash is made of the marshaled request, so a new field that
+// is empty must not change it: the app retries with the key it already sent.
+func TestARequestWithoutAPhaseHashesAsItAlwaysDid(t *testing.T) {
+	q := jobReq{Kind: "plan", Week: 7, Days: []int{1}}
+	raw, _ := json.Marshal(q)
+	if want := `{"kind":"plan","week":7,"days":[1],"backtest":false}`; string(raw) != want {
+		t.Errorf("request marshals as %s, want %s", raw, want)
+	}
+	if q.hash() == (jobReq{Kind: "plan", Week: 7, Days: []int{1}, Phase: "ease"}).hash() {
+		t.Error("a request with a phase hashes like one without")
 	}
 }

@@ -34,6 +34,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 	if err != nil {
 		return 0, err
 	}
+	c.SetPhase(j.Phase)
 	// The days already in the week's plan are decided; the job's days are not.
 	var planDays []model.PlanDay
 	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (source != "migrated" || j.Backtest) {

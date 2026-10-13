@@ -17,12 +17,15 @@ import (
 )
 
 // jobReq starts a job. Days empty is every training day the week has neither
-// a plan nor logged sets for (a backtest: every training day).
+// a plan nor logged sets for (a backtest: every training day). Phase is the
+// kind of week he chose as he started it: "build" (normal) or "ease" (lighter).
+// It is omitted when empty so a request without one hashes as it always did.
 type jobReq struct {
 	Kind     string `json:"kind"`
 	Week     int    `json:"week"`
 	Days     []int  `json:"days"`
 	Backtest bool   `json:"backtest"`
+	Phase    string `json:"phase,omitempty"`
 }
 
 // hash names the request, so a key sent again with a different one is caught.
@@ -70,6 +73,10 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Week < 1 || req.Week > maxWeek {
 		writeCode(w, http.StatusBadRequest, "invalid", fmt.Sprintf("week: a number from 1 to %d", maxWeek))
+		return
+	}
+	if req.Phase != "" && req.Phase != "build" && req.Phase != "ease" {
+		writeCode(w, http.StatusBadRequest, "invalid", fmt.Sprintf("phase: %q; the phases are \"build\" and \"ease\"", req.Phase))
 		return
 	}
 	key := r.Header.Get("Idempotency-Key")
@@ -152,7 +159,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	j := store.Job{ID: newID(), Kind: req.Kind, PersonID: PersonID, Week: req.Week, Days: days, Backtest: req.Backtest,
+	j := store.Job{ID: newID(), Kind: req.Kind, PersonID: PersonID, Week: req.Week, Days: days, Backtest: req.Backtest, Phase: req.Phase,
 		Status: "queued", CreatedAt: now, UpdatedAt: now, IdempotencyKey: key, RequestHash: req.hash()}
 	if err := s.Store.CreateJob(ctx, j); err != nil {
 		s.fail(w, err)
@@ -193,6 +200,10 @@ func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, erro
 	}
 	if source == "migrated" && !req.Backtest {
 		return nil, &refusal{http.StatusConflict, "real_week", fmt.Sprintf("Week %d came from a pasted plan, so the coach can't plan it again. Add exercises off-plan instead.", req.Week)}, nil
+	}
+	// A week's kind is chosen when it starts: once a plan is stored it has one.
+	if req.Phase != "" && !req.Backtest && plan != nil {
+		return nil, &refusal{http.StatusConflict, "week_started", fmt.Sprintf("Week %d has already started, and its kind was chosen then.", req.Week)}, nil
 	}
 
 	seen := map[int]bool{}
