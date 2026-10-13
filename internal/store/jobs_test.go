@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -68,5 +71,80 @@ func TestJobsKeepTheirKeyAndReasons(t *testing.T) {
 	}
 	if _, tried := last[2]; tried {
 		t.Errorf("day 2 counted as tried: %v", last)
+	}
+}
+
+func TestJobStepsCountPerJobAndDayAndReadInOrder(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	for _, id := range []string{"a", "b"} {
+		if err := db.CreateJob(ctx, Job{ID: id, Week: 8, Days: []int{1, 2}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range []struct {
+		job  string
+		day  int
+		text string
+	}{{"a", 2, "a2-1"}, {"a", 1, "a1-1"}, {"a", 2, "a2-2"}, {"b", 1, "b1-1"}, {"a", 1, "a1-2"}, {"a", 1, "a1-3"}} {
+		if err := db.AddJobStep(ctx, s.job, s.day, s.text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := db.JobSteps(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, s := range got {
+		lines = append(lines, fmt.Sprintf("%d.%d %s", s.Day, s.N, s.Text))
+		if s.At.IsZero() {
+			t.Errorf("step %d.%d has no time", s.Day, s.N)
+		}
+	}
+	want := "1.1 a1-1|1.2 a1-2|1.3 a1-3|2.1 a2-1|2.2 a2-2"
+	if strings.Join(lines, "|") != want {
+		t.Errorf("job a steps %v, want %s", lines, want)
+	}
+	other, _ := db.JobSteps(ctx, "b")
+	if len(other) != 1 || other[0].N != 1 || other[0].Text != "b1-1" {
+		t.Errorf("job b steps %+v", other)
+	}
+	if none, err := db.JobSteps(ctx, "nobody"); err != nil || len(none) != 0 {
+		t.Errorf("a job with no steps: %v %v", none, err)
+	}
+}
+
+// Steps written at once, as two connections of the server's pool would, still
+// get distinct numbers.
+func TestJobStepsWrittenAtOnceAreNotLost(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	if err := db.CreateJob(ctx, Job{ID: "a", Week: 8, Days: []int{1}}); err != nil {
+		t.Fatal(err)
+	}
+	const n = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- db.AddJobStep(ctx, "a", 1, "step")
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := db.JobSteps(ctx, "a")
+	if len(got) != n {
+		t.Fatalf("%d steps stored of %d written", len(got), n)
+	}
+	for i, s := range got {
+		if s.N != i+1 {
+			t.Errorf("step %d is numbered %d", i, s.N)
+		}
 	}
 }

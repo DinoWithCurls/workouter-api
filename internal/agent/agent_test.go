@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -19,10 +22,23 @@ type week struct {
 	swapTotal   int
 	swapDropped []string
 	swapDays    []model.PlanDay
+	// label is what Label answers; "" is Push.
+	label string
+	// noHistory is the movements get_history has nothing for.
+	noHistory map[string]bool
 }
 
+func labelOrPush(label string) string {
+	if label != "" {
+		return label
+	}
+	return "Push"
+}
+
+var names = map[string]string{"incline_chest_press": "Incline Chest Press", "lat_pulldown": "Lat Pulldown"}
+
 func (w *week) Target() int      { return 5 }
-func (w *week) Label(int) string { return "Push" }
+func (w *week) Label(int) string { return labelOrPush(w.label) }
 func (w *week) Budget(int) int   { return 2 }
 func (w *week) Rules() string    { return "RULES" }
 func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
@@ -36,8 +52,15 @@ func (w *week) DayContext(day int, decided []model.PlanDay) (string, error) {
 	w.ctxCalls++
 	return fmt.Sprintf("FACTS day %d, %d decided", day, len(decided)), nil
 }
+func (w *week) MovementName(id string) string { return names[id] }
 func (w *week) MovementHistory(_ context.Context, id string, n int) (string, error) {
 	w.histCalls++
+	if names[id] == "" {
+		return "", fmt.Errorf("no movement %q", id)
+	}
+	if w.noHistory[id] {
+		return "no history", nil
+	}
 	return fmt.Sprintf("HISTORY %s %d", id, n), nil
 }
 
@@ -414,3 +437,155 @@ func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
 }
 
 func kgp(x float64) *float64 { return &x }
+
+// steps runs a day and returns the lines the agent reported.
+func steps(t *testing.T, w *week, replies ...any) []string {
+	t.Helper()
+	var lines []string
+	a := agentWith(&script{replies: replies}, w)
+	a.MaxTurns = 10
+	a.Step = func(day int, text string) { lines = append(lines, fmt.Sprintf("%d: %s", day, text)) }
+	a.Plan(context.Background(), 3, nil)
+	return lines
+}
+
+func TestAPlanningRunReportsItsStepsInPlainWords(t *testing.T) {
+	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
+	got := steps(t, &week{noHistory: map[string]bool{"incline_chest_press": true}},
+		calls("get_history", `{"movement_id":"lat_pulldown"}`),
+		calls("get_history", `{"movement_id":"lat_pulldown","weeks":3}`),
+		calls("get_history", `{"movement_id":"incline_chest_press","weeks":4}`),
+		calls("get_history", `{"movement_id":"ghost"}`),
+		calls("get_history", `not json`),
+		groq.Completion{Content: "thinking out loud"},
+		calls("submit_day", offRung),
+		calls("submit_day", good))
+	want := []string{
+		"3: Planning Day 3 · Push",
+		"3: Looked up 6 weeks of Lat Pulldown",
+		"3: Looked up 3 weeks of Lat Pulldown",
+		"3: No history yet for Incline Chest Press",
+		"3: No history yet for that movement",
+		"3: Checked the plan: the load on Lat Pulldown is not a weight the gym has. Fixing it.",
+		"3: Day 3 accepted: 2 exercises",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("steps:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, line := range got {
+		for _, leak := range []string{"lat_pulldown", "incline_chest_press", "37.5", "rung of", "pin_stack"} {
+			if strings.Contains(line, leak) {
+				t.Errorf("step %q carries %q, which is for the model", line, leak)
+			}
+		}
+	}
+}
+
+func TestADayWithNoTypeIsPlanningItsNumber(t *testing.T) {
+	got := steps(t, &week{label: "Day 3"}, calls("submit_day", good))
+	if len(got) < 1 || got[0] != "3: Planning Day 3" {
+		t.Errorf("steps: %v", got)
+	}
+}
+
+// A day that passes with warnings goes back to the model once and is not yet
+// accepted, so it reports nothing until the second submit.
+func TestADayHeldBackForWarningsIsNotReportedAccepted(t *testing.T) {
+	var day1 struct{ Exercises []model.PlanExercise }
+	json.Unmarshal([]byte(good), &day1)
+	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	var lines []string
+	a := agentWith(&script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}, &week{})
+	a.Step = func(day int, text string) { lines = append(lines, text) }
+	if _, err := a.Plan(context.Background(), 4, decided); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Planning Day 4 · Push|Day 4 accepted: 2 exercises"; strings.Join(lines, "|") != want {
+		t.Errorf("steps %q, want %q", strings.Join(lines, "|"), want)
+	}
+}
+
+func TestARefusalNamesWhatBrokeInTwoPhrasesAndCountsTheRest(t *testing.T) {
+	pd := model.PlanDay{DayNumber: 3, Exercises: []model.PlanExercise{{PatternID: "incline_chest_press"}, {PatternID: "lat_pulldown"}}}
+	errf := func(check, where string) validate.Finding {
+		return validate.Finding{Severity: validate.Error, Check: check, Where: where, Message: "RAW MESSAGE FOR THE MODEL"}
+	}
+	for _, c := range []struct {
+		name string
+		fs   []validate.Finding
+		want string
+	}{
+		{"one", []validate.Finding{errf("rung", "day 3 slot 2")},
+			"Checked the plan: the load on Lat Pulldown is not a weight the gym has. Fixing it."},
+		{"two", []validate.Finding{errf("rung", "day 3 slot 2"), errf("reps", "day 3 slot 1")},
+			"Checked the plan: the load on Lat Pulldown is not a weight the gym has and the reps on Incline Chest Press are not valid. Fixing it."},
+		{"three", []validate.Finding{errf("rung", "day 3 slot 2"), errf("reps", "day 3 slot 1"), errf("sets", "day 3 slot 1")},
+			"Checked the plan: the load on Lat Pulldown is not a weight the gym has, the reps on Incline Chest Press are not valid and 1 more. Fixing it."},
+		{"the same thing twice is one", []validate.Finding{errf("rung", "day 3 slot 2"), errf("rung", "day 3 slot 2")},
+			"Checked the plan: the load on Lat Pulldown is not a weight the gym has. Fixing it."},
+		{"a day-level check names no exercise", []validate.Finding{errf("shape", "day 3"), errf("duplicate", "day 3")},
+			"Checked the plan: the day has the wrong number of exercises and an exercise is in the day twice. Fixing it."},
+		{"a slot that is not there", []validate.Finding{errf("load", "day 3 slot 9")},
+			"Checked the plan: an exercise has no load. Fixing it."},
+		{"unknown checks are counted", []validate.Finding{errf("brand-new", "day 3 slot 1")},
+			"Checked the plan: 1 thing to fix. Fixing it."},
+		{"unknown checks are counted together", []validate.Finding{errf("brand-new", "day 3"), errf("rung", "day 3 slot 2"), errf("newer", "day 3")},
+			"Checked the plan: 2 things to fix and the load on Lat Pulldown is not a weight the gym has. Fixing it."},
+		{"warnings are not what refused it", []validate.Finding{{Severity: validate.Warn, Check: "variety", Where: "day 3"}, errf("sets", "day 3 slot 1")},
+			"Checked the plan: the sets on Incline Chest Press are not valid. Fixing it."},
+		{"nothing to read", nil, "Checked the plan: it was not in the expected shape. Fixing it."},
+	} {
+		var got string
+		a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
+		a.refusedStep(3, pd, c.fs)
+		if got != c.want {
+			t.Errorf("%s:\n got  %s\n want %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAcceptedStepCountsExercises(t *testing.T) {
+	var got string
+	a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
+	a.acceptedStep(2, model.PlanDay{Exercises: make([]model.PlanExercise, 1)})
+	if got != "Day 2 accepted: 1 exercise" {
+		t.Errorf("one exercise: %q", got)
+	}
+}
+
+// Every check that can refuse a day has a phrase, and no phrase is left for a
+// check that is gone: a new check without words fails here rather than reaching
+// a lifter as "1 thing to fix". Read from the source, the way cmd/validate's
+// pins are read from theirs.
+func TestEveryRefusingCheckHasAPhrase(t *testing.T) {
+	found := map[string]bool{}
+	read := func(path string, re *regexp.Regexp) {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(src), -1) {
+			found[m[1]] = true
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join("..", "validate", "*.go"))
+	for _, f := range files {
+		if !strings.HasSuffix(f, "_test.go") {
+			read(f, regexp.MustCompile(`add\(Error, "([a-z-]+)"`))
+		}
+	}
+	read("agent.go", regexp.MustCompile(`Severity: validate\.Error, Check: "([a-z-]+)"`))
+	if len(found) < 15 {
+		t.Fatalf("read only %d refusing checks from the source: %v", len(found), found)
+	}
+	for id := range found {
+		if checkPhrase[id] == "" {
+			t.Errorf("check %q can refuse a day and has no phrase in checkPhrase", id)
+		}
+	}
+	for id := range checkPhrase {
+		if !found[id] {
+			t.Errorf("checkPhrase has %q, which no check refuses with", id)
+		}
+	}
+}

@@ -6,4 +6,11 @@
    {"day": 1, "accepted": true, "plan": {"dayNumber": 1, "label": "Push", "exercises": [{"slotId": "01a10c276065d403beecef27", "patternId": "seated_chest_press", "targetSets": 3, "targetReps": "8-10", "targetWeightKg": 25, "restSeconds": 90, "implement": "pin_stack"}]}, "tokens": 5300},
    {"day": 2, "accepted": false, "tokens": 0, "error": "day 2: no accepted submit in 6 turns: no submit passed the checks",
     "reason": {"code": "checks", "text": "The plans it wrote kept failing the checks, so nothing was saved. Planning again may work."}}
+ ],
+ "steps": [
+   {"day": 1, "n": 1, "at": "2026-10-05T12:00:05Z", "text": "Planning Day 1 · Push"},
+   {"day": 1, "n": 2, "at": "2026-10-05T12:00:20Z", "text": "Looked up 6 weeks of Seated Chest Press"},
+   {"day": 1, "n": 3, "at": "2026-10-05T12:01:10Z", "text": "Day 1 accepted: 1 exercise"},
+   {"day": 2, "n": 1, "at": "2026-10-05T12:01:10Z", "text": "Planning Day 2 · Pull"},
+   {"day": 2, "n": 2, "at": "2026-10-05T12:03:00Z", "text": "Stopped: The plans it wrote kept failing the checks, so nothing was saved. Planning again may work."}
  ]}

@@ -32,6 +32,7 @@ import (
 type Week interface {
 	Target() int
 	Label(day int) string
+	MovementName(id string) string
 	Budget(day int) int
 	Swaps(day int, days []model.PlanDay) (int, []string)
 	Rules() string
@@ -74,6 +75,9 @@ type Agent struct {
 	Cap   int
 	Spent int
 	Log   func(string)
+	// Step, when set, is told what a day is doing in words for the person, as
+	// it happens; see steps.go.
+	Step func(day int, text string)
 }
 
 // Turn is one request and what came of it.
@@ -112,6 +116,7 @@ func (d Day) Tokens() int {
 // Plan decides one day. decided is the days of this week already accepted.
 func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day, error) {
 	var out Day
+	a.startStep(day)
 	movements, implements := a.Week.Candidates(day)
 	if len(movements) == 0 {
 		return out, fmt.Errorf("day %d: %w", day, ErrNoCandidates)
@@ -212,6 +217,14 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		t.Result, t.ResultTok, t.Findings = result, tokens.Count(result), findings
 		out.Turns = append(out.Turns, t)
 		a.log(day, t)
+		if t.Tool == "submit_day" {
+			switch {
+			case accepted:
+				a.acceptedStep(day, pd)
+			case strings.HasPrefix(result, "refused"):
+				a.refusedStep(day, pd, findings)
+			}
+		}
 		if accepted {
 			out.Day, out.Accepted = pd, true
 			out.Messages = msgs
@@ -247,8 +260,13 @@ func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call 
 		}
 		s, err := a.Week.MovementHistory(ctx, args.MovementID, args.Weeks)
 		if err != nil {
+			// An id the library lacks is told to the person; a failed read is not.
+			if a.Week.MovementName(args.MovementID) == "" {
+				a.historyStep(day, args.MovementID, 0, "")
+			}
 			return "error: " + err.Error(), false, zero, nil
 		}
+		a.historyStep(day, args.MovementID, dayctx.HistoryWeeks(args.Weeks), s)
 		return s, false, zero, nil
 	case "submit_day":
 		return a.submit(day, decided, call.Function.Arguments)

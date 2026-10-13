@@ -85,7 +85,13 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 	if budgetCap && jobCap <= 0 {
 		return 0, errDailyBudget{resets: reset}
 	}
-	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: jobCap, Log: p.Log}
+	// A step the store cannot take is lost, not fatal: the job is the plan.
+	step := func(day int, text string) {
+		if err := p.DB.AddJobStep(context.WithoutCancel(ctx), j.ID, day, text); err != nil && p.Log != nil {
+			p.Log(fmt.Sprintf("job %s day %d: step not saved: %v", j.ID, day, err))
+		}
+	}
+	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: jobCap, Log: p.Log, Step: step}
 	for _, day := range days {
 		if done[day] {
 			continue
@@ -98,6 +104,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			}
 			if logged[day] {
 				x := store.JobDay{Day: day, Error: "day has logged sets", Reason: skippedForLogs()}
+				step(day, fmt.Sprintf("Skipped: Day %d has logged sets", day))
 				if err := p.DB.PutJobDay(context.WithoutCancel(ctx), j.ID, j.Week, x); err != nil {
 					return a.Spent, err
 				}
@@ -125,6 +132,9 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 					x.Error, x.Reason, x.Accepted = perr.Error(), reasonFor(perr, time.Now()), false
 				}
 			}
+		}
+		if !x.Accepted && x.Reason != nil {
+			step(day, "Stopped: "+x.Reason.Text)
 		}
 		if rerr := p.DB.PutJobDay(context.WithoutCancel(ctx), j.ID, j.Week, x); rerr != nil {
 			return a.Spent, rerr

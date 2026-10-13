@@ -44,6 +44,7 @@ type Store interface {
 	CreateJob(ctx context.Context, j store.Job) error
 	SetJob(ctx context.Context, id, status string, spent int, errText string, reason *store.Reason) error
 	Job(ctx context.Context, id string) (store.Job, []store.JobDay, error)
+	JobSteps(ctx context.Context, jobID string) ([]store.JobStep, error)
 	PendingJobs(ctx context.Context) ([]string, error)
 	OpenJob(ctx context.Context, personID string) (store.Job, bool, error)
 	JobByKey(ctx context.Context, personID, key string) (store.Job, bool, error)
@@ -306,10 +307,18 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	steps, err := s.Store.JobSteps(r.Context(), j.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if days == nil {
 		days = []store.JobDay{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"job": j, "days": days})
+	if steps == nil {
+		steps = []store.JobStep{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": j, "days": days, "steps": steps})
 }
 
 func (s *Server) profile(w http.ResponseWriter, r *http.Request) {

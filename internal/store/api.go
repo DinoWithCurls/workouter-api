@@ -211,6 +211,14 @@ type JobDay struct {
 	Reason   *Reason         `json:"reason,omitempty"`
 }
 
+// JobStep is one line of what a job did, in the words the app shows.
+type JobStep struct {
+	Day  int       `json:"day"`
+	N    int       `json:"n"`
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
 // SkippedForLogs is the reason code of a day a job left alone because it had
 // logged sets by the time the job reached it. It is not an attempt to plan
 // the day.
@@ -309,6 +317,44 @@ func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
 		days = append(days, x)
 	}
 	return j, days, rows.Err()
+}
+
+// AddJobStep appends a line to a job's day. The next number is taken under a
+// lock on the (job, day), so steps written at once get distinct numbers.
+func (d *DB) AddJobStep(ctx context.Context, jobID string, day int, text string) error {
+	tx, err := d.Conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), $2)`, jobID, day); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO job_steps (job_id, day, n, text)
+		SELECT $1, $2, COALESCE(MAX(n), 0) + 1, $3 FROM job_steps WHERE job_id = $1 AND day = $2`,
+		jobID, day, text); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// JobSteps is every line a job has written, by day and then in order.
+func (d *DB) JobSteps(ctx context.Context, jobID string) ([]JobStep, error) {
+	rows, err := d.Conn.Query(ctx, `SELECT day, n, at, text FROM job_steps WHERE job_id = $1 ORDER BY day, n`, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var steps []JobStep
+	for rows.Next() {
+		var s JobStep
+		if err := rows.Scan(&s.Day, &s.N, &s.At, &s.Text); err != nil {
+			return nil, err
+		}
+		steps = append(steps, s)
+	}
+	return steps, rows.Err()
 }
 
 // PendingJobs is every job not finished, oldest first: what a restarted server

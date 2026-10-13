@@ -187,6 +187,11 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 		{Day: 1, Accepted: true, Tokens: 5300, Doc: json.RawMessage(`{"dayNumber":1,"label":"Push","exercises":[{"slotId":"a","patternId":"seated_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":25,"restSeconds":90,"implement":"pin_stack"}]}`)},
 		{Day: 2, Error: "x", Reason: &store.Reason{Code: "checks", Text: "t"}},
 	}
+	m.steps["done"] = []store.JobStep{
+		{Day: 1, N: 1, At: at, Text: "Planning Day 1 · Push"},
+		{Day: 1, N: 2, At: at, Text: "Day 1 accepted: 1 exercise"},
+		{Day: 2, N: 1, At: at, Text: "Stopped: The plans it wrote kept failing the checks, so nothing was saved. Planning again may work."},
+	}
 	_, body, _ = call(t, srv, "GET", "/v1/jobs/done", "", "")
 	matches(t, "job-status.json", body)
 
