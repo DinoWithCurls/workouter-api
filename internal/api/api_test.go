@@ -28,6 +28,7 @@ type memStore struct {
 	docs    map[string]doc // "5/plan"
 	jobs    map[string]store.Job
 	days    map[string][]store.JobDay
+	steps   map[string][]store.JobStep
 	// spent and attempts are what today's budget checks read.
 	spent    int
 	attempts map[string]int
@@ -47,7 +48,7 @@ type memStore struct {
 }
 
 func newMem() *memStore {
-	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}, attempts: map[string]int{}}
+	return &memStore{docs: map[string]doc{}, jobs: map[string]store.Job{}, days: map[string][]store.JobDay{}, steps: map[string][]store.JobStep{}, attempts: map[string]int{}}
 }
 
 // mint stores a token the way the store does and returns its record, which
@@ -195,6 +196,11 @@ func (m *memStore) Job(_ context.Context, id string) (store.Job, []store.JobDay,
 		return j, nil, store.ErrNotFound
 	}
 	return j, m.days[id], nil
+}
+func (m *memStore) JobSteps(_ context.Context, id string) ([]store.JobStep, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.steps[id], nil
 }
 func (m *memStore) PendingJobs(context.Context) ([]string, error) {
 	m.mu.Lock()

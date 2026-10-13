@@ -135,7 +135,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if left := s.dailyBudget() - spent; left < firstTurn {
-		tooMany(w, now, reset, "daily_budget", fmt.Sprintf("today's planning budget is used: %d of %d tokens spent", spent, s.dailyBudget()))
+		tooMany(w, now, reset, "daily_budget", fmt.Sprintf("Today's planning budget is used up (%d of %d tokens). Planning works again after it resets.", spent, s.dailyBudget()))
 		return
 	}
 	if !req.Backtest {
@@ -146,7 +146,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if n >= Regenerates {
-				tooMany(w, now, reset, "rate_limited", fmt.Sprintf("week %d day %d was planned %d times today, the most a day allows", req.Week, d, n))
+				tooMany(w, now, reset, "rate_limited", fmt.Sprintf("Day %d of Week %d was planned %d times today, the most a day allows. Try again tomorrow.", d, req.Week, n))
 				return
 			}
 		}
@@ -162,7 +162,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 	case s.queue <- j.ID:
 	default:
 		_ = s.Store.SetJob(ctx, j.ID, "failed", 0, "queue full", &store.Reason{Code: "busy", Text: "Too many jobs are waiting. Try again in a few minutes."})
-		writeCode(w, http.StatusServiceUnavailable, "busy", "too many jobs queued; try again later")
+		writeCode(w, http.StatusServiceUnavailable, "busy", "Too many plans are waiting. Try again in a few minutes.")
 		return
 	}
 	w.Header().Set("Location", "/v1/jobs/"+j.ID)
@@ -192,7 +192,7 @@ func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, erro
 		return nil, nil, err
 	}
 	if source == "migrated" && !req.Backtest {
-		return nil, &refusal{http.StatusConflict, "real_week", fmt.Sprintf("week %d is a week that was trained; plan it only as a backtest (\"backtest\": true), which never writes to it", req.Week)}, nil
+		return nil, &refusal{http.StatusConflict, "real_week", fmt.Sprintf("Week %d came from a pasted plan, so the coach can't plan it again. Add exercises off-plan instead.", req.Week)}, nil
 	}
 
 	seen := map[int]bool{}
@@ -222,7 +222,7 @@ func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, erro
 			}
 		}
 		if len(days) == 0 {
-			return nil, &refusal{http.StatusConflict, "nothing_to_plan", fmt.Sprintf("week %d has no training day left without a plan or logged sets", req.Week)}, nil
+			return nil, &refusal{http.StatusConflict, "nothing_to_plan", fmt.Sprintf("Every training day of Week %d is already planned or has sets logged.", req.Week)}, nil
 		}
 	}
 	if !req.Backtest {
@@ -233,7 +233,7 @@ func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, erro
 			}
 		}
 		if len(has) > 0 {
-			return nil, &refusal{http.StatusConflict, "day_has_logs", fmt.Sprintf("day %s of week %d has logged sets, so it can't be planned again; add exercises off-plan instead", strings.Join(has, ", "), req.Week)}, nil
+			return nil, &refusal{http.StatusConflict, "day_has_logs", fmt.Sprintf("Day %s of Week %d has sets logged, so it can't be planned again. Add exercises off-plan instead.", strings.Join(has, ", "), req.Week)}, nil
 		}
 	}
 	return days, nil, nil

@@ -155,3 +155,28 @@ func TestReasonsAreWords(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestAJobShowsItsStepsAndNoStepsIsAnEmptyList(t *testing.T) {
+	m, _, srv, _ := setup(t, "")
+	at := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	m.jobs["j"] = store.Job{ID: "j", Kind: "plan", Week: 8, Days: []int{1}, Status: "running"}
+	m.steps["j"] = []store.JobStep{
+		{Day: 1, N: 1, At: at, Text: "Planning Day 1 · Push"},
+		{Day: 1, N: 2, At: at.Add(time.Minute), Text: "Day 1 accepted: 2 exercises"},
+	}
+	m.jobs["quiet"] = store.Job{ID: "quiet", Kind: "plan", Week: 8, Days: []int{1}, Status: "queued"}
+
+	_, body, _ := call(t, srv, "GET", "/v1/jobs/j", "", "")
+	steps, _ := body["steps"].([]any)
+	if len(steps) != 2 {
+		t.Fatalf("steps: %v", body["steps"])
+	}
+	second := steps[1].(map[string]any)
+	if second["day"] != float64(1) || second["n"] != float64(2) || second["text"] != "Day 1 accepted: 2 exercises" || second["at"] != "2026-10-05T12:01:00Z" {
+		t.Errorf("second step: %v", second)
+	}
+	_, body, _ = call(t, srv, "GET", "/v1/jobs/quiet", "", "")
+	if steps, ok := body["steps"].([]any); !ok || len(steps) != 0 {
+		t.Errorf("a job with no steps: %#v, want []", body["steps"])
+	}
+}

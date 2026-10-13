@@ -86,24 +86,46 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	return b.String(), nil
 }
 
+// What MovementHistory answers when there is nothing to show; the agent reads
+// these to tell a lifter "no history yet".
+const (
+	noHistory    = "no history"
+	neverTrained = ": never trained"
+)
+
+// NoHistory is whether a MovementHistory answer says the movement has none.
+func NoHistory(answer string) bool {
+	return answer == noHistory || strings.HasSuffix(answer, neverTrained)
+}
+
+// HistoryWeeks is how many weeks get_history looks back for a request of
+// `weeks`: the default where the request is missing or out of range.
+func HistoryWeeks(weeks int) int {
+	if weeks <= 0 || weeks > 12 {
+		return 6
+	}
+	return weeks
+}
+
+// MovementName is a movement's display name, "" for an id not in the library.
+func (c *Context) MovementName(id string) string { return c.lib.ByID()[id].Name }
+
 // MovementHistory is get_history: one movement's last `weeks` exposures before
 // the target week, for when the three in the day context are not enough.
 func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (string, error) {
 	if _, ok := c.lib.ByID()[id]; !ok {
 		return "", fmt.Errorf("no movement %q", id)
 	}
-	if weeks <= 0 || weeks > 12 {
-		weeks = 6
-	}
+	weeks = HistoryWeeks(weeks)
 	if c.db == nil || c.target == 1 {
-		return "no history", nil
+		return noHistory, nil
 	}
 	all, err := c.db.History(ctx, weeks, c.target-1)
 	if err != nil {
 		return "", err
 	}
 	if len(all[id]) == 0 {
-		return id + ": never trained", nil
+		return id + neverTrained, nil
 	}
 	return strings.TrimSpace(History(map[string][]store.Digest{id: all[id]}, c.lib.ByID(), c.gym.Movements)), nil
 }
