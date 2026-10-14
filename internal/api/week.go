@@ -298,8 +298,22 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
+		// The findings are written for the coach, in movement ids; he reads names.
+		all, err := s.Store.MovementNames(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		named := func(s string) string {
+			return word.ReplaceAllStringFunc(s, func(w string) string {
+				if name, ok := all[w]; ok {
+					return name
+				}
+				return w
+			})
+		}
 		for _, f := range fs {
-			found = append(found, Found{string(f.Severity), f.Check, f.Where, f.Message})
+			found = append(found, Found{string(f.Severity), f.Check, named(f.Where), named(f.Message)})
 		}
 	}
 	if r.URL.Query().Get("dryRun") == "true" {

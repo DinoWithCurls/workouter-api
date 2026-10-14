@@ -23,7 +23,7 @@ func withCheck(t *testing.T, asked *model.Plan) (*memStore, *httptest.Server) {
 	m, _, srv, _ := setupWith(t, "", func(s *Server) {
 		s.CheckPlan = func(_ context.Context, week int, p model.Plan) ([]validate.Finding, error) {
 			*asked = p
-			return []validate.Finding{{Severity: validate.Error, Check: "rung", Where: "day 1 seated_chest_press", Message: "27kg is not a rung"}}, nil
+			return []validate.Finding{{Severity: validate.Error, Check: "rung", Where: "day 1 pec_deck_fly", Message: "pec_deck_fly at 27kg is not a rung"}}, nil
 		}
 	})
 	return m, srv
@@ -75,7 +75,7 @@ func TestADryRunStoresNothingAndSaysWhatIsWrong(t *testing.T) {
 		t.Fatalf("findings: %v", fs)
 	}
 	f := fs[0].(map[string]any)
-	if f["severity"] != "error" || f["check"] != "rung" || f["where"] != "day 1 seated_chest_press" || f["message"] != "27kg is not a rung" {
+	if f["severity"] != "error" || f["check"] != "rung" || f["where"] != "day 1 Pec Deck Fly" || f["message"] != "Pec Deck Fly at 27kg is not a rung" {
 		t.Errorf("finding: %v", f)
 	}
 	if asked.Week != 8 || len(asked.Days) != 2 {
