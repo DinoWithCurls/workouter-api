@@ -32,7 +32,9 @@ import (
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/ingest"
+	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/validate"
 )
 
 func main() {
@@ -134,6 +136,13 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 				return fmt.Errorf("too big to plan with: %s", p)
 			}
 			return nil
+		},
+		CheckPlan: func(ctx context.Context, week int, p model.Plan) ([]validate.Finding, error) {
+			c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, api.PersonID, week)
+			if err != nil {
+				return nil, err
+			}
+			return validate.Plan(p, week, c.Facts()), nil
 		},
 		DailyBudget:    daily,
 		TrustForwarded: trustForwarded,

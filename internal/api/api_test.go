@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -113,7 +114,7 @@ func (m *memStore) WeekDoc(_ context.Context, w int, k string) (json.RawMessage,
 }
 func (m *memStore) Person(context.Context, string) ([]byte, error) {
 	if m.noProfile {
-		return nil, errors.New("person: no rows in result set")
+		return nil, fmt.Errorf("person %q: %w", "default", store.ErrNotFound)
 	}
 	if m.profile != "" {
 		return []byte(m.profile), nil
@@ -172,6 +173,16 @@ func (m *memStore) PutPerson(_ context.Context, _ string, raw []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.docs["person"] = doc{string(raw), "app"}
+	m.profile, m.noProfile = string(raw), false
+	return nil
+}
+
+// PutPastedPlan keeps the document as sent; the real store's slot ids are its
+// own test.
+func (m *memStore) PutPastedPlan(_ context.Context, week int, raw []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.docs[key(week, "plan")] = doc{string(raw), "pasted"}
 	return nil
 }
 func (m *memStore) CreateJob(_ context.Context, j store.Job) error {

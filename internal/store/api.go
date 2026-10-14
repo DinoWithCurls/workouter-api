@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,8 +17,12 @@ import (
 // ErrNotFound is a row that is not there. The API answers it with a 404.
 var ErrNotFound = errors.New("not found")
 
-// ErrMigrated refuses to overwrite a plan that was trained from.
-var ErrMigrated = errors.New("this week's plan is a migrated one and is never overwritten")
+// ErrMigrated refuses to overwrite a plan that was trained from or pasted.
+var ErrMigrated = errors.New("this week's plan is a migrated or pasted one and is never overwritten")
+
+// Fixed says whether a plan of this source is one the coach never replans: a
+// migrated week was trained, a pasted one is the person's own.
+func Fixed(source string) bool { return source == "migrated" || source == "pasted" }
 
 // WeekInfo is one row of the week index.
 type WeekInfo struct {
@@ -110,8 +115,8 @@ func (d *DB) archive(ctx context.Context, week int, kind string) error {
 }
 
 // PutPlanDay stores one accepted day in the week's plan, replacing that day if
-// the plan has it. A migrated plan is a week that was actually trained and is
-// never touched: ErrMigrated.
+// the plan has it. A migrated plan is a week that was actually trained and a
+// pasted one is the person's own; neither is ever touched: ErrMigrated.
 func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase string) error {
 	raw, source, err := d.WeekDoc(ctx, week, "plan")
 	var p model.Plan
@@ -120,7 +125,7 @@ func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase 
 		p = model.Plan{Week: week}
 	case err != nil:
 		return err
-	case source == "migrated":
+	case Fixed(source):
 		return ErrMigrated
 	default:
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -155,6 +160,41 @@ func (d *DB) PutPlanDay(ctx context.Context, week int, day model.PlanDay, phase 
 	_, err = d.Conn.Exec(ctx, `
 		INSERT INTO weeks (week, kind, source, doc) VALUES ($1, 'plan', 'generated', $2::jsonb)
 		ON CONFLICT (week, kind) DO UPDATE SET doc = EXCLUDED.doc WHERE weeks.source = 'generated'`, week, string(doc))
+	return err
+}
+
+// PutPastedPlan stores a plan the person pasted as the week's plan, whatever
+// it was before; the plan it replaces is kept. The document is stored as sent
+// except that its slot ids are dropped, so the store assigns fresh ones (0012):
+// an id from outside names no slot a log was ever written against.
+func (d *DB) PutPastedPlan(ctx context.Context, week int, raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// Numbers stay as written; a float64 round trip would not keep them.
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("week %d plan: %w", week, err)
+	}
+	days, _ := doc["days"].([]any)
+	for _, day := range days {
+		dm, _ := day.(map[string]any)
+		exercises, _ := dm["exercises"].([]any)
+		for _, e := range exercises {
+			if em, ok := e.(map[string]any); ok {
+				delete(em, "slotId")
+			}
+		}
+	}
+	clean, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	if err := d.archive(ctx, week, "plan"); err != nil {
+		return err
+	}
+	_, err = d.Conn.Exec(ctx, `
+		INSERT INTO weeks (week, kind, source, doc) VALUES ($1, 'plan', 'pasted', $2::jsonb)
+		ON CONFLICT (week, kind) DO UPDATE SET source = 'pasted', doc = EXCLUDED.doc`, week, string(clean))
 	return err
 }
 

@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/validate"
 )
 
 // The examples in docs/examples are the contract with the app: its schemas
@@ -143,7 +145,11 @@ func exampleBody(t *testing.T, name string) string {
 }
 
 func TestResponsesMatchTheExamples(t *testing.T) {
-	m, p, srv, _ := setup(t, "")
+	m, p, srv, _ := setupWith(t, "", func(s *Server) {
+		s.CheckPlan = func(context.Context, int, model.Plan) ([]validate.Finding, error) {
+			return []validate.Finding{{Severity: validate.Warn, Check: "week-shape", Where: "week", Message: "2 days, the schedule says 6"}}, nil
+		}
+	})
 	m.docs[key(8, "plan")] = doc{`{"week":8,"generatedAt":"2026-10-05T12:00:00Z","days":[{"dayNumber":1,"label":"Push","exercises":[
 		{"slotId":"01a10c276065d403beecef27","patternId":"seated_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":25,"restSeconds":90,"notes":"n","implement":"pin_stack"},
 		{"slotId":"01a10c276065d403beecef28","patternId":"pec_deck_fly","targetSets":3,"targetReps":"10-12","targetWeightKg":30,"restSeconds":60,"notes":"n","implement":"pin_stack"}]}]}`, "generated"}
@@ -172,6 +178,13 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	}
 	_, body, _ = call(t, srv, "GET", "/v1/weeks", "", "")
 	matches(t, "weeks.json", body)
+
+	// A pasted plan is stored with its findings, or only judged.
+	paste := `{"week":9,"days":[{"dayNumber":1,"exercises":[{"patternId":"leg_press","targetSets":3,"targetReps":"8-10","targetWeightKg":80}]}]}`
+	_, body, _ = call(t, srv, "PUT", "/v1/weeks/9/plan", "", paste)
+	matches(t, "plan-pasted.json", body)
+	_, body, _ = call(t, srv, "PUT", "/v1/weeks/9/plan?dryRun=true", "", paste)
+	matches(t, "plan-checked.json", body)
 
 	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":8,"days":[2]}`)
 	matches(t, "job.json", body)

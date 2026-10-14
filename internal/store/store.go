@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -330,10 +331,13 @@ func (d *DB) GymProfile(ctx context.Context) (model.GymProfile, error) {
 
 // Person is the profile as raw JSON, passed through untouched for the same
 // reason load.UserProfile is: its shape still moves, and a struct round-trip
-// drops every field the struct does not know.
+// drops every field the struct does not know. ErrNotFound before one is stored.
 func (d *DB) Person(ctx context.Context, id string) ([]byte, error) {
 	var doc []byte
 	err := d.Conn.QueryRow(ctx, `SELECT profile FROM person WHERE id = $1`, id).Scan(&doc)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("person %q: %w", id, ErrNotFound)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("person %q: %w", id, err)
 	}
