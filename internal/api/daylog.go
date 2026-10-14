@@ -144,10 +144,14 @@ func (l DayLog) stored() model.LogDay {
 
 // dayLogFrom is a stored day as the app reads it. A day logged before slots
 // and outcomes existed gets them here: each entry takes the first free slot of
-// its movement, and the outcome is read from the fields it had instead.
+// its movement, and the outcome is read from the fields it had instead. So does
+// an entry whose slot the plan no longer has (a pasted plan replaced the week):
+// the stored log keeps the id it was written with, and the entry is read as
+// filling its movement's slot, or as off-plan when the plan has none.
 func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 	out := DayLog{Day: d.DayNumber, LoggedAt: d.LoggedAt, BodyweightKg: d.BodyweightKg, Notes: d.Notes,
 		Entries: make([]LogEntry, 0, len(d.Exercises))}
+	slots := planSlots(plan)
 	taken := map[string]bool{}
 	for _, e := range d.Exercises {
 		if e.SlotID != "" {
@@ -173,6 +177,9 @@ func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 			}
 		}
 		slot := e.SlotID
+		if !slots[slot] {
+			slot = ""
+		}
 		if slot == "" && !e.Unplanned {
 			for _, pe := range plan.Exercises {
 				if pe.SlotID != "" && pe.PatternID == e.PatternID && !taken[pe.SlotID] {
@@ -185,6 +192,17 @@ func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 			x.SlotID = &slot
 		}
 		out.Entries = append(out.Entries, x)
+	}
+	return out
+}
+
+// planSlots is the slot ids a day's plan has.
+func planSlots(pd model.PlanDay) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range pd.Exercises {
+		if e.SlotID != "" {
+			out[e.SlotID] = true
+		}
 	}
 	return out
 }

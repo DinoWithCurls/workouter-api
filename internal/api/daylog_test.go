@@ -168,3 +168,32 @@ func sets100(reps ...int) []model.LoggedSet {
 	}
 	return out
 }
+
+func TestADayLoggedAgainstAReplacedPlanReadsAgainstTheNewOne(t *testing.T) {
+	// Logged against s1 and s2; a paste then replaced the week, so the plan's
+	// slots are n1 (the same movement) and n2 (a different one).
+	logged := model.LogDay{DayNumber: 1, Exercises: []model.LogExercise{
+		{PatternID: "leg_press", SlotID: "s1", SetsLogged: sets100(10, 10), Outcome: "completed"},
+		{PatternID: "hip_abduction", SlotID: "s2", SetsLogged: sets100(12), Outcome: "completed"},
+	}}
+	plan := model.PlanDay{DayNumber: 1, Exercises: []model.PlanExercise{
+		{PatternID: "leg_press", SlotID: "n1"}, {PatternID: "leg_curl", SlotID: "n2"},
+	}}
+	got := dayLogFrom(logged, plan).Entries
+	if len(got) != 2 || got[0].SlotID == nil || *got[0].SlotID != "n1" || len(got[0].Sets) != 2 {
+		t.Errorf("leg press: %+v, want it in slot n1 with its 2 sets", got[0])
+	}
+	if len(got) == 2 && (got[1].SlotID != nil || len(got[1].Sets) != 1) {
+		t.Errorf("hip abduction: %+v, want it off-plan with its set", got[1])
+	}
+	if s := logState(plan, logged); s != "partial" {
+		t.Errorf("state %q, want partial: the leg curl is not logged", s)
+	}
+	plan.Exercises = plan.Exercises[:1]
+	if s := logState(plan, logged); s != "done" {
+		t.Errorf("state %q, want done: every planned movement is logged", s)
+	}
+	if logged.Exercises[0].SlotID != "s1" {
+		t.Error("reading the log changed it")
+	}
+}

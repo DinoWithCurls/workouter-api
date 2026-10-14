@@ -124,15 +124,16 @@ func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model
 
 // logState is done when every planned exercise has an answer (sets, a cardio
 // block, or an explicit skip), partial when something does short of that, and
-// none when nothing does. An entry answers its slot; one logged before slots
-// answers its movement.
+// none when nothing does. An entry answers its slot; one logged before slots,
+// or against a slot the plan no longer has, answers its movement.
 func logState(pd model.PlanDay, ld model.LogDay) string {
+	inPlan := planSlots(pd)
 	slots, movements := map[string]bool{}, map[string]bool{}
 	for _, e := range ld.Exercises {
 		if len(e.SetsLogged) == 0 && !e.CompletedWithoutSets && e.Outcome != "skipped" {
 			continue
 		}
-		if e.SlotID != "" {
+		if inPlan[e.SlotID] {
 			slots[e.SlotID] = true
 		} else {
 			movements[e.PatternID] = true
