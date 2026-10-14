@@ -97,6 +97,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 			ClearsWhen string   `json:"clearsWhen"`
 			Reported   string   `json:"reported"`
 			Week       int      `json:"week"`
+			FromWeek   int      `json:"fromWeek"`
 			ObservedOn []string `json:"observedOn"`
 		} `json:"openIssues"`
 		RetiredIssues []struct {
@@ -146,7 +147,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	}
 	issues := p.OpenIssues[:0]
 	for _, is := range p.OpenIssues {
-		if targetWeek <= 0 || is.Week+1 <= targetWeek {
+		if targetWeek <= 0 || issueFrom(is.Week, is.FromWeek) <= targetWeek {
 			issues = append(issues, is)
 		}
 	}
@@ -230,4 +231,15 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(ks)
 	return ks
+}
+
+// issueFrom is the first week an issue applies to. One reported in the app says
+// so: it is told mid-week, and the days still to be planned must see it. One
+// without was written into the profile after its week was planned, so it
+// applies from the week after.
+func issueFrom(week, fromWeek int) int {
+	if fromWeek > 0 {
+		return fromWeek
+	}
+	return week + 1
 }
