@@ -27,7 +27,9 @@ import (
 
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/ingest"
+	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/validate"
 )
 
 // PersonID is the only person: the store has no users table.
@@ -41,6 +43,7 @@ type Store interface {
 	WeekDoc(ctx context.Context, week int, kind string) (json.RawMessage, string, error)
 	Person(ctx context.Context, id string) ([]byte, error)
 	PutPerson(ctx context.Context, id string, raw []byte) error
+	PutPastedPlan(ctx context.Context, week int, doc []byte) error
 	CreateJob(ctx context.Context, j store.Job) error
 	SetJob(ctx context.Context, id, status string, spent int, errText string, reason *store.Reason) error
 	Job(ctx context.Context, id string) (store.Job, []store.JobDay, error)
@@ -93,6 +96,9 @@ type Server struct {
 	// CheckProfile, when set, refuses a profile that would make a day's first
 	// request too big to send: the profile goes whole into every turn.
 	CheckProfile func(ctx context.Context, raw []byte) error
+	// CheckPlan, when set, judges a pasted plan against the week's facts. Its
+	// findings are returned with the plan, never a reason to refuse it.
+	CheckPlan func(ctx context.Context, week int, p model.Plan) ([]validate.Finding, error)
 	// Claim, when set, must return true before the worker runs a job: this
 	// process owns model calls (store.ClaimModel). Until it does, jobs queue.
 	Claim func(ctx context.Context) (bool, error)
@@ -142,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/library", s.library)
 	mux.HandleFunc("GET /v1/weeks", s.weeks)
 	mux.HandleFunc("GET /v1/weeks/{week}", s.week)
+	mux.HandleFunc("PUT /v1/weeks/{week}/plan", s.putPlan)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/plan", s.dayPlan)
 	mux.HandleFunc("GET /v1/weeks/{week}/days/{day}/log", s.dayLog)
 	mux.HandleFunc("PUT /v1/weeks/{week}/days/{day}/log", s.putDayLog)
@@ -321,10 +328,25 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"job": j, "days": days, "steps": steps})
 }
 
-func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
+// profileOf is the stored profile. With none stored (a first run) it answers
+// with status and the code no_profile, so the app can send the person to set
+// one up instead of showing an error.
+func (s *Server) profileOf(w http.ResponseWriter, r *http.Request, status int) ([]byte, bool) {
 	raw, err := s.Store.Person(r.Context(), PersonID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeCode(w, status, "no_profile", "There is no profile yet. Set one up first.")
+		return nil, false
+	}
 	if err != nil {
 		s.fail(w, err)
+		return nil, false
+	}
+	return raw, true
+}
+
+func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
+	raw, ok := s.profileOf(w, r, http.StatusNotFound)
+	if !ok {
 		return
 	}
 	writeRaw(w, http.StatusOK, raw)
@@ -333,9 +355,8 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 // profileView is the profile as the app shows it: the same document with the
 // movement ids in its prose turned into names, and the names it used.
 func (s *Server) profileView(w http.ResponseWriter, r *http.Request) {
-	raw, err := s.Store.Person(r.Context(), PersonID)
-	if err != nil {
-		s.fail(w, err)
+	raw, ok := s.profileOf(w, r, http.StatusNotFound)
+	if !ok {
 		return
 	}
 	all, err := s.Store.MovementNames(r.Context())

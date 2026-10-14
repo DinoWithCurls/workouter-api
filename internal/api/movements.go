@@ -109,9 +109,8 @@ func (s *Server) dayMovements(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	profile, err := s.Store.Person(r.Context(), PersonID)
-	if err != nil {
-		s.fail(w, err)
+	profile, ok := s.profileOf(w, r, http.StatusConflict)
+	if !ok {
 		return
 	}
 	sch, err := readSchedule(profile)

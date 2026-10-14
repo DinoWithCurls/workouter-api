@@ -1,0 +1,3 @@
+{"stored": true, "findings": [
+  {"severity": "warn", "check": "week-shape", "where": "week", "message": "2 days, the schedule says 6"}
+]}

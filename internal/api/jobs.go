@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -187,6 +188,9 @@ type refusal struct {
 func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, error) {
 	ctx := r.Context()
 	profile, err := s.Store.Person(ctx, PersonID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, &refusal{http.StatusConflict, "no_profile", "There is no profile yet. Set one up first."}, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -198,7 +202,7 @@ func (s *Server) resolveDays(r *http.Request, req jobReq) ([]int, *refusal, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	if source == "migrated" && !req.Backtest {
+	if store.Fixed(source) && !req.Backtest {
 		return nil, &refusal{http.StatusConflict, "real_week", fmt.Sprintf("Week %d came from a pasted plan, so the coach can't plan it again. Add exercises off-plan instead.", req.Week)}, nil
 	}
 	// A week's kind is chosen when it starts: once a plan is stored it has one.

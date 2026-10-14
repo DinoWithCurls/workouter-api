@@ -100,3 +100,22 @@ func TestHoldNamesItsMovements(t *testing.T) {
 		}
 	}
 }
+
+// A first-run profile has no issues, holds or session sizes, and the agent's
+// view of it must still read.
+func TestAFirstRunProfileReads(t *testing.T) {
+	raw := []byte(`{"body":{"heightCm":180,"weightKg":80,"trainingAge":"two years"},"goals":["build strength"],"schedule":{"daysPerWeek":4,` +
+		`"split":["push","pull","legs","full","rest","rest","rest"],"sessionBudget":{"weekday":{"minutes":60},"saturday":{"minutes":90}}}}`)
+	out, err := Person(raw, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"180cm 80kg. two years", "Goals: build strength", "Split: push/pull/legs/full/rest/rest/rest (4 days)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if ex, err := ExcludedMovements(raw); err != nil || len(ex) != 0 {
+		t.Errorf("excluded: %v %v", ex, err)
+	}
+}

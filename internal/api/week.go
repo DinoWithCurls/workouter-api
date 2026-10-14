@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"workouter-api/internal/model"
@@ -122,15 +124,16 @@ func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model
 
 // logState is done when every planned exercise has an answer (sets, a cardio
 // block, or an explicit skip), partial when something does short of that, and
-// none when nothing does. An entry answers its slot; one logged before slots
-// answers its movement.
+// none when nothing does. An entry answers its slot; one logged before slots,
+// or against a slot the plan no longer has, answers its movement.
 func logState(pd model.PlanDay, ld model.LogDay) string {
+	inPlan := planSlots(pd)
 	slots, movements := map[string]bool{}, map[string]bool{}
 	for _, e := range ld.Exercises {
 		if len(e.SetsLogged) == 0 && !e.CompletedWithoutSets && e.Outcome != "skipped" {
 			continue
 		}
-		if e.SlotID != "" {
+		if inPlan[e.SlotID] {
 			slots[e.SlotID] = true
 		} else {
 			movements[e.PatternID] = true
@@ -153,9 +156,8 @@ func (s *Server) week(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	profile, err := s.Store.Person(ctx, PersonID)
-	if err != nil {
-		s.fail(w, err)
+	profile, ok := s.profileOf(w, r, http.StatusConflict)
+	if !ok {
 		return
 	}
 	sch, err := readSchedule(profile)
@@ -231,6 +233,110 @@ func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeCode(w, http.StatusNotFound, "not_found", fmt.Sprintf("week %d day %d has no plan", week, day))
+}
+
+// maxPlan is what a pasted week may hold. A real week is ~10 KB.
+const maxPlan = 128 << 10
+
+// Found is a finding as the app reads it.
+type Found struct {
+	Severity string `json:"severity"`
+	Check    string `json:"check"`
+	Where    string `json:"where"`
+	Message  string `json:"message"`
+}
+
+// putPlan stores a plan the person pasted as the week's plan, over whatever
+// is there. Only a document the app could not show is refused (400); every
+// other check is a finding, returned beside the plan or, with ?dryRun=true,
+// instead of storing it. The coach never replans a pasted week.
+func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
+	week, ok := weekParam(w, r)
+	if !ok {
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPlan))
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("a plan is at most %d bytes", maxPlan))
+		return
+	}
+	var p model.Plan
+	switch {
+	case !json.Valid(raw):
+		writeErr(w, http.StatusBadRequest, "not JSON")
+		return
+	case json.Unmarshal(raw, &p) != nil:
+		writeErr(w, http.StatusBadRequest, "not a plan: it must be an object with a week and its days")
+		return
+	case p.Week != week:
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("the plan says week %d; the URL says week %d", p.Week, week))
+		return
+	case len(p.Days) == 0:
+		writeErr(w, http.StatusBadRequest, "the plan has no days")
+		return
+	}
+	nums := make([]int, len(p.Days))
+	for i, d := range p.Days {
+		nums[i] = d.DayNumber
+	}
+	slices.Sort(nums)
+	for i, n := range nums {
+		if n != i+1 {
+			writeErr(w, http.StatusBadRequest, fmt.Sprintf("days are numbered %v; they must be 1 to %d, each once", nums, len(nums)))
+			return
+		}
+	}
+
+	found := []Found{}
+	if s.CheckPlan != nil {
+		fs, err := s.CheckPlan(r.Context(), week, p)
+		if errors.Is(err, store.ErrNotFound) {
+			writeCode(w, http.StatusConflict, "no_profile", "There is no profile yet. Set one up first.")
+			return
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		// The findings are written for the coach, in movement ids; he reads names.
+		all, err := s.Store.MovementNames(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		named := func(s string) string {
+			return word.ReplaceAllStringFunc(s, func(w string) string {
+				if name, ok := all[w]; ok {
+					return name
+				}
+				return w
+			})
+		}
+		for _, f := range fs {
+			found = append(found, Found{string(f.Severity), f.Check, named(f.Where), named(f.Message)})
+		}
+	}
+	if r.URL.Query().Get("dryRun") == "true" {
+		writeJSON(w, http.StatusOK, map[string]any{"findings": found})
+		return
+	}
+
+	// A job writes days into the plan as it goes; a paste in the middle of one
+	// would be half overwritten. s.open is what job creation holds too.
+	s.open.Lock()
+	defer s.open.Unlock()
+	if _, open, err := s.Store.OpenJob(r.Context(), PersonID); err != nil {
+		s.fail(w, err)
+		return
+	} else if open {
+		writeCode(w, http.StatusConflict, "planning", "A plan is being written. Paste yours when it has finished.")
+		return
+	}
+	if err := s.Store.PutPastedPlan(r.Context(), week, raw); err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stored": true, "findings": found})
 }
 
 // weekDocs is a week's plan, where it came from, and its log; nil where there
