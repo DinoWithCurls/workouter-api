@@ -63,6 +63,7 @@ type openIssue struct {
 	Text         string   `json:"text"`
 	Handling     string   `json:"handling"`
 	Week         int      `json:"week"`
+	FromWeek     int      `json:"fromWeek"`
 	ObservedOn   []string `json:"observedOn"`
 	LoadPatterns []string `json:"loadPatterns"`
 	Level        string   `json:"level"`
@@ -531,10 +532,8 @@ func (c *Context) Constraints() []validate.Constraint {
 		if len(ms) == 0 {
 			continue
 		}
-		// An issue applies from the week AFTER it was reported: the plan for the
-		// week it was reported in was written before the pain existed.
 		out = append(out, validate.Constraint{
-			ID: is.ID, Level: lv, Movements: ms, FromWeek: is.Week + 1,
+			ID: is.ID, Level: lv, Movements: ms, FromWeek: issueFrom(is.Week, is.FromWeek),
 		})
 	}
 	return out

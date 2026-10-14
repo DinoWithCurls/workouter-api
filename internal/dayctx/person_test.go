@@ -3,16 +3,20 @@ package dayctx
 import (
 	"strings"
 	"testing"
+
+	"workouter-api/internal/model"
 )
 
 // A plan for week 5 must not be sent a hold set in week 7 or an issue reported
-// during week 5: the model would obey instructions that did not exist yet.
+// during week 5: the model would obey instructions that did not exist yet. An
+// issue reported in the app during week 5 says so with fromWeek, and is sent.
 func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 	raw := []byte(`{
 		"holds": [{"id": "hold-all", "week": 7, "level": "hold", "scope": "everything", "text": "no increases"}],
 		"openIssues": [
 			{"id": "knee", "week": 5, "text": "knee", "handling": "h", "clearsWhen": "c"},
-			{"id": "shoulder", "week": 3, "text": "shoulder", "handling": "h", "clearsWhen": "c"}
+			{"id": "shoulder", "week": 3, "text": "shoulder", "handling": "h", "clearsWhen": "c"},
+			{"id": "elbow", "week": 5, "fromWeek": 5, "text": "elbow"}
 		]
 	}`)
 	cases := []struct {
@@ -20,10 +24,11 @@ func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 		want []string
 		not  []string
 	}{
-		{5, []string{"shoulder"}, []string{"hold-all", "knee"}},
-		{6, []string{"shoulder", "knee"}, []string{"hold-all"}},
-		{7, []string{"shoulder", "knee", "hold-all"}, nil},
-		{0, []string{"shoulder", "knee", "hold-all"}, nil},
+		{4, []string{"shoulder"}, []string{"hold-all", "knee", "elbow"}},
+		{5, []string{"shoulder", "elbow"}, []string{"hold-all", "knee"}},
+		{6, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
+		{7, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
+		{0, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
 	}
 	for _, c := range cases {
 		got, err := Person(raw, c.week)
@@ -52,6 +57,46 @@ func TestPersonBodyweight(t *testing.T) {
 		}
 		if !strings.Contains(out, want) {
 			t.Errorf("%s kg: no %q in\n%s", kg, want, out)
+		}
+	}
+}
+
+// The submit gate starts an issue on the same week the prose does: one reported
+// in the app holds its movements for the rest of that week, one written before
+// it from the week after.
+func TestIssueConstraintStartsWhereThePromptDoes(t *testing.T) {
+	c := &Context{
+		lib: model.Library{Patterns: []model.Pattern{{ID: "leg_press", LoadPatterns: []string{"deep_knee_flexion"}}}},
+		issues: []openIssue{
+			{ID: "old", Week: 5, Level: "hold", LoadPatterns: []string{"deep_knee_flexion"}},
+			{ID: "app", Week: 5, FromWeek: 5, Level: "hold", LoadPatterns: []string{"deep_knee_flexion"}},
+		},
+	}
+	got := map[string]int{}
+	for _, cs := range c.Constraints() {
+		got[cs.ID] = cs.FromWeek
+	}
+	if got["old"] != 6 || got["app"] != 5 {
+		t.Errorf("FromWeek old=%d app=%d, want 6 and 5", got["old"], got["app"])
+	}
+}
+
+// A hold on some movements names them: the gate refuses them, and a prompt that
+// only said "patterns" would leave the model to find out by being refused.
+func TestHoldNamesItsMovements(t *testing.T) {
+	out, err := Person([]byte(`{"holds": [
+		{"id": "hold-lateral_raise", "said": "2026-10-14", "week": 7, "scope": "patterns", "level": "block", "text": "elbow", "movements": ["lateral_raise", "cable_curl"]},
+		{"id": "hold-all", "said": "2026-09-16", "week": 7, "scope": "everything", "level": "hold", "text": "no increases"}
+	]}`), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"- hold-lateral_raise (said 2026-10-14, on lateral_raise, cable_curl): elbow — do not prescribe these at all",
+		"- hold-all (said 2026-09-16, everything): no increases",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
 		}
 	}
 }
