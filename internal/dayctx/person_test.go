@@ -80,3 +80,23 @@ func TestIssueConstraintStartsWhereThePromptDoes(t *testing.T) {
 		t.Errorf("FromWeek old=%d app=%d, want 6 and 5", got["old"], got["app"])
 	}
 }
+
+// A hold on some movements names them: the gate refuses them, and a prompt that
+// only said "patterns" would leave the model to find out by being refused.
+func TestHoldNamesItsMovements(t *testing.T) {
+	out, err := Person([]byte(`{"holds": [
+		{"id": "hold-lateral_raise", "said": "2026-10-14", "week": 7, "scope": "patterns", "level": "block", "text": "elbow", "movements": ["lateral_raise", "cable_curl"]},
+		{"id": "hold-all", "said": "2026-09-16", "week": 7, "scope": "everything", "level": "hold", "text": "no increases"}
+	]}`), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"- hold-lateral_raise (said 2026-10-14, on lateral_raise, cable_curl): elbow — do not prescribe these at all",
+		"- hold-all (said 2026-09-16, everything): no increases",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+}

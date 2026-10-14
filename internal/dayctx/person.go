@@ -116,6 +116,9 @@ func Person(raw []byte, targetWeek int) (string, error) {
 			Scope string `json:"scope"`
 			Text  string `json:"text"`
 			Week  int    `json:"week"`
+			// Movements is what a hold on some movements names; the submit gate
+			// enforces it, so the prompt must say it too.
+			Movements []string `json:"movements"`
 		} `json:"holds"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -161,8 +164,12 @@ func Person(raw []byte, targetWeek int) (string, error) {
 				"light": "keep prescribing these, one rung lighter",
 				"block": "do not prescribe these at all",
 			}[h.Level]
+			scope := h.Scope
+			if len(h.Movements) > 0 {
+				scope = "on " + strings.Join(h.Movements, ", ")
+			}
 			fmt.Fprintf(&b, "- %s (said %s, %s): %s — %s\n",
-				h.ID, h.Said, h.Scope, oneLine(h.Text), verb)
+				h.ID, h.Said, scope, oneLine(h.Text), verb)
 		}
 	}
 
