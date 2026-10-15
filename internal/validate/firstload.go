@@ -36,19 +36,25 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			if name == "" || !im.Inverted {
 				continue
 			}
+			_, logged := f.LastCarried[e.PatternID]
+			floor := f.BodyweightKg * FirstAssistShare
 			// Assist at or above bodyweight leaves nothing to lift, and "at least
-			// this much assist" alone would accept it.
+			// this much assist" alone would accept it. A first prescription is
+			// told the floor too, or it swings from here to the floor refusal.
 			if f.BodyweightKg > 0 && *e.TargetWeightKg >= f.BodyweightKg {
+				fix := "below " + kg(f.BodyweightKg)
+				if !logged {
+					fix = fmt.Sprintf("to %s or more, and %s", kg(firstRungAtLeast(floor, im)), fix)
+				}
 				add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-					"%s: %s of assist is at least the %s bodyweight and leaves nothing to lift. Set targetWeightKg below %s",
-					e.PatternID, kg(*e.TargetWeightKg), kg(f.BodyweightKg), kg(f.BodyweightKg))
+					"%s: %s of assist is at least the %s bodyweight and leaves nothing to lift. Set targetWeightKg %s",
+					e.PatternID, kg(*e.TargetWeightKg), kg(f.BodyweightKg), fix)
 				continue
 			}
-			if _, logged := f.LastCarried[e.PatternID]; logged {
+			if logged {
 				continue
 			}
 			real := f.BodyweightKg - *e.TargetWeightKg
-			floor := f.BodyweightKg * FirstAssistShare
 			if *e.TargetWeightKg >= floor-1e-9 {
 				continue
 			}

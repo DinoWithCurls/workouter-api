@@ -26,6 +26,8 @@ type week struct {
 	label string
 	// noHistory is the movements get_history has nothing for.
 	noHistory map[string]bool
+	// firstWeek is what FirstWeek answers.
+	firstWeek bool
 }
 
 func labelOrPush(label string) string {
@@ -38,6 +40,7 @@ func labelOrPush(label string) string {
 var names = map[string]string{"incline_chest_press": "Incline Chest Press", "lat_pulldown": "Lat Pulldown"}
 
 func (w *week) Target() int      { return 5 }
+func (w *week) FirstWeek() bool  { return w.firstWeek }
 func (w *week) Label(int) string { return labelOrPush(w.label) }
 func (w *week) Budget(int) int   { return 2 }
 func (w *week) Rules() string    { return "RULES" }
@@ -126,6 +129,51 @@ func TestACleanDayIsOneTurnAndTheFactsComeFirst(t *testing.T) {
 	}
 	if len(got.Day.Exercises) != 2 || got.Day.DayNumber != 1 || got.Day.Label != "Push" {
 		t.Errorf("stored day %+v", got.Day)
+	}
+}
+
+// A first week's exercises have no history to build on, so each says it is for
+// finding the load; code writes the note because submit_day has no field for it.
+func TestAFirstWeeksAcceptedDayCarriesTheFindingLoadNote(t *testing.T) {
+	s, w := &script{replies: []any{calls("submit_day", good)}}, &week{firstWeek: true}
+	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted || len(got.Day.Exercises) != 2 {
+		t.Fatalf("accepted=%v exercises=%d err=%v", got.Accepted, len(got.Day.Exercises), err)
+	}
+	for _, e := range got.Day.Exercises {
+		if e.Notes != findingLoadNote {
+			t.Errorf("%s notes %q, want the finding-load note", e.PatternID, e.Notes)
+		}
+	}
+}
+
+func TestAWeekWithHistoryAddsNoNote(t *testing.T) {
+	s, w := &script{replies: []any{calls("submit_day", good)}}, &week{}
+	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted {
+		t.Fatalf("accepted=%v err=%v", got.Accepted, err)
+	}
+	for _, e := range got.Day.Exercises {
+		if e.Notes != "" {
+			t.Errorf("%s notes %q, want none", e.PatternID, e.Notes)
+		}
+	}
+}
+
+func TestAFirstWeeksOwnNoteIsKept(t *testing.T) {
+	own := `{"exercises":[
+	{"patternId":"incline_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":7.5,"implement":"dumbbell","notes":"x"},
+	{"patternId":"lat_pulldown","targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}]}`
+	s, w := &script{replies: []any{calls("submit_day", own)}}, &week{firstWeek: true}
+	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted {
+		t.Fatalf("accepted=%v err=%v", got.Accepted, err)
+	}
+	if n := got.Day.Exercises[0].Notes; n != "x" {
+		t.Errorf("the model's note became %q", n)
+	}
+	if n := got.Day.Exercises[1].Notes; n != findingLoadNote {
+		t.Errorf("the empty note became %q", n)
 	}
 }
 
