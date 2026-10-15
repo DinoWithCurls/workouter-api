@@ -28,9 +28,14 @@ import (
 	"workouter-api/internal/validate"
 )
 
+// findingLoadNote is the note a first week's exercises carry: the rules ask
+// for it, the same every time, and the phone shows only what is in Notes.
+const findingLoadNote = "Finding your working load: an easy effort, about 5-6 of 10. Next week builds on what you log."
+
 // Week is what the tools read. *dayctx.Context is one.
 type Week interface {
 	Target() int
+	FirstWeek() bool
 	Label(day int) string
 	MovementName(id string) string
 	Budget(day int) int
@@ -228,6 +233,13 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			}
 		}
 		if accepted {
+			if a.Week.FirstWeek() {
+				for i := range pd.Exercises {
+					if pd.Exercises[i].Notes == "" {
+						pd.Exercises[i].Notes = findingLoadNote
+					}
+				}
+			}
 			out.Day, out.Accepted = pd, true
 			out.Messages = msgs
 			return out, nil

@@ -64,6 +64,17 @@ const easeLine = "LIGHTER WEEK (his choice): each load a rung below its last whe
 // (the rules document is at its token ceiling).
 const firstWeekLine = "FIRST WEEK: nothing trained yet, so every load is a finding load: the lightest sensible rung, 2-3 sets, 12-15 reps, effort about 5-6 of 10. Fill every slot from MOVEMENTS.\n"
 
+// firstWeekSlots is what each day type covers, one movement per job, in the
+// order a short day keeps them. With history the week carries over and the
+// slots come from last week; a first week has none, and without this a leg
+// day came out as four squats.
+var firstWeekSlots = map[string]string{
+	"push": "chest press; shoulder press or lateral raise; triceps; incline press; fly; rear delts (face_pull, rear_delt_fly)",
+	"pull": "pulldown or assisted pull-up; row; curl; second row (chest_supported_row, single_arm_row); straight_arm_pulldown; rear delts (face_pull, rear_delt_fly). Triceps and dip are push work",
+	"legs": "squat or leg press; hinge (romanian_deadlift); hamstring curl; single-leg (bulgarian_split_squat, walking_lunge, step_up) or leg_extension; calf raise; core",
+	"full": "squat or leg press; chest press; row or pulldown; hinge or hamstring curl; shoulder press; core",
+}
+
 // DayContext is get_day_context: everything one day needs, in one result, so a
 // clean day is two turns (fetch, submit). Every extra tool call re-sends the
 // whole conversation, which is why the limits and the decided days ride here
@@ -77,6 +88,9 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
 	if c.FirstWeek() {
 		b.WriteString(firstWeekLine)
+		if slots, ok := firstWeekSlots[c.split[day]]; ok {
+			fmt.Fprintf(&b, "SLOTS: one movement per job, jobs in this order until the day is full: %s. A job gets a second movement only once every job has one.\n", slots)
+		}
 	} else if c.Ease() {
 		b.WriteString(easeLine)
 	}

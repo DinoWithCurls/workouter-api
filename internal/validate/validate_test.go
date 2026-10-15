@@ -638,9 +638,17 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	}
 	// Assist at or past bodyweight leaves nothing to lift (100kg on a 90kg
 	// person), first prescription or not.
+	// A never-logged one is also told the floor, so it does not swing to a
+	// value the floor refuses.
 	for _, a := range []float64{90, 100} {
-		if got := count(Plan(at(a), 7, f), "first-load"); got != 1 {
+		fs := Plan(at(a), 7, f)
+		if got := count(fs, "first-load"); got != 1 {
 			t.Errorf("%vkg of assist at 90kg: %d findings, want 1", a, got)
+		}
+		for _, x := range fs {
+			if x.Check == "first-load" && !strings.Contains(x.Message, "or more, and below") {
+				t.Errorf("%vkg of assist at 90kg, never logged: %q does not name the floor", a, x.Message)
+			}
 		}
 	}
 	// Once it has been logged it is no longer a first prescription, and the
@@ -651,6 +659,11 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	}
 	if got := count(Plan(at(100), 7, f), "first-load"); got != 1 {
 		t.Errorf("100kg of assist with history: %d findings, want 1", got)
+	}
+	for _, x := range Plan(at(100), 7, f) {
+		if x.Check == "first-load" && strings.Contains(x.Message, "or more") {
+			t.Errorf("100kg of assist with history: %q names a floor", x.Message)
+		}
 	}
 	// A normal ladder is never touched by this check.
 	f.LastCarried = nil

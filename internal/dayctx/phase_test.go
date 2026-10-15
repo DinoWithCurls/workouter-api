@@ -153,6 +153,46 @@ func TestAFirstWeekIsEasedAndSaysSoInsteadOfTheNoveltyLimit(t *testing.T) {
 	}
 }
 
+// A first week has no last week to take the day's slots from, so the context
+// lists what the day type covers; each type gets its own line.
+func TestAFirstWeekNamesWhatTheDayTypeCovers(t *testing.T) {
+	c := agentFixture()
+	c.hist = map[string][]store.Digest{}
+	c.split = []string{"", "legs", "push", "pull", "upper"}
+	line := func(day int) string {
+		t.Helper()
+		got, err := c.DayContext(day, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range strings.Split(got, "\n") {
+			if strings.HasPrefix(l, "SLOTS:") {
+				return l
+			}
+		}
+		return ""
+	}
+	legs, push, pull := line(1), line(2), line(3)
+	if !strings.Contains(legs, "hinge (romanian_deadlift)") {
+		t.Errorf("legs day: %q", legs)
+	}
+	if !strings.Contains(push, "shoulder press or lateral raise") {
+		t.Errorf("push day: %q", push)
+	}
+	if !strings.Contains(pull, "Triceps and dip are push work") {
+		t.Errorf("pull day: %q", pull)
+	}
+	if strings.Contains(legs, "lateral raise") || strings.Contains(push, "romanian_deadlift") || strings.Contains(pull, "romanian_deadlift") {
+		t.Errorf("day types crossed:\n%s\n%s\n%s", legs, push, pull)
+	}
+	if !strings.HasSuffix(legs, "A job gets a second movement only once every job has one.") {
+		t.Errorf("legs line ends wrong: %q", legs)
+	}
+	if got := line(4); got != "" {
+		t.Errorf("a day type with no slots got %q", got)
+	}
+}
+
 func TestAWeekWithHistoryIsNotAFirstWeek(t *testing.T) {
 	c := agentFixture()
 	if c.FirstWeek() {
@@ -164,6 +204,9 @@ func TestAWeekWithHistoryIsNotAFirstWeek(t *testing.T) {
 	got, err := c.DayContext(1, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.Contains(got, "SLOTS:") {
+		t.Errorf("a week with history lists first-week slots:\n%s", got)
 	}
 	if strings.Contains(got, "FIRST WEEK:") || !strings.Contains(got, "NEW movements:") || !strings.Contains(got, "HISTORY") {
 		t.Errorf("a week with history reads like a first one:\n%s", got)
