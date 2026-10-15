@@ -229,6 +229,33 @@ func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
 	}
 }
 
+// On the last turn there is no turn left to answer the warnings, so a day that
+// passes is kept with them; one turn earlier it goes back first.
+func TestAWarnedDayOnTheLastTurnIsKept(t *testing.T) {
+	var day1 struct{ Exercises []model.PlanExercise }
+	json.Unmarshal([]byte(good), &day1)
+	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+
+	s := &script{replies: []any{calls("submit_day", good)}}
+	a := agentWith(s, &week{})
+	a.MaxTurns = 1
+	got, err := a.Plan(context.Background(), 4, decided)
+	if err != nil || !got.Accepted || len(got.Turns) != 1 {
+		t.Fatalf("one turn: accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
+	}
+
+	s = &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
+	a = agentWith(s, &week{})
+	a.MaxTurns = 2
+	got, err = a.Plan(context.Background(), 4, decided)
+	if err != nil || !got.Accepted || len(got.Turns) != 2 {
+		t.Fatalf("two turns: accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
+	}
+	if !strings.HasPrefix(got.Turns[0].Result, "not stored yet") {
+		t.Errorf("the first of two turns was not held for its warning: %q", got.Turns[0].Result)
+	}
+}
+
 // A refused submission that trips the anchor warning carries it in the refusal,
 // so the fixed day does not come back for that same warning, and it is not sent
 // a second time.

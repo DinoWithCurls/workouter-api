@@ -113,3 +113,64 @@ func withoutLoads(ctx string) string {
 	}
 	return ctx
 }
+
+// With no history anywhere the week is the skill's Week 1: an easing week, said
+// in its own line, with nothing about new movements, since all of them are.
+func TestAFirstWeekIsEasedAndSaysSoInsteadOfTheNoveltyLimit(t *testing.T) {
+	c := agentFixture()
+	c.hist = map[string][]store.Digest{}
+	if !c.FirstWeek() {
+		t.Fatal("no history, not a first week")
+	}
+	if got := c.Phase(); got != "ease" || !c.Ease() {
+		t.Errorf("a first week with no phase asked: %q, want ease", got)
+	}
+	got, err := c.DayContext(1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "FIRST WEEK:") {
+		t.Errorf("a first week does not say so:\n%s", got)
+	}
+	for _, bad := range []string{"LIGHTER WEEK", "NEW movements:", "| NEW", "NEW =", "HISTORY"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("a first week's context has %q:\n%s", bad, got)
+		}
+	}
+
+	c.SetPhase("build")
+	if got := c.Phase(); got != "build" {
+		t.Errorf("the caller asked for build: %q", got)
+	}
+	c.plans[5] = model.Plan{Phase: "ease", Days: c.plans[5].Days}
+	if got := c.Phase(); got != "ease" {
+		t.Errorf("week 5 stored as ease, caller said build: %q", got)
+	}
+	c.plans[5] = model.Plan{Phase: "build", Days: c.plans[5].Days}
+	c.SetPhase("")
+	if got := c.Phase(); got != "build" {
+		t.Errorf("week 5 stored as build, a first week: %q", got)
+	}
+}
+
+func TestAWeekWithHistoryIsNotAFirstWeek(t *testing.T) {
+	c := agentFixture()
+	if c.FirstWeek() {
+		t.Error("history exists, still a first week")
+	}
+	if got := c.Phase(); got != "build" {
+		t.Errorf("phase %q, want build", got)
+	}
+	got, err := c.DayContext(1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "FIRST WEEK:") || !strings.Contains(got, "NEW movements:") || !strings.Contains(got, "HISTORY") {
+		t.Errorf("a week with history reads like a first one:\n%s", got)
+	}
+	// A movement present with no rows is no history either.
+	c.hist = map[string][]store.Digest{"leg_press": nil}
+	if !c.FirstWeek() {
+		t.Error("rows-less history is a first week")
+	}
+}

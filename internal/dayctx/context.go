@@ -579,16 +579,31 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 // read together: the rules tell the model, this tells the repair loop.
 const MaxSteps = 1
 
+// FirstWeek is whether nothing has been trained before the target week: no
+// movement has a history row.
+func (c *Context) FirstWeek() bool {
+	for _, rows := range c.hist {
+		if len(rows) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // Phase is the kind of week being planned: "build" or "ease". The target
 // week's own stored plan decides, since its first day recorded what the week
-// is. Failing that, the phase the caller set. Failing that, "build": a lighter
-// week is chosen when a week starts and does not carry on into the next.
+// is. Failing that, the phase the caller set. Failing that, a first week is
+// "ease" (the skill's Week 1) and any other "build": a lighter week is chosen
+// when a week starts and does not carry on into the next.
 func (c *Context) Phase() string {
 	if p := c.plans[c.target].Phase; p != "" {
 		return p
 	}
 	if c.phase != "" {
 		return c.phase
+	}
+	if c.FirstWeek() {
+		return "ease"
 	}
 	return "build"
 }

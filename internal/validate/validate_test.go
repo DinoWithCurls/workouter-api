@@ -813,10 +813,14 @@ func TestTheFourthNeverDoneMovementOfAWeekIsNamed(t *testing.T) {
 	if len(got) != 1 || got[0].Where != "day 3" || !strings.Contains(got[0].Message, "d would be never-done movement number 4") || got[0].Severity != Warn {
 		t.Errorf("novelty findings %v, want one warning on day 3 naming d", got)
 	}
-	f.Trained = nil
-	for _, x := range Days(week, 5, f) {
-		if x.Check == "novelty" {
-			t.Errorf("no Trained facts, still judged: %v", x)
+	// Nil is a caller that does not know; empty is a person with no history,
+	// where every movement is new and the limit means nothing.
+	for _, trained := range []map[string]bool{nil, {}} {
+		f.Trained = trained
+		for _, x := range Days(week, 5, f) {
+			if x.Check == "novelty" {
+				t.Errorf("Trained %v, still judged: %v", trained, x)
+			}
 		}
 	}
 }

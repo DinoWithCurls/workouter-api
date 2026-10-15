@@ -60,13 +60,20 @@ func TestALighterWeekIsPlannedAsOneAndRecordedAsOne(t *testing.T) {
 	llm := &submitter{}
 	p := &AgentPlanner{DB: db, Rules: []byte("RULES"), LLM: llm, MaxOut: 2000}
 
+	// Week 1 has no history, so it is a first week whatever was asked; a movement
+	// trained in week 1 makes the weeks after it ordinary ones.
 	for _, c := range []struct {
 		week  int
 		phase string
 		want  string
-		line  bool
-	}{{1, "ease", "ease", true}, {2, "", "build", false}, {3, "build", "build", false}} {
+		line  string // what the day's context says about the week's kind, "" for nothing
+	}{{1, "ease", "ease", "FIRST WEEK"}, {2, "", "build", ""}, {3, "build", "build", ""}, {4, "ease", "ease", "LIGHTER WEEK"}} {
 		llm.sent = nil
+		if c.week == 2 {
+			if _, err := db.Conn.Exec(ctx, `INSERT INTO week_digests (week, movement_id, carried_load_kg, reps) VALUES (1, 'lat_pulldown', 20, '{12,12,12}')`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		j := store.Job{ID: fmt.Sprint("j", c.week), Week: c.week, Days: []int{1}, Phase: c.phase}
 		if err := db.CreateJob(ctx, j); err != nil {
 			t.Fatal(err)
@@ -80,8 +87,11 @@ func TestALighterWeekIsPlannedAsOneAndRecordedAsOne(t *testing.T) {
 		if len(llm.sent) == 0 {
 			t.Fatalf("week %d: the model was never asked", c.week)
 		}
-		if got := strings.Contains(llm.sent[0].Messages[1].Content, "LIGHTER WEEK"); got != c.line {
-			t.Errorf("week %d chosen %q: the day says lighter week = %v, want %v", c.week, c.phase, got, c.line)
+		ctxText := llm.sent[0].Messages[1].Content
+		for _, line := range []string{"FIRST WEEK", "LIGHTER WEEK"} {
+			if got := strings.Contains(ctxText, line); got != (line == c.line) {
+				t.Errorf("week %d chosen %q: the day says %q = %v, want %v", c.week, c.phase, line, got, line == c.line)
+			}
 		}
 	}
 }

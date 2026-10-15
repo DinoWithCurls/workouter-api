@@ -63,6 +63,9 @@ type Source struct {
 // implementsOf is each movement's implements in the order MOVEMENTS lists
 // them.
 func History(byMovement map[string][]store.Digest, names map[string]model.Pattern, implementsOf map[string][]string) string {
+	if len(byMovement) == 0 {
+		return ""
+	}
 	ids := make([]string, 0, len(byMovement))
 	for id := range byMovement {
 		ids = append(ids, id)

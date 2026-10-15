@@ -195,8 +195,10 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		// submitting again as it is keeps it. A refusal carries the warnings
 		// too, so the fix and the second thoughts come in one turn, not two.
 		// After that round every warning passes silently: a round per check
-		// would cost a further turn for each judgement call.
-		if fresh := warnings(findings); !warned && len(fresh) > 0 {
+		// would cost a further turn for each judgement call. On the last turn
+		// there is none left to answer the round, so a day that passes is kept
+		// with its warnings rather than lost.
+		if fresh := warnings(findings); !warned && n < maxTurns && len(fresh) > 0 {
 			var b strings.Builder
 			switch {
 			case accepted:
