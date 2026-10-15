@@ -54,7 +54,8 @@ type Facts struct {
 	MaxSteps int
 
 	// Trained is every movement with any history. nil switches the novelty
-	// check off (a caller that does not know).
+	// check off (a caller that does not know), and so does empty: a person with
+	// no history, where every movement is new and the limit means nothing.
 	Trained map[string]bool
 
 	// Anchors is, by day number of the week being judged, the movement that

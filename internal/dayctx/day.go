@@ -60,6 +60,10 @@ func (c *Context) Candidates(day int) (movements, implements []string) {
 // easeLine is the skill's lighter week, said once on the day it applies to.
 const easeLine = "LIGHTER WEEK (his choice): each load a rung below its last where there is one, 2-3 sets, 12-15+ reps, effort about 5-6 of 10.\n"
 
+// firstWeekLine is the skill's Week 1 rule, sent only the week it applies
+// (the rules document is at its token ceiling).
+const firstWeekLine = "FIRST WEEK: nothing trained yet, so every load is a finding load: the lightest sensible rung, 2-3 sets, 12-15 reps, effort about 5-6 of 10. Fill every slot from MOVEMENTS.\n"
+
 // DayContext is get_day_context: everything one day needs, in one result, so a
 // clean day is two turns (fetch, submit). Every extra tool call re-sends the
 // whole conversation, which is why the limits and the decided days ride here
@@ -71,7 +75,9 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
-	if c.Ease() {
+	if c.FirstWeek() {
+		b.WriteString(firstWeekLine)
+	} else if c.Ease() {
 		b.WriteString(easeLine)
 	}
 	b.WriteString(c.weekState(day, ids, decided))
@@ -140,9 +146,13 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 // there is no list of its own. Facts only: the rules say how many new movements
 // a week takes and how a first session is loaded. Encouraging variety here
 // would push the model to build a day of new movements and drop every lift that
-// is progressing.
+// is progressing. Empty on a first week, where everything is new and marking
+// it says nothing.
 func (c *Context) neverTrained(lib model.Library) map[string]bool {
 	out := map[string]bool{}
+	if c.FirstWeek() {
+		return out
+	}
 	for _, p := range lib.Patterns {
 		if !c.excluded[p.ID] && len(c.hist[p.ID]) == 0 {
 			out[p.ID] = true
@@ -279,7 +289,7 @@ func atTop(g store.Digest) (all, some bool) {
 
 // neverUsed is how many never-trained movements the week's decided days already
 // use, the count the rules' limit on new movements is read against. "" when
-// nothing in the day's table is new.
+// nothing in the day's table is new (always so on a first week).
 func (c *Context) neverUsed(never map[string]bool, decided []model.PlanDay) string {
 	if len(never) == 0 {
 		return ""

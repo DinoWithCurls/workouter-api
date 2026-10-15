@@ -75,3 +75,11 @@ func TestHistoryMarksOffPlanWork(t *testing.T) {
 		t.Errorf("history line:\n%s", line)
 	}
 }
+
+func TestNoHistoryRendersNothing(t *testing.T) {
+	for _, m := range []map[string][]store.Digest{nil, {}} {
+		if got := History(m, nil, nil); got != "" {
+			t.Errorf("History of %v is %q, want nothing", m, got)
+		}
+	}
+}

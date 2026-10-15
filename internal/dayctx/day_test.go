@@ -118,9 +118,10 @@ func TestNoHistoryNoOpenedOrSetsLines(t *testing.T) {
 	if strings.Contains(s, "OPENED") || strings.Contains(s, "SETS PER MUSCLE") {
 		t.Errorf("week 1 claims a past:\n%s", s)
 	}
-	for _, want := range []string{"seated_chest_press | chest | pin_stack | NEW\n", "dumbbell_fly | chest | dumbbell | NEW\n", "lateral_raise | shoulders | dumbbell,pin_stack | NEW\n"} {
+	// Every candidate is new, so none is marked.
+	for _, want := range []string{"seated_chest_press | chest | pin_stack\n", "dumbbell_fly | chest | dumbbell\n", "lateral_raise | shoulders | dumbbell,pin_stack\n"} {
 		if !strings.Contains(s, want) {
-			t.Errorf("week 1 should mark every candidate NEW, missing %q:\n%s", want, s)
+			t.Errorf("week 1 should list every candidate unmarked, missing %q:\n%s", want, s)
 		}
 	}
 }

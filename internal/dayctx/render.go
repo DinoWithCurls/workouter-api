@@ -31,11 +31,15 @@ func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map
 	// implements never change, so "which version" is answered by what is in the
 	// table. A library read from a file has one, and it is printed when it
 	// exists.
+	b.WriteString("MOVEMENTS")
 	if lib.Version > 0 {
-		fmt.Fprintf(&b, "MOVEMENTS (library v%d) — id | muscle | implements | NEW = never trained\n", lib.Version)
-	} else {
-		b.WriteString("MOVEMENTS — id | muscle | implements | NEW = never trained\n")
+		fmt.Fprintf(&b, " (library v%d)", lib.Version)
 	}
+	b.WriteString(" — id | muscle | implements")
+	if len(never) > 0 {
+		b.WriteString(" | NEW = never trained")
+	}
+	b.WriteString("\n")
 	for _, p := range lib.Patterns {
 		if excluded[p.ID] {
 			continue

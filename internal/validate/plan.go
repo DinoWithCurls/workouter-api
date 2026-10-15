@@ -103,7 +103,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 
 		// Never-done movements across the days judged so far. Counted in day
 		// order, so the day that goes past the limit is the one told.
-		if f.Trained != nil {
+		if len(f.Trained) > 0 {
 			for _, e := range d.Exercises {
 				if !f.Trained[e.PatternID] && !newSeen[e.PatternID] {
 					newSeen[e.PatternID] = true

@@ -79,6 +79,16 @@ func TestMovementTableHasNoNamesAndMarksNewOnes(t *testing.T) {
 	}
 }
 
+// With nothing marked there is nothing to explain: the header drops the legend.
+func TestMovementTableWithNothingNewHasNoLegend(t *testing.T) {
+	lib := model.Library{Patterns: []model.Pattern{{ID: "dumbbell_fly", Muscle: "chest"}}}
+	gym := model.GymProfile{Movements: map[string][]string{"dumbbell_fly": {"dumbbell"}}}
+	got := ProjectLibrary(lib, gym, nil, map[string]bool{})
+	if want := "MOVEMENTS — id | muscle | implements\ndumbbell_fly | chest | dumbbell\n"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func fixtureGym() model.GymProfile {
 	return model.GymProfile{
 		Implements: map[string]model.Implement{
