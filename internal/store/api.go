@@ -198,15 +198,19 @@ func (d *DB) PutPastedPlan(ctx context.Context, week int, raw []byte) error {
 	return err
 }
 
-// Catalog is the library as the app bundles it: every movement with its cues,
-// and every implement with its ladder.
+// Catalog is the library the app fetches and keeps: every movement with its
+// cues (and its rom variants, when it has any), and every implement with its
+// ladder.
 func (d *DB) Catalog(ctx context.Context) (json.RawMessage, error) {
 	var doc []byte
 	err := d.Conn.QueryRow(ctx, `
 		SELECT jsonb_build_object(
 			'movements', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
 				'id', id, 'muscle', muscle, 'name', name, 'implements', implements,
-				'spotIt', spot_it, 'youtube', youtube, 'cues', cues) ORDER BY id), '[]'::jsonb) FROM movements),
+				'spotIt', spot_it, 'youtube', youtube, 'cues', cues)
+				|| CASE WHEN rom_variants IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('romVariants', rom_variants) END
+				|| CASE WHEN default_rom_variant IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('defaultRomVariant', default_rom_variant) END
+				ORDER BY id), '[]'::jsonb) FROM movements),
 			'implements', (SELECT COALESCE(jsonb_object_agg(id, jsonb_build_object(
 				'label', label, 'basis', basis, 'rungs', rungs, 'beyondStep', beyond_step, 'inverted', inverted)), '{}'::jsonb) FROM implements))`).Scan(&doc)
 	return doc, err

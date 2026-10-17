@@ -15,7 +15,7 @@ import (
 // ProjectLibrary drops everything the agent cannot act on.
 //
 // Cues, "how to spot it" and the YouTube link are most of what the full library
-// costs, and the app already renders all three from its own bundled copy. The
+// costs, and the app already renders all three from the library it fetches. The
 // model needs to know a movement exists, what it trains, and how it can be
 // loaded here. Loading comes from the gym profile, folded in below, so a
 // projected entry is the whole of what the agent needs to choose a movement.

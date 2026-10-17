@@ -44,6 +44,8 @@ type memStore struct {
 	dayLogs map[string]string
 	// weeks is what WeekIndex returns.
 	weeks []store.WeekInfo
+	// catalog is what Catalog returns, when set.
+	catalog string
 	// tokens is every token minted, by the hash of its plaintext.
 	tokens map[string]*store.Token
 }
@@ -100,6 +102,9 @@ func itoa(n int) string          { b, _ := json.Marshal(n); return string(b) }
 
 func (m *memStore) Ping(context.Context) error { return m.pingErr }
 func (m *memStore) Catalog(context.Context) (json.RawMessage, error) {
+	if m.catalog != "" {
+		return json.RawMessage(m.catalog), nil
+	}
 	return json.RawMessage(`{"movements":[],"implements":{}}`), nil
 }
 func (m *memStore) WeekIndex(context.Context) ([]store.WeekInfo, error) { return m.weeks, nil }

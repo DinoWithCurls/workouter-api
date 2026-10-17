@@ -172,6 +172,11 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/weeks/8", "", "")
 	matches(t, "week.json", body)
 
+	// The store's own test checks that Catalog serves library.json from rows.
+	m.catalog = exampleBody(t, "library.json")
+	_, body, _ = call(t, srv, "GET", "/v1/library", "", "")
+	matches(t, "library.json", body)
+
 	m.weeks = []store.WeekInfo{
 		{Week: 7, Plan: "migrated", Log: "app", PlanDays: 6, Phase: "build", TrainedDays: 5, Sets: 92},
 		{Week: 8, Plan: "generated", PlanDays: 2, Phase: "build"},

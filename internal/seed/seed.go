@@ -145,12 +145,16 @@ func Run(o Options) error {
 		if err != nil {
 			return fmt.Errorf("movement %s cues: %w", p.ID, err)
 		}
+		rom, err := romVariantsJSON(p.RomVariants)
+		if err != nil {
+			return fmt.Errorf("movement %s rom variants: %w", p.ID, err)
+		}
 		tag, err := conn.Exec(ctx, `
-			INSERT INTO movements (id, muscle, name, implements, spot_it, youtube, cues)
-			VALUES ($1, $2, $3, $4::text[], $5, $6, $7::jsonb)
+			INSERT INTO movements (id, muscle, name, implements, spot_it, youtube, cues, rom_variants, default_rom_variant)
+			VALUES ($1, $2, $3, $4::text[], $5, $6, $7::jsonb, $8::jsonb, $9)
 			ON CONFLICT (id) DO NOTHING`,
 			p.ID, p.Muscle, p.Name, textArray(gym.Movements[p.ID]),
-			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues)
+			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultRomVariant))
 		if err != nil {
 			return fmt.Errorf("movement %s: %w", p.ID, err)
 		}

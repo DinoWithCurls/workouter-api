@@ -24,17 +24,15 @@ type Paths struct {
 	Root string
 }
 
-// The movement library and gym profile are maintained in the app, which bundles
-// them; the user profile is the one input the app does not carry.
-func (p Paths) app(name string) string {
-	return filepath.Join(p.Root, "workouter", "src", "data", name)
+// The movement library, gym profile and user profile are the skill's reference
+// files, which are canonical; the app fetches the first two from the API.
+func (p Paths) reference(name string) string {
+	return filepath.Join(p.Root, "skill-v2", "references", name)
 }
-func (p Paths) logsDir() string    { return filepath.Join(p.Root, "plans and logs") }
-func (p Paths) Library() string    { return p.app("movement-library.json") }
-func (p Paths) GymProfile() string { return p.app("gym-profile.json") }
-func (p Paths) UserProfile() string {
-	return filepath.Join(p.Root, "skill-v2", "references", "user-profile.json")
-}
+func (p Paths) logsDir() string     { return filepath.Join(p.Root, "plans and logs") }
+func (p Paths) Library() string     { return p.reference("movement-library.json") }
+func (p Paths) GymProfile() string  { return p.reference("gym-profile.json") }
+func (p Paths) UserProfile() string { return p.reference("user-profile.json") }
 
 func readJSON[T any](path string, out *T) error {
 	b, err := os.ReadFile(path)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -106,30 +107,39 @@ func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym mod
 }
 
 // syncDisplayText brings the stored display text of every movement the store
-// already holds (name, spot_it, youtube, cues) to what the file says, and
-// returns one line per movement changed. The trigger on `movements` lets these
-// four columns change; reportDrift has already refused anything else.
+// already holds (name, spot_it, youtube, cues, rom_variants,
+// default_rom_variant) to what the file says, and returns one line per movement
+// changed. The trigger on `movements` lets these columns change; reportDrift
+// has already refused anything else.
 func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]string, error) {
-	rows, err := conn.Query(ctx, `SELECT id, name, COALESCE(spot_it, ''), COALESCE(youtube, ''), cues FROM movements`)
+	rows, err := conn.Query(ctx, `SELECT id, name, COALESCE(spot_it, ''), COALESCE(youtube, ''), cues, rom_variants, COALESCE(default_rom_variant, '') FROM movements`)
 	if err != nil {
 		return nil, fmt.Errorf("display text: %w", err)
 	}
 	type text struct {
 		name, spotIt, youtube string
 		cues                  []string
+		rom                   map[string]model.RomVariant
+		defaultRom            string
 	}
 	stored := map[string]text{}
 	for rows.Next() {
 		var id string
 		var t text
-		var raw []byte
-		if err := rows.Scan(&id, &t.name, &t.spotIt, &t.youtube, &raw); err != nil {
+		var raw, rom []byte
+		if err := rows.Scan(&id, &t.name, &t.spotIt, &t.youtube, &raw, &rom, &t.defaultRom); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("display text: %w", err)
 		}
 		if err := json.Unmarshal(raw, &t.cues); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("display text: movement %s cues: %w", id, err)
+		}
+		if rom != nil {
+			if err := json.Unmarshal(rom, &t.rom); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("display text: movement %s rom variants: %w", id, err)
+			}
 		}
 		stored[id] = t
 	}
@@ -157,6 +167,12 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]
 		if !sameStrings(was.cues, p.Cues) {
 			changed = append(changed, "cues")
 		}
+		if !reflect.DeepEqual(was.rom, p.RomVariants) && (len(was.rom) > 0 || len(p.RomVariants) > 0) {
+			changed = append(changed, "rom_variants")
+		}
+		if was.defaultRom != p.DefaultRomVariant {
+			changed = append(changed, "default_rom_variant")
+		}
 		if len(changed) == 0 {
 			continue
 		}
@@ -164,10 +180,15 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]
 		if err != nil {
 			return nil, fmt.Errorf("movement %s cues: %w", p.ID, err)
 		}
+		rom, err := romVariantsJSON(p.RomVariants)
+		if err != nil {
+			return nil, fmt.Errorf("movement %s rom variants: %w", p.ID, err)
+		}
 		if _, err := conn.Exec(ctx, `
-			UPDATE movements SET name = $2, spot_it = $3, youtube = $4, cues = $5::jsonb
+			UPDATE movements SET name = $2, spot_it = $3, youtube = $4, cues = $5::jsonb,
+				rom_variants = $6::jsonb, default_rom_variant = $7
 			WHERE id = $1`,
-			p.ID, p.Name, nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues); err != nil {
+			p.ID, p.Name, nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultRomVariant)); err != nil {
 			return nil, fmt.Errorf("movement %s: %w", p.ID, err)
 		}
 		lines = append(lines, fmt.Sprintf("movement %s: %s updated", p.ID, strings.Join(changed, ", ")))
