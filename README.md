@@ -78,8 +78,8 @@ server to listen beyond loopback; on loopback `/v1` is open until the first toke
 this repo); they are data, not part of the repo:
 
 ```
-<root>/workouter/src/data/movement-library.json
-<root>/workouter/src/data/gym-profile.json
+<root>/skill-v2/references/movement-library.json
+<root>/skill-v2/references/gym-profile.json
 <root>/skill-v2/references/user-profile.json
 <root>/plans and logs/week-N-plan.json
 <root>/plans and logs/workout-log-week-N.json

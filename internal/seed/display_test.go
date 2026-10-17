@@ -116,3 +116,66 @@ func TestMeaningDriftStillRefuses(t *testing.T) {
 		t.Error("muscle drift passed when display text also differed")
 	}
 }
+
+func TestRomVariantsAreSeededAndSynced(t *testing.T) {
+	ctx, conn := seedDB(t)
+	variants := func(label string) map[string]model.RomVariant {
+		return map[string]model.RomVariant{
+			"upright": {Label: label, Cues: []string{"tall"}},
+			"leaning": {Label: "Leaning", Cues: []string{"forward"}},
+		}
+	}
+	read := func(id string) (rom *string, def *string) {
+		t.Helper()
+		if err := conn.QueryRow(ctx, `SELECT rom_variants::text, default_rom_variant FROM movements WHERE id = $1`, id).
+			Scan(&rom, &def); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	// The stored movement has none; the file now gives it some.
+	lib, _ := fileMovement(func(p *model.Pattern) { p.RomVariants = variants("Upright"); p.DefaultRomVariant = "upright" })
+	lines, err := syncDisplayText(ctx, conn, lib)
+	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants, default_rom_variant updated" {
+		t.Fatalf("report %q, %v", lines, err)
+	}
+	rom, def := read("upright_row")
+	if rom == nil || def == nil || *def != "upright" ||
+		*rom != `{"leaning": {"cues": ["forward"], "label": "Leaning"}, "upright": {"cues": ["tall"], "label": "Upright"}}` {
+		t.Errorf("stored %v %v", rom, def)
+	}
+	if lines, err := syncDisplayText(ctx, conn, lib); err != nil || len(lines) != 0 {
+		t.Errorf("second run: %q, %v", lines, err)
+	}
+
+	// A changed label is updated and reported alone.
+	lib, _ = fileMovement(func(p *model.Pattern) { p.RomVariants = variants("Upright (triceps)"); p.DefaultRomVariant = "upright" })
+	lines, err = syncDisplayText(ctx, conn, lib)
+	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants updated" {
+		t.Fatalf("report %q, %v", lines, err)
+	}
+	if rom, _ := read("upright_row"); rom == nil || !strings.Contains(*rom, "Upright (triceps)") {
+		t.Errorf("stored %v", rom)
+	}
+
+	// Removed from the file, both go back to NULL.
+	lib, _ = fileMovement(func(*model.Pattern) {})
+	lines, err = syncDisplayText(ctx, conn, lib)
+	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants, default_rom_variant updated" {
+		t.Fatalf("report %q, %v", lines, err)
+	}
+	if rom, def := read("upright_row"); rom != nil || def != nil {
+		t.Errorf("stored %v %v, want NULL", rom, def)
+	}
+}
+
+func TestRomVariantsJSON(t *testing.T) {
+	if got, err := romVariantsJSON(nil); got != nil || err != nil {
+		t.Errorf("none: %v, %v", got, err)
+	}
+	got, err := romVariantsJSON(map[string]model.RomVariant{"a": {Label: "A", Cues: []string{"c"}}})
+	if err != nil || got == nil || *got != `{"a":{"label":"A","cues":["c"]}}` {
+		t.Errorf("one: %v, %v", got, err)
+	}
+}

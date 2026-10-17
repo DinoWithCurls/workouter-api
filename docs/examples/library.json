@@ -1,0 +1,81 @@
+{
+  "movements": [
+    {
+      "id": "dip",
+      "muscle": "arms",
+      "name": "Dip",
+      "implements": [
+        "assist_stack"
+      ],
+      "spotIt": "The assisted pull-up frame has a second set of low parallel handles — same knee pad, same counterweight, facing the other way.",
+      "youtube": "https://www.youtube.com/results?search_query=assisted+dip+machine+form",
+      "cues": [
+        "Same machine as the assisted pull-up, and the same rule: more assist weight makes it easier",
+        "Shoulders stay pulled down away from your ears at the top of every rep",
+        "Go down until the upper arms are roughly parallel to the floor and no further — the bottom is where shoulders get hurt"
+      ],
+      "romVariants": {
+        "upright": {
+          "label": "Upright (triceps)",
+          "cues": [
+            "Torso stays vertical and the elbows stay tucked close to your sides — this is the triceps version"
+          ]
+        },
+        "leaning": {
+          "label": "Leaning (chest)",
+          "cues": [
+            "Lean the chest forward over the hands and let the elbows drift out a little — this is the chest version"
+          ]
+        }
+      },
+      "defaultRomVariant": "upright"
+    },
+    {
+      "id": "lat_pulldown",
+      "muscle": "back",
+      "name": "Lat Pulldown",
+      "implements": [
+        "pin_stack"
+      ],
+      "spotIt": "Seated, thigh pad locks you in, wide bar overhead on a cable, pull down to upper chest.",
+      "youtube": "https://www.youtube.com/results?search_query=lat+pulldown+form",
+      "cues": [
+        "Pull to your UPPER CHEST — never behind the neck",
+        "Thigh pad locks you in; don't lean back to heave the weight",
+        "Full stretch at the top, elbows driving down and back"
+      ]
+    }
+  ],
+  "implements": {
+    "assist_stack": {
+      "label": "KG ASSIST",
+      "basis": "Counterweight that makes the movement EASIER. It goes DOWN as you get stronger. This is not a load: the real load is bodyweight minus this number.",
+      "rungs": [
+        7.5,
+        15,
+        22.5,
+        30,
+        37.5,
+        45,
+        52.5,
+        60,
+        67.5,
+        75,
+        82.5,
+        90,
+        97.5
+      ],
+      "beyondStep": null,
+      "inverted": true
+    },
+    "pin_stack": {
+      "label": "KG (PIN)",
+      "basis": "The number the pin is set to. The machine's own base resistance is deliberately not modelled — it is unknowable, and it cancels out when comparing a machine to itself.",
+      "rungs": [
+        5
+      ],
+      "beyondStep": 5,
+      "inverted": false
+    }
+  }
+}

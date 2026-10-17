@@ -38,7 +38,7 @@ schemas parse the same files. Change an example and the code together.
 | method | path | does |
 |---|---|---|
 | GET | `/healthz` | `{"ok":true}`, or 503 when Postgres is not answering |
-| GET | `/v1/library` | `{"movements":[{id, muscle, name, implements, spotIt, youtube, cues}], "implements":{id: {label, basis, rungs, beyondStep, inverted}}}`. The same data the app bundles; movements are only ever added, never changed |
+| GET | `/v1/library` | `{"movements":[{id, muscle, name, implements, spotIt, youtube, cues, romVariants?, defaultRomVariant?}], "implements":{id: {label, basis, rungs, beyondStep, inverted}}}`. The library the app fetches and keeps. `romVariants` (`{variantId: {label, cues}}`) and `defaultRomVariant` are present only on a movement that has them (a dip, upright or leaning). A movement's id, muscle and implements never change; its text may |
 | GET | `/v1/weeks` | `{"weeks":[{week, plan, log, planDays, phase, trainedDays, sets}]}`; `plan`/`log` is the source (`migrated`, `generated`, `app`, `pasted`) or absent. `phase` is the week's, or the latest earlier week's (`build` before any). `trainedDays` counts logged days with sets, or a cardio block done without sets (the days never planned again); `sets` is every logged set, off-plan included. A plan week is not a calendar week: one can take two or three to train |
 | GET | `/v1/weeks/{w}` | the week as the app renders it: `{week, phase, days:[{day, type, label, plan, log, offPlanAllowed}]}`. The days come from the profile's split, so a week with no plan yet still has all its days. `plan`: `none`, `planning` (a job is on it), `ready`, `failed` (the latest attempt was refused). `log`: `none`, `partial`, `done` (every planned exercise has something logged). Any week from 1 is a 200 |
 | PUT | `/v1/weeks/{w}/plan` | stores a plan the person pasted as the week's plan, over whatever is there (the old one is kept in `week_history`); its source is `pasted`, the coach never plans or replans it, and slot ids in it are dropped and assigned fresh, so a day log written against the old plan no longer matches. The body is the plan as the app imports it: `{week, days:[{dayNumber, label, exercises:[...]}]}`; fields the server does not know are kept. 400 when it is not JSON or not a plan, `week` is not the URL's, it has no days, or the days are not numbered 1 to N each once; 413 over 128 KB. Everything else is a finding: **200 `{stored, findings:[{severity, check, where, message}]}`**, `severity` `error` or `warn`, `[]` when clean. `?dryRun=true` stores nothing and answers `{findings}`. 409 `planning` while a job is open; 409 `no_profile` with no profile to check against |
@@ -92,7 +92,7 @@ alone (`day_has_logs`).
   pending state while the job runs, and the day appearing when it is accepted.
 - **Log sync**: `PUT` each day's log as it goes, with the `ETag` from the last read or write in
   `If-Match`; on 412, read the day again and merge.
-- **Library refresh**: `GET /v1/library` instead of (or on top of) a bundled copy.
+- **Library**: `GET /v1/library`, kept by the client; there is no bundled copy.
 - **Profile**: `GET`/`PUT /v1/profile`; show open issues with their `clearsWhen`.
 - The token belongs in the client's secure storage, not in the bundle.
 
