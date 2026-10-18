@@ -84,3 +84,21 @@ func TestNameMovementsDoesNotChangeItsInput(t *testing.T) {
 		t.Error("the input was modified")
 	}
 }
+
+func TestNameMovementsKeepsIdFields(t *testing.T) {
+	doc := `{"holds":[{"id":"hold-leg_press-2026-10-14","note":"no leg_press"}],` +
+		`"patternId":"x-rear_delt_fly","patternIds":["a-leg_press","rear_delt_fly"],"said":"leg_press hurt"}`
+	got, names := view(t, doc)
+	want := map[string]any{
+		"holds":      []any{map[string]any{"id": "hold-leg_press-2026-10-14", "note": "no Leg Press"}},
+		"patternId":  "x-rear_delt_fly",
+		"patternIds": []any{"a-leg_press", "rear_delt_fly"},
+		"said":       "Leg Press hurt",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(names, map[string]string{"leg_press": "Leg Press", "rear_delt_fly": "Rear Delt Fly"}) {
+		t.Errorf("names: %v", names)
+	}
+}
