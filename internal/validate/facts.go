@@ -102,6 +102,24 @@ type Carried struct {
 	// Incomplete says the last exposure was logged "couldn't complete". It
 	// justifies a reduction the way "hard" does: the load was not finished.
 	Incomplete bool
+	// FewestReps is the fewest reps of any set in that last exposure, zeros
+	// ignored; 0 when it logged none.
+	FewestReps int
+	// HoldKg is the heaviest load of the last two weeks that carried one, the
+	// older counted only when the latest was lifted under its prescription and
+	// on the same implement. It is what a hold's ceiling is: one session under
+	// the plan moves nothing, two in a row move it.
+	// On an inverted ladder heaviest is the smallest number. Zero means the
+	// same as LoadKg.
+	HoldKg float64
+}
+
+// heldAt is the load a hold stops a load rising above.
+func (c Carried) heldAt() float64 {
+	if c.HoldKg == 0 {
+		return c.LoadKg
+	}
+	return c.HoldKg
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's

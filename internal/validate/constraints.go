@@ -96,10 +96,13 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					if _, dup := f.HeldAt[e.PatternID]; dup {
 						continue
 					}
-					if w > last+1e-9 {
+					// One session lifted under its plan does not become the
+					// load the hold caps at; see Carried.HoldKg.
+					ceil, okCeil := effective(lastC.heldAt(), lastC.Implement, e.PatternID, f)
+					if okCeil && w > ceil+1e-9 {
 						add(Error, "constraint", at,
-							"%s at %s is above the %s last carried; %s holds it",
-							e.PatternID, kg(w), kg(last), c.ID)
+							"%s at %s is above the %s it is held at; %s holds it",
+							e.PatternID, kg(w), kg(ceil), c.ID)
 					}
 				case LevelLight:
 					if w >= last-1e-9 {

@@ -580,3 +580,20 @@ func TestLastWeekSaysHowManyDropsAreFree(t *testing.T) {
 		t.Errorf("shrunk by pain:\n got %q\nwant %q", got, want)
 	}
 }
+
+// Keep is last week's day without what is forced out, in plan order, and the
+// drops a smaller day gets free.
+func TestKeepIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
+	c, ids := shrunkFixture()
+	if got, free := c.Keep(4); !reflect.DeepEqual(got, ids) || free != 1 {
+		t.Errorf("Keep = %v, %d; want %v, 1", got, free, ids)
+	}
+	c.hist["lateral_raise"] = []store.Digest{{Week: 4, PainFlag: true}}
+	want := []string{"seated_chest_press", "dumbbell_fly", "lat_pulldown", "leg_press", "chin_up"}
+	if got, free := c.Keep(4); !reflect.DeepEqual(got, want) || free != 0 {
+		t.Errorf("Keep with one out for pain = %v, %d; want %v, 0", got, free, want)
+	}
+	if got, free := c.Keep(2); got != nil || free != 0 {
+		t.Errorf("Keep for a day last week did not have = %v, %d", got, free)
+	}
+}

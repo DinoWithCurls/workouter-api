@@ -27,6 +27,9 @@ type Finding struct {
 	Check    string
 	Where    string
 	Message  string
+	// Key is what, beyond Check and Where, makes two findings the same fault.
+	// Empty when those two say it all.
+	Key string
 }
 
 func (f Finding) String() string {
@@ -38,7 +41,7 @@ func (f Finding) String() string {
 
 func adder(out *[]Finding) func(s Severity, check, where, msg string, args ...any) {
 	return func(s Severity, check, where, msg string, args ...any) {
-		*out = append(*out, Finding{s, check, where, fmt.Sprintf(msg, args...)})
+		*out = append(*out, Finding{Severity: s, Check: check, Where: where, Message: fmt.Sprintf(msg, args...)})
 	}
 }
 

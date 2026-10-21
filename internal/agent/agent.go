@@ -40,6 +40,7 @@ type Week interface {
 	MovementName(id string) string
 	Budget(day int) int
 	Swaps(day int, days []model.PlanDay) (int, []string)
+	Keep(day int) (ids []string, free int)
 	Rules() string
 	Candidates(day int) (movements, implements []string)
 	DayContext(day int, decided []model.PlanDay) (string, error)
@@ -314,9 +315,17 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 			Message: fmt.Sprintf("has %d exercises; this day holds %d", n, a.Week.Budget(day))})
 	}
 	if total, dropped := a.Week.Swaps(day, week); total > dayctx.MaxSwapsPerWeek && len(dropped) > 0 {
+		// The refusal names what to keep as well as what went: told only the
+		// one dropped, the model drops another from a list it has not got.
+		keep, free := a.Week.Keep(day)
+		which := fmt.Sprintf("keep last week's day %d", day)
+		if free > 0 && free < len(keep) {
+			which = fmt.Sprintf("keep %d of last week's day %d", len(keep)-free, day)
+		}
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "swaps", Where: where,
-			Message: fmt.Sprintf("drops %s from last week's day %d; with the earlier days the week swaps %d, at most %d beyond pain or a hold: keep last week's movements",
-				strings.Join(dropped, ", "), day, total, dayctx.MaxSwapsPerWeek)})
+			Message: fmt.Sprintf("drops %s from last week's day %d; with the earlier days the week swaps %d, at most %d beyond pain or a hold: %s: %s",
+				strings.Join(dropped, ", "), day, total, dayctx.MaxSwapsPerWeek, which, strings.Join(keep, ", ")),
+			Key: strings.Join(dropped, ",")})
 	}
 	if validate.Errors(mine) == 0 {
 		msg := "accepted"
@@ -376,12 +385,18 @@ func writeFindings(b *strings.Builder, fs []validate.Finding) {
 }
 
 // refusalKey is which slots failed which checks, ignoring the numbers in the
-// messages, so a model that changes the load but not the mistake is caught.
+// messages, so a model that changes the load but not the mistake is caught. A
+// finding with a Key adds it: dropping a different movement is a different
+// mistake, one the model is still working through.
 func refusalKey(fs []validate.Finding) string {
 	var parts []string
 	for _, f := range fs {
 		if f.Severity == validate.Error {
-			parts = append(parts, f.Check+"@"+f.Where)
+			k := f.Check + "@" + f.Where
+			if f.Key != "" {
+				k += ":" + f.Key
+			}
+			parts = append(parts, k)
 		}
 	}
 	return strings.Join(parts, ",")

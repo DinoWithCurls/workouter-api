@@ -540,14 +540,16 @@ func (c *Context) Constraints() []validate.Constraint {
 }
 
 // lastCarried is the load each movement was last logged at before the target
-// week. It is the number a hold holds at and the one a lighter load must come in
-// under. Read from the same history the prompt carries, so the model and the
-// check are looking at the same figure.
+// week. It is the number a lighter load must come in under, and what a hold
+// holds at (HoldKg, which looks one week further back). Read from the same
+// history the prompt carries, so the model and the check are looking at the
+// same figure.
 func (c *Context) lastCarried() map[string]validate.Carried {
 	out := map[string]validate.Carried{}
 	for id, rows := range c.hist {
 		for i := len(rows) - 1; i >= 0; i-- {
 			if rows[i].CarriedLoadKg != nil {
+				held := c.holdKg(id, rows[:i+1])
 				c := validate.Carried{
 					LoadKg:     *rows[i].CarriedLoadKg,
 					TopKg:      *rows[i].CarriedLoadKg,
@@ -566,12 +568,60 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 				if rows[i].Implement != nil {
 					c.Implement = *rows[i].Implement
 				}
+				for _, r := range rows[i].Reps {
+					if r > 0 && (c.FewestReps == 0 || r < c.FewestReps) {
+						c.FewestReps = r
+					}
+				}
+				c.HoldKg = held
 				out[id] = c
 				break
 			}
 		}
 	}
 	return out
+}
+
+// holdKg is the heaviest load of the last two weeks that carry one, the older
+// counted only when the latest was lifted lighter than its plan asked and on the
+// same implement as the older, with rows ending at the latest. One session
+// lifted under its prescription, an illness or a bad day, is not the load a
+// hold falls back to: it takes two in a row to move it. A load the plan itself
+// lowered is a floor and stays the ceiling. Heaviest follows the ladder, so on
+// an assist stack it is the smallest number.
+func (c *Context) holdKg(id string, rows []store.Digest) float64 {
+	implement := func(r store.Digest) string {
+		if r.Implement != nil {
+			return *r.Implement
+		}
+		return ""
+	}
+	last := rows[len(rows)-1]
+	held := *last.CarriedLoadKg
+	name := implement(last)
+	if ns := c.gym.Movements[id]; name == "" && len(ns) == 1 {
+		name = ns[0]
+	}
+	heavier := func(a, b float64) bool {
+		if c.gym.Implements[name].Inverted {
+			return a < b
+		}
+		return a > b
+	}
+	if last.PrescribedWeightKg == nil || !heavier(*last.PrescribedWeightKg, held) {
+		return held
+	}
+	for i := len(rows) - 2; i >= 0; i-- {
+		r := rows[i]
+		if r.CarriedLoadKg == nil {
+			continue
+		}
+		if !r.ImplementOutgrown && implement(r) == implement(last) && heavier(*r.CarriedLoadKg, held) {
+			held = *r.CarriedLoadKg
+		}
+		break
+	}
+	return held
 }
 
 // MaxSteps is the most rungs a load may climb in one week, on its implement's

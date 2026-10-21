@@ -22,6 +22,10 @@ type LoadChoice struct {
 	// Down is one rung below Last: down a ladder, up an assist stack. 0 when
 	// the ladder has none below. A lighter week takes it.
 	Down float64
+	// HoldBack says Up is not earned but allowed: the last week was lifted under
+	// its plan, the hold's ceiling is the heavier week before it, and Up is one
+	// step toward that ceiling.
+	HoldBack bool
 	// Floor says the reduction check refuses a load below Last (on an assist
 	// stack, more assist than Last).
 	Floor bool
@@ -46,9 +50,9 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 	}
 	lc := LoadChoice{Implement: name, Inverted: im.Inverted, Last: last.LoadKg, Down: rungBelow(last.LoadKg, im)}
 
-	limited, light := false, false
+	limited, light, held, pinned := false, false, false, false
 	if h, ok := f.HeldAt[id]; ok && (week <= 0 || h.SinceWeek < week) {
-		limited = true
+		limited, pinned = true, true
 	}
 	for _, c := range f.Constraints {
 		if !c.Applies(id) || (week > 0 && c.FromWeek > week) {
@@ -59,6 +63,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 		}
 		limited = true
 		light = light || c.Level == LevelLight
+		held = held || c.Level == LevelHold
 	}
 	if !limited {
 		base := last.LoadKg
@@ -66,9 +71,27 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 			base = last.TopKg
 		}
 		lc.Up = nextRung(base, im)
+	} else if ceil := last.heldAt(); held && !light && !pinned && heavierThan(ceil, last.LoadKg, im) {
+		// Only a hold limits it, and an earlier week was heavier than the last:
+		// going back toward that load is allowed, though not earned, and still
+		// one step at a time, as the step check reads it.
+		up := nextRung(last.LoadKg, im)
+		if up == 0 || heavierThan(up, ceil, im) {
+			up = ceil
+		}
+		lc.Up, lc.HoldBack = up, true
 	}
 	lc.Floor = !light && !last.Pain && !last.Incomplete && !strings.EqualFold(last.Difficulty, "hard")
 	return lc, true
+}
+
+// heavierThan says whether a is a heavier load than b on the ladder: a bigger
+// number, or on an inverted ladder a smaller one.
+func heavierThan(a, b float64, im model.Implement) bool {
+	if im.Inverted {
+		return a < b-1e-9
+	}
+	return a > b+1e-9
 }
 
 // nextRung is the rung one step on from w: the next one up, or on an inverted
