@@ -22,6 +22,13 @@ type week struct {
 	swapTotal   int
 	swapDropped []string
 	swapDays    []model.PlanDay
+	// swapSeq, when set, is what each successive Swaps call drops, in place of
+	// swapDropped; the last entry repeats.
+	swapSeq   [][]string
+	swapCalls int
+	// keep and free are what Keep answers.
+	keep []string
+	free int
 	// label is what Label answers; "" is Push.
 	label string
 	// noHistory is the movements get_history has nothing for.
@@ -46,8 +53,14 @@ func (w *week) Budget(int) int   { return 2 }
 func (w *week) Rules() string    { return "RULES" }
 func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
 	w.swapDays = days
-	return w.swapTotal, w.swapDropped
+	dropped := w.swapDropped
+	if len(w.swapSeq) > 0 {
+		dropped = w.swapSeq[min(w.swapCalls, len(w.swapSeq)-1)]
+		w.swapCalls++
+	}
+	return w.swapTotal, dropped
 }
+func (w *week) Keep(int) ([]string, int) { return w.keep, w.free }
 func (w *week) Candidates(int) ([]string, []string) {
 	return []string{"incline_chest_press", "lat_pulldown"}, []string{"dumbbell", "pin_stack"}
 }
@@ -489,7 +502,7 @@ func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
 		{"at the allowance", 2, []string{"dumbbell_fly"}, false},
 		{"over, but earlier days did it", 3, nil, false},
 	} {
-		w := &week{swapTotal: tc.total, swapDropped: tc.dropped}
+		w := &week{swapTotal: tc.total, swapDropped: tc.dropped, keep: []string{"dumbbell_fly", "lateral_raise", "cable_fly"}}
 		s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
 		got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
 		if tc.refused {
@@ -497,7 +510,7 @@ func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
 			if err == nil || got.Accepted {
 				t.Errorf("%s: accepted=%v err=%v", tc.name, got.Accepted, err)
 			}
-			want := "- day 2: drops dumbbell_fly, lateral_raise from last week's day 2; with the earlier days the week swaps 3, at most 2 beyond pain or a hold: keep last week's movements"
+			want := "- day 2: drops dumbbell_fly, lateral_raise from last week's day 2; with the earlier days the week swaps 3, at most 2 beyond pain or a hold: keep last week's day 2: dumbbell_fly, lateral_raise, cable_fly"
 			if r := got.Turns[0].Result; !strings.Contains(r, want) {
 				t.Errorf("%s: %q does not say %q", tc.name, r, want)
 			}
@@ -507,6 +520,37 @@ func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
 		// The week asked about is the decided days plus the submitted one.
 		if len(w.swapDays) != 2 || w.swapDays[0].DayNumber != 1 || w.swapDays[1].DayNumber != 2 || len(w.swapDays[1].Exercises) != 2 {
 			t.Errorf("%s: Swaps asked about %+v", tc.name, w.swapDays)
+		}
+	}
+}
+
+// The refusal says how many of last week's movements a smaller day may let go.
+func TestASwapsRefusalSaysHowManyToKeepWhenTheDayMayDropSome(t *testing.T) {
+	w := &week{swapTotal: 3, swapDropped: []string{"dumbbell_fly"}, keep: []string{"a", "b", "c", "d", "e"}, free: 2}
+	got, _ := agentWith(&script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}, w).Plan(context.Background(), 2, nil)
+	if want := "keep 3 of last week's day 2: a, b, c, d, e"; !strings.Contains(got.Turns[0].Result, want) {
+		t.Errorf("%q does not say %q", got.Turns[0].Result, want)
+	}
+}
+
+// Dropping a different movement on the next try is not the same mistake and
+// does not stop the day; dropping the same one twice is and does.
+func TestTwoSwapsRefusalsStopTheDayOnlyWhenTheDropIsTheSame(t *testing.T) {
+	earlier := []model.PlanDay{{DayNumber: 1, Label: "Push"}}
+	for _, tc := range []struct {
+		name string
+		seq  [][]string
+		stop bool
+	}{
+		{"a different drop each time", [][]string{{"dumbbell_fly"}, {"lateral_raise"}, nil}, false},
+		{"the same drop twice", [][]string{{"dumbbell_fly"}, {"dumbbell_fly"}}, true},
+		{"a drop that grows is another", [][]string{{"dumbbell_fly"}, {"dumbbell_fly", "lateral_raise"}, nil}, false},
+	} {
+		w := &week{swapTotal: 3, swapSeq: tc.seq, keep: []string{"dumbbell_fly", "lateral_raise"}}
+		s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good), calls("submit_day", good)}}
+		got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
+		if tc.stop != errors.Is(err, ErrNotConverged) || got.Accepted == tc.stop {
+			t.Errorf("%s: accepted=%v err=%v", tc.name, got.Accepted, err)
 		}
 	}
 }

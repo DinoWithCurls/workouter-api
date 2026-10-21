@@ -243,7 +243,9 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 		if len(f.MovementImplements[id]) > 1 {
 			s += "@" + lc.Implement
 		}
-		if lc.Up > 0 && !f.Ease && earned(c.hist[id]) {
+		if lc.HoldBack && !f.Ease {
+			s += " held"
+		} else if lc.Up > 0 && !f.Ease && earned(c.hist[id]) {
 			s += " earned"
 		}
 		if !lc.Floor && !f.Ease {
@@ -257,7 +259,7 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 	if f.Ease {
 		return "LOADS: last→the rung below. This week take the rung below; where none is shown, hold (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 	}
-	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
+	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. held = last week was lifted under its plan; the hold allows the week before's load. At a load held or lower, a rep range's top is at least the fewest reps done last time. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
 }
 
 // earned is rule 3's trigger read off a movement's rows, oldest first: every
@@ -454,6 +456,20 @@ func (c *Context) freeDrops(day int, forced func(string) bool) int {
 		return free
 	}
 	return 0
+}
+
+// Keep is last week's movements for a day that nothing forces out, in plan
+// order, and how many of them a smaller day may drop without counting. It is
+// what a refused swap is told to keep: the refusal alone names only the one
+// that went, and a model that does not know the rest drops another.
+func (c *Context) Keep(day int) (ids []string, free int) {
+	forced := c.forcedOut()
+	for _, id := range c.lastWeekIDs(day) {
+		if !forced(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, c.freeDrops(day, forced)
 }
 
 // Swaps counts the week's unforced swaps: the movements of last week's same day

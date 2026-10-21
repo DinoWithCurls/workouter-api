@@ -85,3 +85,47 @@ func TestRungBelow(t *testing.T) {
 		}
 	}
 }
+
+// Under a hold, the load an earlier, heavier week carried is still allowed: it
+// is offered as Up, marked so it is never read as earned. A light constraint,
+// or an even history, offers nothing.
+func TestNextLoadUnderAHoldOffersTheHeavierEarlierWeek(t *testing.T) {
+	f := holdFacts(map[string]Carried{
+		"rear_delt_fly":   {LoadKg: 20, HoldKg: 25},
+		"lat_pulldown":    {LoadKg: 30, HoldKg: 30},
+		"assisted_pullup": {LoadKg: 20, HoldKg: 15, Implement: "assist_stack"},
+		"hip_abduction":   {LoadKg: 25, HoldKg: 40},
+	})
+	for _, c := range []struct {
+		id       string
+		up       float64
+		holdBack bool
+	}{
+		{"rear_delt_fly", 25, true},
+		{"lat_pulldown", 0, false},    // the last week was the heaviest: no step under a hold
+		{"assisted_pullup", 15, true}, // less assist is the heavier load
+		{"hip_abduction", 30, true},   // three rungs back: one step toward it
+	} {
+		lc, ok := NextLoad(c.id, 7, f)
+		if !ok || lc.Up != c.up || lc.HoldBack != c.holdBack {
+			t.Errorf("%s: got %+v ok=%v, want up %v holdBack %v", c.id, lc, ok, c.up, c.holdBack)
+		}
+	}
+
+	f.Constraints = []Constraint{{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7}}
+	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
+		t.Errorf("light: %+v, want no step", lc)
+	}
+	f.Constraints = []Constraint{
+		{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7},
+		{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7},
+	}
+	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
+		t.Errorf("hold and light: %+v, want no step", lc)
+	}
+	f.Constraints = []Constraint{{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}}
+	f.HeldAt = map[string]Hold{"rear_delt_fly": {LoadKg: 20, SinceWeek: 5}}
+	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
+		t.Errorf("rule 4's ceiling: %+v, want no step", lc)
+	}
+}

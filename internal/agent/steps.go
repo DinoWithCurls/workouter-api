@@ -127,6 +127,7 @@ var checkPhrase = map[string]string{
 	"pain-override": "the load on %s is above what an open issue allows",
 	"reduction":     "the load on %s drops for no reason",
 	"reps":          "the reps on %s are not valid",
+	"reps-lowered":  "the reps on %s come down at a load that did not",
 	"rung":          "the load on %s is not a weight the gym has",
 	"sets":          "the sets on %s are not valid",
 	"shape":         "the day has the wrong number of exercises",
