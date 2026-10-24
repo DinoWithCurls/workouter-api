@@ -20,8 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/config"
 	"workouter-api/internal/load"
 )
@@ -40,8 +38,6 @@ type Options struct {
 
 // Run seeds the database named by DATABASE_URL and prints the report.
 func Run(o Options) error {
-	_ = config.LoadEnvFile(".env")
-
 	paths := load.Paths{Root: o.Root}
 	lib, err := load.Library(paths)
 	if err != nil {
@@ -71,22 +67,17 @@ func Run(o Options) error {
 	rep := inspect(lib, plans, logs)
 	rep.untrained = untrained
 
-	url, err := config.DatabaseURL()
+	ctx := context.Background()
+	conn, err := config.Connect(ctx)
 	if err != nil {
 		return err
-	}
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`",
-			config.RedactURL(url), err)
 	}
 	defer conn.Close(ctx)
 
 	if err := requireSchema(ctx, conn); err != nil {
 		return err
 	}
-	fmt.Println("database:", config.RedactURL(url))
+	fmt.Println("database:", config.RedactURL(conn.Config().ConnString()))
 
 	if o.DryRun {
 		rep.implements = len(gym.Implements)

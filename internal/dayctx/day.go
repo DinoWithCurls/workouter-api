@@ -575,8 +575,9 @@ type LeftOut struct {
 // OffPlan is what a day of this type offers beyond its plan: the type's
 // movements plus cardio, which any day offers (a rest day offers cardio only),
 // less what is excluded or blocked for the target week. An open injury limits
-// what he can add the same way it limits what the agent can prescribe. What
-// it removes is returned too, so the app can say why a movement is missing.
+// what can be logged off-plan the same way it limits what the agent can
+// prescribe. What it removes is returned too, so the app can say why a movement
+// is missing.
 func (c *Context) OffPlan(dayType string) ([]string, []LeftOut) {
 	want := map[string]bool{"cardio": true}
 	for _, m := range DayMuscles[dayType] {

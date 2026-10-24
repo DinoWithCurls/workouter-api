@@ -30,8 +30,6 @@ import (
 	"os"
 	"sort"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/config"
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/model"
@@ -63,16 +61,10 @@ func main() {
 }
 
 func run(all, pin bool, week int, file, pinsPath string) (int, error) {
-	_ = config.LoadEnvFile(".env")
-	url, err := config.DatabaseURL()
+	ctx := context.Background()
+	conn, err := config.Connect(ctx)
 	if err != nil {
 		return 0, err
-	}
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return 0, fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`",
-			config.RedactURL(url), err)
 	}
 	defer conn.Close(ctx)
 	db := store.New(conn)

@@ -29,8 +29,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/config"
 	"workouter-api/migrations"
 )
@@ -56,12 +54,6 @@ func main() {
 }
 
 func run(status, dryRun bool) error {
-	_ = config.LoadEnvFile(".env")
-	url, err := config.DatabaseURL()
-	if err != nil {
-		return err
-	}
-
 	all, err := loadAll()
 	if err != nil {
 		return err
@@ -71,9 +63,9 @@ func run(status, dryRun bool) error {
 	}
 
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := config.Connect(ctx)
 	if err != nil {
-		return fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`", config.RedactURL(url), err)
+		return err
 	}
 	defer conn.Close(ctx)
 
@@ -106,7 +98,7 @@ func run(status, dryRun bool) error {
 		return err
 	}
 
-	fmt.Println("database:", config.RedactURL(url))
+	fmt.Println("database:", config.RedactURL(conn.Config().ConnString()))
 
 	var pending []migration
 	for _, m := range all {

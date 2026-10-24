@@ -9,7 +9,7 @@ import (
 )
 
 // The rules are in the repo, so their ceiling is checked on every push; the
-// days' facts need his data and are checked by cmd/budget where it lives.
+// days' facts need the person's data and are checked by cmd/budget where it lives.
 func TestTheRulesFitTheirCeiling(t *testing.T) {
 	raw, err := os.ReadFile("../../RULES_OF_CREATION.md")
 	if err != nil {

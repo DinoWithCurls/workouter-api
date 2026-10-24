@@ -114,7 +114,7 @@ type Log struct {
 type LogDay struct {
 	DayNumber int    `json:"dayNumber"`
 	LoggedAt  string `json:"loggedAt,omitempty"`
-	// BodyweightKg is what he weighed that day, when the app asked.
+	// BodyweightKg is the person's weight that day, when the app asked.
 	BodyweightKg *float64      `json:"bodyweightKg,omitempty"`
 	Exercises    []LogExercise `json:"exercises"`
 	// Notes is day-level free text. The load-drop classifier keys on the note,

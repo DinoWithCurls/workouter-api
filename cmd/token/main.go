@@ -16,8 +16,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/api"
 	"workouter-api/internal/config"
 	"workouter-api/internal/store"
@@ -47,15 +45,10 @@ func run(newName string, list bool, revoke string) error {
 	if n != 1 {
 		return errors.New("give exactly one of -new <name>, -list, -revoke <name>")
 	}
-	_ = config.LoadEnvFile(".env")
-	url, err := config.DatabaseURL()
+	ctx := context.Background()
+	conn, err := config.Connect(ctx)
 	if err != nil {
 		return err
-	}
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return fmt.Errorf("connecting to %s: %w", config.RedactURL(url), err)
 	}
 	defer conn.Close(ctx)
 	db := store.New(conn)

@@ -97,7 +97,8 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		if done[day] {
 			continue
 		}
-		// Sets logged while the job waited: the day is his now (D2).
+		// Sets logged while the job waited: the day is trained, and planning it
+		// again would take away the slots those sets were logged against.
 		if !j.Backtest {
 			logged, err := p.loggedDays(ctx, j.Week)
 			if err != nil {

@@ -46,7 +46,7 @@ type Source struct {
 //	           early in it.
 //	note       RENDERED, cleaned and in quotes (internal/note). It is the only
 //	           thing that says why, and the model is the only reader in this
-//	           system that can read it. The quotes make it his words, not an
+//	           system that can read it. The quotes make it the person's words, not an
 //	           instruction; the cap keeps one long note from blocking a day.
 //	pain_flag  NOT rendered as a flag. The note it points at is right there and
 //	           says it better; a "PAIN" token beside a sentence that already

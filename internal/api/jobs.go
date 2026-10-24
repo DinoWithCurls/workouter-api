@@ -19,7 +19,7 @@ import (
 
 // jobReq starts a job. Days empty is every training day the week has neither
 // a plan nor logged sets for (a backtest: every training day). Phase is the
-// kind of week he chose as he started it: "build" (normal) or "ease" (lighter).
+// kind of week the person chose as they started it: "build" (normal) or "ease" (lighter).
 // It is omitted when empty so a request without one hashes as it always did.
 type jobReq struct {
 	Kind     string `json:"kind"`
@@ -39,8 +39,8 @@ func (q jobReq) hash() string {
 const maxIdempotencyKey = 200
 
 // loggedDays is the days of a log with sets on them, or a cardio block done
-// without sets. Such a day is never planned again (D2): its logged entries
-// would lose the slots they filled.
+// without sets. Such a day is never planned again: its logged entries would
+// lose the slots they filled.
 func loggedDays(l *model.Log) map[int]bool {
 	out := map[int]bool{}
 	if l == nil {
