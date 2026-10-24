@@ -298,7 +298,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		// The findings are written for the coach, in movement ids; he reads names.
+		// The findings are written for the coach, in movement ids; the person reads names.
 		all, err := s.Store.MovementNames(r.Context())
 		if err != nil {
 			s.fail(w, err)

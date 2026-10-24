@@ -1,10 +1,13 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const DatabaseURLName = "DATABASE_URL"
@@ -23,6 +26,22 @@ func DatabaseURL() (string, error) {
 			"(docker compose up -d, then copy the line from .env.example)", DatabaseURLName)
 	}
 	return url, nil
+}
+
+// Connect opens one connection to DATABASE_URL, read from the environment or
+// .env. A connection that fails names the redacted URL and how to start the
+// local database, the usual cause.
+func Connect(ctx context.Context) (*pgx.Conn, error) {
+	_ = LoadEnvFile(".env")
+	url, err := DatabaseURL()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`", RedactURL(url), err)
+	}
+	return conn, nil
 }
 
 var passwordInURL = regexp.MustCompile(`://([^:/@]+):([^@]*)@`)

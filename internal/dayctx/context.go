@@ -279,7 +279,7 @@ func (c *Context) constraintText(ids map[string]bool) string {
 }
 
 // WeekSoFar is the week's other days as the planner should read them: every day
-// in the plan or the log, by day number. A day he trained is the day as done,
+// in the plan or the log, by day number. A trained day is the day as done,
 // planned work and off-plan work alike, and skipped work left out, so work not
 // done neither caps nor steers a later day; any other day is its plan day.
 func (c *Context) WeekSoFar(plan []model.PlanDay, log *model.Log) []model.PlanDay {
@@ -307,7 +307,7 @@ func (c *Context) WeekSoFar(plan []model.PlanDay, log *model.Log) []model.PlanDa
 // Trained is whether the last WeekSoFar read day n from the log.
 func (c *Context) Trained(day int) bool { return c.trained[day] }
 
-// asDone is a trained log day as a plan day: what he did, one exercise per
+// asDone is a trained log day as a plan day: what was done, one exercise per
 // entry that has sets or was done without them.
 func (c *Context) asDone(d model.LogDay) model.PlanDay {
 	pd := model.PlanDay{DayNumber: d.DayNumber, Label: c.Label(d.DayNumber)}
@@ -342,7 +342,7 @@ func (c *Context) asDone(d model.LogDay) model.PlanDay {
 // weekState is what a request needs from the days already decided this week:
 // any day of the same type, one line each, so this one is a variation and not a
 // copy; the movements every other day uses, for the week's count of new ones;
-// and the loads those days fix for this one. A day he trained is read from its
+// and the loads those days fix for this one. A trained day is read from its
 // log, and is worded as trained.
 //
 // The limits are the same arithmetic the mid-week-rise check does, stated: the

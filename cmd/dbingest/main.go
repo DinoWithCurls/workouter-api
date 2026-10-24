@@ -20,8 +20,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/config"
 	"workouter-api/internal/ingest"
 	"workouter-api/internal/store"
@@ -42,22 +40,15 @@ func main() {
 }
 
 func run(upTo int, reset, dryRun bool) error {
-	_ = config.LoadEnvFile(".env")
-	url, err := config.DatabaseURL()
+	ctx := context.Background()
+	conn, err := config.Connect(ctx)
 	if err != nil {
 		return err
-	}
-
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`",
-			config.RedactURL(url), err)
 	}
 	defer conn.Close(ctx)
 	db := store.New(conn)
 
-	fmt.Println("database:", config.RedactURL(url))
+	fmt.Println("database:", config.RedactURL(conn.Config().ConnString()))
 
 	if reset && !dryRun {
 		if err := db.DeleteDigests(ctx); err != nil {

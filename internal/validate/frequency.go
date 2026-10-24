@@ -9,8 +9,8 @@ import (
 	"workouter-api/internal/model"
 )
 
-// maxDaysPerMovement is how many days of a week one movement may be on. His
-// real weeks never put one on a third day, and a plan that does is a week of
+// maxDaysPerMovement is how many days of a week one movement may be on. The
+// trained weeks never put one on a third day, and a plan that does is a week of
 // one movement and not enough of the others.
 const maxDaysPerMovement = 2
 

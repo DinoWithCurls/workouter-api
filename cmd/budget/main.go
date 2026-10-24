@@ -15,8 +15,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/jackc/pgx/v5"
-
 	"workouter-api/internal/budget"
 	"workouter-api/internal/config"
 	"workouter-api/internal/dayctx"
@@ -39,15 +37,10 @@ func main() {
 }
 
 func run(week int, rulesPath string, reserve int) (bool, error) {
-	_ = config.LoadEnvFile(".env")
-	url, err := config.DatabaseURL()
+	ctx := context.Background()
+	conn, err := config.Connect(ctx)
 	if err != nil {
 		return false, err
-	}
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return false, fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`", config.RedactURL(url), err)
 	}
 	defer conn.Close(ctx)
 	rules, err := os.ReadFile(rulesPath)

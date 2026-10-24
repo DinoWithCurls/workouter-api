@@ -232,8 +232,8 @@ type Job struct {
 	Week     int    `json:"week"`
 	Days     []int  `json:"days"`
 	Backtest bool   `json:"backtest"`
-	// Phase is the kind of week he chose when starting it: "build", "ease", or
-	// empty when he did not.
+	// Phase is the kind of week the person chose when starting it: "build",
+	// "ease", or empty when none was chosen.
 	Phase  string `json:"phase,omitempty"`
 	Status string `json:"status"`
 	Spent  int    `json:"spent"`

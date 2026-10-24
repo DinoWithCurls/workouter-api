@@ -101,8 +101,8 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 		}
 	}
 
-	// What would make a day too big to send is found now, not when he asks
-	// for a plan. Not fatal: the library, the weeks and the logs still serve.
+	// What would make a day too big to send is found now, not when a plan is
+	// asked for. Not fatal: the library, the weeks and the logs still serve.
 	if r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db}, api.PersonID, 0, budget.Reserve); err != nil {
 		log.Warn("budget not checked", "err", err)
 	} else if p := r.Problem(); p != "" {

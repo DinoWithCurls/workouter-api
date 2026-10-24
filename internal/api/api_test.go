@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -343,11 +344,24 @@ func TestTheTokenGuardsV1AndNotHealth(t *testing.T) {
 	}
 }
 
+// /healthz needs no token, so the database's error goes to the log and the
+// caller gets only "unavailable".
 func TestHealthSaysWhenTheDatabaseIsDown(t *testing.T) {
-	m, _, srv, _ := setup(t, "")
-	m.pingErr = errors.New("down")
-	if c, _, _ := call(t, srv, "GET", "/healthz", "", ""); c != 503 {
-		t.Errorf("database down: %d, want 503", c)
+	var buf bytes.Buffer
+	m, _, srv, _ := setupWith(t, "", func(s *Server) {
+		s.Log = slog.New(slog.NewJSONHandler(&buf, nil))
+	})
+	m.pingErr = errors.New("dial tcp 10.0.0.7:5432: connection refused")
+	c, out, _ := call(t, srv, "GET", "/healthz", "", "")
+	if c != 503 || out["error"] != "unavailable" || len(out) != 1 {
+		t.Errorf("database down: %d %v, want 503 and only \"unavailable\"", c, out)
+	}
+	if !strings.Contains(buf.String(), `"msg":"health","err":"dial tcp 10.0.0.7:5432: connection refused"`) {
+		t.Errorf("the cause is not logged: %s", buf.String())
+	}
+	m.pingErr = nil
+	if c, out, _ := call(t, srv, "GET", "/healthz", "", ""); c != 200 || out["ok"] != true {
+		t.Errorf("database back: %d %v", c, out)
 	}
 }
 

@@ -235,7 +235,8 @@ func (s *Server) runJob(ctx context.Context, id string) {
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.Ping(r.Context()); err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "database: "+err.Error())
+		s.Log.Error("health", "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "unavailable")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

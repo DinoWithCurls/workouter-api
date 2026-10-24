@@ -96,7 +96,7 @@ func inspect(lib model.Library, plans map[int]model.Plan, logs map[int]model.Log
 // requireSchema fails with the command to run rather than with a missing-table
 // error from three inserts later.
 func requireSchema(ctx context.Context, conn *pgx.Conn) error {
-	want := []string{"implements", "movements", "movement_load_patterns", "person", "weeks", "week_digests", "rules"}
+	want := []string{"implements", "movements", "movement_load_patterns", "person", "weeks", "week_digests"}
 	var missing []string
 	for _, t := range want {
 		var exists bool

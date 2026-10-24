@@ -37,7 +37,7 @@ schemas parse the same files. Change an example and the code together.
 
 | method | path | does |
 |---|---|---|
-| GET | `/healthz` | `{"ok":true}`, or 503 when Postgres is not answering |
+| GET | `/healthz` | `{"ok":true}`, or 503 `{"error":"unavailable"}` when Postgres is not answering (the cause is logged, not sent) |
 | GET | `/v1/library` | `{"movements":[{id, muscle, name, implements, spotIt, youtube, cues, romVariants?, defaultRomVariant?}], "implements":{id: {label, basis, rungs, beyondStep, inverted}}}`. The library the app fetches and keeps. `romVariants` (`{variantId: {label, cues}}`) and `defaultRomVariant` are present only on a movement that has them (a dip, upright or leaning). A movement's id, muscle and implements never change; its text may |
 | GET | `/v1/weeks` | `{"weeks":[{week, plan, log, planDays, phase, trainedDays, sets}]}`; `plan`/`log` is the source (`migrated`, `generated`, `app`, `pasted`) or absent. `phase` is the week's, or the latest earlier week's (`build` before any). `trainedDays` counts logged days with sets, or a cardio block done without sets (the days never planned again); `sets` is every logged set, off-plan included. A plan week is not a calendar week: one can take two or three to train |
 | GET | `/v1/weeks/{w}` | the week as the app renders it: `{week, phase, days:[{day, type, label, plan, log, offPlanAllowed}]}`. The days come from the profile's split, so a week with no plan yet still has all its days. `plan`: `none`, `planning` (a job is on it), `ready`, `failed` (the latest attempt was refused). `log`: `none`, `partial`, `done` (every planned exercise has something logged). Any week from 1 is a 200 |
