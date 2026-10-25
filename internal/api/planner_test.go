@@ -396,9 +396,11 @@ func TestADayAcceptedEarlierInTheJobIsDecidedForTheNext(t *testing.T) {
 func TestAPlanThatIsNeverReplannedTakesNoDay(t *testing.T) {
 	for _, source := range []string{"migrated", "pasted"} {
 		t.Run(source, func(t *testing.T) {
-			db, llm := plannerDB(t, "pull", "pull"), &submitter{}
+			db, llm := plannerDB(t, "pull", "pull", "pull"), &submitter{}
 			withHistory(t, db)
 			putPlan(t, db, testWeek, source, pulldownDay(1, 25, 0), pulldownDay(2, 25, 0))
+			// The plan is not read, but the log still is.
+			putSets(t, db, testWeek, 3, 25)
 			before, _, err := db.WeekDoc(context.Background(), testWeek, "plan")
 			if err != nil {
 				t.Fatal(err)
@@ -411,7 +413,7 @@ func TestAPlanThatIsNeverReplannedTakesNoDay(t *testing.T) {
 			// could not store is not decided for the next.
 			wantCalls(t, llm, 2)
 			for i := range llm.sent {
-				if got := dayText(llm, i); !strings.Contains(got, "No other day of this week is decided yet.") {
+				if got := dayText(llm, i); !strings.Contains(got, "Trained, same day type, day 3:") || strings.Contains(got, "Already decided") {
 					t.Errorf("day %d says:\n%s", i+1, got)
 				}
 			}
