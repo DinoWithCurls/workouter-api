@@ -143,6 +143,9 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 	f.Movements["walking_lunge"] = true
 	f.MovementImplements["walking_lunge"] = []string{"bodyweight", "dumbbell"}
 	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0, 2.5}, BeyondStep: 2.5}
+	f.Movements["hand_grip"] = true
+	f.MovementImplements["hand_grip"] = []string{"fixed_spring"}
+	f.Implements["fixed_spring"] = model.Implement{Rungs: []float64{20}}
 
 	cases := []struct {
 		name string
@@ -154,6 +157,8 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 		{"bodyweight lunge, bodyweight named", model.PlanExercise{PatternID: "walking_lunge", Implement: "bodyweight"}, 0},
 		{"lunge on a dumbbell with no load", model.PlanExercise{PatternID: "walking_lunge", Implement: "dumbbell"}, 1},
 		{"pin-stack movement with no load", model.PlanExercise{PatternID: "lat_pulldown"}, 1},
+		// One rung and no step beyond it is not a ladder: there is no load to name.
+		{"one fixed setting with no load", model.PlanExercise{PatternID: "hand_grip"}, 0},
 	}
 	for _, c := range cases {
 		if got := count(Plan(slot(7, c.e), 7, f), "load"); got != c.want {

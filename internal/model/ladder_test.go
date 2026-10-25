@@ -45,6 +45,8 @@ func TestOn(t *testing.T) {
 		{"on the grid plus outside eps", dumbbell, 25 + 1e-7, false},
 		{"on the grid minus outside eps", dumbbell, 25 - 1e-7, false},
 		{"half a step past the top", dumbbell, 22.5, false},
+		{"a fifth of a step past the top", dumbbell, 21, false},
+		{"one step past a top off the step grid", model.Implement{Rungs: []float64{3}, BeyondStep: 5}, 8, true},
 		{"pin stack rung", pinStack, 5, true},
 		{"pin stack step", pinStack, 10, true},
 		{"pin stack between", pinStack, 7.5, false},
