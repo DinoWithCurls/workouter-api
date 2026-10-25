@@ -35,56 +35,22 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		return 0, err
 	}
 	c.SetPhase(j.Phase)
-	// The days already in the week's plan are decided; the job's days are not.
-	var planDays []model.PlanDay
-	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (!store.Fixed(source) || j.Backtest) {
-		var plan model.Plan
-		if err := json.Unmarshal(raw, &plan); err != nil {
-			return 0, fmt.Errorf("week %d plan: %w", j.Week, err)
-		}
-		mine := map[int]bool{}
-		for _, d := range j.Days {
-			mine[d] = true
-		}
-		for _, d := range plan.Days {
-			// A backtest decides against nothing but itself: the real week's
-			// days would give the answer away.
-			if !mine[d.DayNumber] && !j.Backtest {
-				planDays = append(planDays, d)
-			}
-		}
-	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+	decided, err := p.decidedDays(ctx, c, j)
+	if err != nil {
 		return 0, err
-	}
-	var decided []model.PlanDay
-	if !j.Backtest {
-		log, err := p.weekLog(ctx, j.Week)
-		if err != nil {
-			return 0, err
-		}
-		decided = c.WeekSoFar(planDays, log)
 	}
 	// The handler resolves and checks the days before the job exists.
 	days := j.Days
 	if len(days) == 0 {
 		return 0, fmt.Errorf("job %s names no days", j.ID)
 	}
-	daily := p.Daily
-	if daily <= 0 {
-		daily = DailyBudget
-	}
-	start, reset := today(time.Now())
-	spentToday, err := p.DB.SpentSince(ctx, j.PersonID, start)
+	b, err := p.budget(ctx, j.PersonID)
 	if err != nil {
 		return 0, err
 	}
-	jobCap, budgetCap := p.Cap, false
-	if left := daily - spentToday; jobCap <= 0 || left < jobCap {
-		jobCap, budgetCap = left, true
-	}
 	// The agent reads a cap of 0 as no cap at all.
-	if budgetCap && jobCap <= 0 {
-		return 0, errDailyBudget{resets: reset}
+	if b.daily && b.cap <= 0 {
+		return 0, errDailyBudget{resets: b.resets}
 	}
 	// A step the store cannot take is lost, not fatal: the job is the plan.
 	step := func(day int, text string) {
@@ -92,7 +58,7 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 			p.Log(fmt.Sprintf("job %s day %d: step not saved: %v", j.ID, day, err))
 		}
 	}
-	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: jobCap, Log: p.Log, Step: step}
+	a := &agent.Agent{Week: c, Facts: c.Facts(), LLM: p.LLM, Effort: p.Effort, MaxOut: p.MaxOut, MaxTurns: 6, Cap: b.cap, Log: p.Log, Step: step}
 	for _, day := range days {
 		if done[day] {
 			continue
@@ -151,8 +117,8 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		// job, and say which limit and when it lifts.
 		var lim *groq.LimitError
 		switch {
-		case errors.Is(err, agent.ErrCap) && budgetCap:
-			return a.Spent, errDailyBudget{resets: reset}
+		case errors.Is(err, agent.ErrCap) && b.daily:
+			return a.Spent, errDailyBudget{resets: b.resets}
 		case errors.Is(err, agent.ErrCap):
 			return a.Spent, err
 		case errors.As(err, &lim):
@@ -160,6 +126,67 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 		}
 	}
 	return a.Spent, nil
+}
+
+// decidedDays is what the job's days are planned against: the days of the
+// week already planned or trained. A backtest decides against nothing.
+func (p *AgentPlanner) decidedDays(ctx context.Context, c *dayctx.Context, j store.Job) ([]model.PlanDay, error) {
+	// The days already in the week's plan are decided; the job's days are not.
+	var planDays []model.PlanDay
+	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (!store.Fixed(source) || j.Backtest) {
+		var plan model.Plan
+		if err := json.Unmarshal(raw, &plan); err != nil {
+			return nil, fmt.Errorf("week %d plan: %w", j.Week, err)
+		}
+		mine := map[int]bool{}
+		for _, d := range j.Days {
+			mine[d] = true
+		}
+		for _, d := range plan.Days {
+			// A backtest decides against nothing but itself: the real week's
+			// days would give the answer away.
+			if !mine[d.DayNumber] && !j.Backtest {
+				planDays = append(planDays, d)
+			}
+		}
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	var decided []model.PlanDay
+	if !j.Backtest {
+		log, err := p.weekLog(ctx, j.Week)
+		if err != nil {
+			return nil, err
+		}
+		decided = c.WeekSoFar(planDays, log)
+	}
+	return decided, nil
+}
+
+// jobBudget is the most one job may spend: its own cap, or what is left of
+// the person's day when that is less. daily says the day's budget is the
+// limit, so running out stops the job until resets.
+type jobBudget struct {
+	cap    int
+	daily  bool
+	resets time.Time
+}
+
+func (p *AgentPlanner) budget(ctx context.Context, personID string) (jobBudget, error) {
+	daily := p.Daily
+	if daily <= 0 {
+		daily = DailyBudget
+	}
+	start, reset := today(time.Now())
+	spentToday, err := p.DB.SpentSince(ctx, personID, start)
+	if err != nil {
+		return jobBudget{}, err
+	}
+	jobCap, budgetCap := p.Cap, false
+	if left := daily - spentToday; jobCap <= 0 || left < jobCap {
+		jobCap, budgetCap = left, true
+	}
+	return jobBudget{cap: jobCap, daily: budgetCap, resets: reset}, nil
 }
 
 // loggedDays is the days of a week's log with sets on them.
