@@ -2,7 +2,6 @@ package validate
 
 import (
 	"fmt"
-	"math"
 
 	"workouter-api/internal/model"
 )
@@ -44,7 +43,7 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 			if f.BodyweightKg > 0 && *e.TargetWeightKg >= f.BodyweightKg {
 				fix := "below " + kg(f.BodyweightKg)
 				if !logged {
-					fix = fmt.Sprintf("to %s or more, and %s", kg(firstRungAtLeast(floor, im)), fix)
+					fix = fmt.Sprintf("to %s or more, and %s", kg(im.AtLeast(floor)), fix)
 				}
 				add(Error, "first-load", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 					"%s: %s of assist is at least the %s bodyweight and leaves nothing to lift. Set targetWeightKg %s",
@@ -64,7 +63,7 @@ func firstLoads(ds []model.PlanDay, f Facts) []Finding {
 				"%s has never been logged and %s of assist leaves %s to lift, too much of a %s bodyweight for a first session; "+
 					"on this machine a BIGGER number is easier. Set targetWeightKg to %s or more, and below %s",
 				e.PatternID, kg(*e.TargetWeightKg), kg(real), kg(f.BodyweightKg),
-				kg(firstRungAtLeast(floor, im)), kg(f.BodyweightKg))
+				kg(im.AtLeast(floor)), kg(f.BodyweightKg))
 		}
 	}
 	return out
@@ -84,20 +83,5 @@ func FirstAssist(id string, f Facts) (float64, bool) {
 	if name == "" || !im.Inverted {
 		return 0, false
 	}
-	return firstRungAtLeast(f.BodyweightKg*FirstAssistShare, im), true
-}
-
-// firstRungAtLeast is the smallest number on im's ladder that is at least min.
-func firstRungAtLeast(min float64, im model.Implement) float64 {
-	top := 0.0
-	for _, r := range im.Rungs {
-		if r >= min-1e-9 {
-			return r
-		}
-		top = math.Max(top, r)
-	}
-	if im.BeyondStep <= 0 {
-		return min
-	}
-	return top + math.Ceil((min-top)/im.BeyondStep-1e-9)*im.BeyondStep
+	return im.AtLeast(f.BodyweightKg * FirstAssistShare), true
 }

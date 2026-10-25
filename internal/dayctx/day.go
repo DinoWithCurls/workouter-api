@@ -417,22 +417,9 @@ func (c *Context) forcedOut() func(id string) bool {
 	for _, p := range OutForPain(c.hist, c.plans, c.target) {
 		forced[p.MovementID] = true
 	}
-	var blocks []validate.Constraint
-	for _, cs := range c.Constraints() {
-		if cs.Level == validate.LevelBlock && cs.FromWeek <= c.target {
-			blocks = append(blocks, cs)
-		}
-	}
+	cs := c.Constraints()
 	return func(id string) bool {
-		if forced[id] {
-			return true
-		}
-		for _, cs := range blocks {
-			if cs.Applies(id) {
-				return true
-			}
-		}
-		return false
+		return forced[id] || len(validate.BlockedBy(id, c.target, cs)) > 0
 	}
 }
 
@@ -583,24 +570,14 @@ func (c *Context) OffPlan(dayType string) ([]string, []LeftOut) {
 	for _, m := range DayMuscles[dayType] {
 		want[m] = true
 	}
-	var blocks []validate.Constraint
-	for _, cs := range c.Constraints() {
-		if cs.Level == validate.LevelBlock && cs.FromWeek <= c.target {
-			blocks = append(blocks, cs)
-		}
-	}
+	cs := c.Constraints()
 	var out []string
 	var left []LeftOut
 	for _, p := range c.lib.Patterns {
 		if !want[p.Muscle] {
 			continue
 		}
-		var by []string
-		for _, cs := range blocks {
-			if cs.Applies(p.ID) {
-				by = append(by, cs.ID)
-			}
-		}
+		by := validate.BlockedBy(p.ID, c.target, cs)
 		if c.excluded[p.ID] || len(by) > 0 {
 			left = append(left, LeftOut{PatternID: p.ID, Excluded: c.excluded[p.ID], BlockedBy: by})
 			continue

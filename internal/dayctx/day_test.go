@@ -277,6 +277,64 @@ func TestOffPlanIsTheDayTypePlusCardioLessExcludedAndBlocked(t *testing.T) {
 	}
 }
 
+// Every block that names a movement is quoted, in the order Constraints gives
+// them: the holds, then the issues.
+func TestOffPlanNamesEveryBlockOnAMovementInConstraintOrder(t *testing.T) {
+	c := agentFixture()
+	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "shoulder_press", Muscle: "shoulders", LoadPatterns: []string{"overhead"}})
+	c.issues = []openIssue{{ID: "alpha", Week: 4, Level: "block", LoadPatterns: []string{"overhead"}}}
+	c.holds = []hold{
+		{ID: "zeta", Week: 5, Level: "block", Scope: "patterns", Movements: []string{"shoulder_press"}},
+		{ID: "beta", Week: 5, Level: "block", Scope: "patterns", Movements: []string{"shoulder_press", "lateral_raise"}},
+	}
+	_, left := c.OffPlan("push")
+	got := map[string][]string{}
+	for _, l := range left {
+		got[l.PatternID] = l.BlockedBy
+	}
+	if want := []string{"zeta", "beta", "alpha"}; !reflect.DeepEqual(got["shoulder_press"], want) {
+		t.Errorf("shoulder_press blocked by %v, want %v", got["shoulder_press"], want)
+	}
+	if want := []string{"beta"}; !reflect.DeepEqual(got["lateral_raise"], want) {
+		t.Errorf("lateral_raise blocked by %v, want %v", got["lateral_raise"], want)
+	}
+}
+
+// A hold on everything takes out the whole day type and cardio from the week it
+// is set, and nothing before that.
+func TestOffPlanAnEverythingBlockLeavesOutTheDayTypeAndCardio(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		week      int
+		leftOut   []string
+		available []string
+	}{
+		{"from the target week", 5, []string{"cable_crossover", "dumbbell_fly", "elliptical", "lateral_raise", "seated_chest_press"}, nil},
+		{"from the next week", 6, []string{"cable_crossover"}, []string{"dumbbell_fly", "elliptical", "lateral_raise", "seated_chest_press"}},
+	} {
+		c := agentFixture()
+		c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "elliptical", Muscle: "cardio"})
+		c.holds = []hold{{ID: "rest", Week: tc.week, Level: "block", Scope: "everything"}}
+		ids, left := c.OffPlan("push")
+		var out []string
+		for _, l := range left {
+			out = append(out, l.PatternID)
+			if l.Excluded {
+				continue
+			}
+			if !reflect.DeepEqual(l.BlockedBy, []string{"rest"}) {
+				t.Errorf("%s: %s blocked by %v, want [rest]", tc.name, l.PatternID, l.BlockedBy)
+			}
+		}
+		if !reflect.DeepEqual(out, tc.leftOut) {
+			t.Errorf("%s: left out %v, want %v", tc.name, out, tc.leftOut)
+		}
+		if !reflect.DeepEqual(ids, tc.available) {
+			t.Errorf("%s: offered %v, want %v", tc.name, ids, tc.available)
+		}
+	}
+}
+
 func TestLastWeekIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
 	c := agentFixture()
 	c.plans[4] = model.Plan{Days: []model.PlanDay{
@@ -428,6 +486,20 @@ func TestLastWeekDoesNotCountWhatWasForcedOut(t *testing.T) {
 		}, "dumbbell_fly", 0},
 		{"blocked from a later week", func(c *Context) {
 			c.holds = []hold{{ID: "shoulder", Week: 6, Level: "block", Scope: "patterns", Movements: []string{"dumbbell_fly"}}}
+		}, "dumbbell_fly", 1},
+		{"blocked by an issue", func(c *Context) {
+			c.lib.Patterns[1].LoadPatterns = []string{"fly"}
+			c.issues = []openIssue{{ID: "shoulder", Week: 4, Level: "block", LoadPatterns: []string{"fly"}}}
+		}, "dumbbell_fly", 0},
+		{"blocked by an issue from a later week", func(c *Context) {
+			c.lib.Patterns[1].LoadPatterns = []string{"fly"}
+			c.issues = []openIssue{{ID: "shoulder", Week: 5, Level: "block", LoadPatterns: []string{"fly"}}}
+		}, "dumbbell_fly", 1},
+		{"blocked by an everything hold", func(c *Context) {
+			c.holds = []hold{{ID: "rest", Week: 5, Level: "block", Scope: "everything"}}
+		}, "dumbbell_fly", 0},
+		{"an everything hold from a later week", func(c *Context) {
+			c.holds = []hold{{ID: "rest", Week: 6, Level: "block", Scope: "everything"}}
 		}, "dumbbell_fly", 1},
 		{"held, not blocked", func(c *Context) {
 			c.holds = []hold{{ID: "shoulder", Week: 5, Level: "hold", Scope: "patterns", Movements: []string{"dumbbell_fly"}}}

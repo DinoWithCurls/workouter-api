@@ -1,7 +1,6 @@
 package validate
 
 import (
-	"math"
 	"strings"
 
 	"workouter-api/internal/model"
@@ -36,7 +35,7 @@ func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
 			continue
 		}
 		tried = append(tried, n)
-		if onLadder(w, im) {
+		if im.On(w) {
 			return n, true
 		}
 	}
@@ -44,22 +43,6 @@ func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
 		return "", true
 	}
 	return strings.Join(tried, "/"), false
-}
-
-func onLadder(w float64, im model.Implement) bool {
-	for _, r := range im.Rungs {
-		if math.Abs(r-w) < 1e-9 {
-			return true
-		}
-	}
-	if im.BeyondStep > 0 && len(im.Rungs) > 0 {
-		top := im.Rungs[len(im.Rungs)-1]
-		if w > top {
-			steps := (w - top) / im.BeyondStep
-			return math.Abs(steps-math.Round(steps)) < 1e-9
-		}
-	}
-	return false
 }
 
 // nullIllegal says whether an absent load is wrong for this slot.
@@ -83,18 +66,9 @@ func nullIllegal(e model.PlanExercise, f Facts) bool {
 	}
 	for _, n := range names {
 		im, ok := f.Implements[n]
-		if !ok || (len(im.Rungs) <= 1 && im.BeyondStep == 0) || hasRung(im, 0) {
+		if !ok || (len(im.Rungs) <= 1 && im.BeyondStep == 0) || im.On(0) {
 			return false
 		}
 	}
 	return true
-}
-
-func hasRung(im model.Implement, w float64) bool {
-	for _, r := range im.Rungs {
-		if math.Abs(r-w) < 1e-9 {
-			return true
-		}
-	}
-	return false
 }

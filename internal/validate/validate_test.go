@@ -143,6 +143,9 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 	f.Movements["walking_lunge"] = true
 	f.MovementImplements["walking_lunge"] = []string{"bodyweight", "dumbbell"}
 	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0, 2.5}, BeyondStep: 2.5}
+	f.Movements["hand_grip"] = true
+	f.MovementImplements["hand_grip"] = []string{"fixed_spring"}
+	f.Implements["fixed_spring"] = model.Implement{Rungs: []float64{20}}
 
 	cases := []struct {
 		name string
@@ -154,6 +157,8 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 		{"bodyweight lunge, bodyweight named", model.PlanExercise{PatternID: "walking_lunge", Implement: "bodyweight"}, 0},
 		{"lunge on a dumbbell with no load", model.PlanExercise{PatternID: "walking_lunge", Implement: "dumbbell"}, 1},
 		{"pin-stack movement with no load", model.PlanExercise{PatternID: "lat_pulldown"}, 1},
+		// One rung and no step beyond it is not a ladder: there is no load to name.
+		{"one fixed setting with no load", model.PlanExercise{PatternID: "hand_grip"}, 0},
 	}
 	for _, c := range cases {
 		if got := count(Plan(slot(7, c.e), 7, f), "load"); got != c.want {
@@ -721,22 +726,6 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 	week.Days[0].Exercises[0] = push(25)
 	if got := count(Plan(week, 5, f), "reduction"); got != 2 {
 		t.Errorf("both slots lighter: %d reduction findings, want 2", got)
-	}
-}
-
-func TestFirstRungAtLeastNamesAPassingNumber(t *testing.T) {
-	stack := model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
-	for _, c := range []struct{ min, want float64 }{{45.5, 50}, {45, 45}, {3, 5}, {5, 5}} {
-		if got := firstRungAtLeast(c.min, stack); got != c.want {
-			t.Errorf("firstRungAtLeast(%v) = %v, want %v", c.min, got, c.want)
-		}
-	}
-	dumbbell := model.Implement{Rungs: []float64{2.5, 3, 5, 7.5, 10, 12.5, 15, 17.5, 20}, BeyondStep: 5}
-	if got := firstRungAtLeast(2.7, dumbbell); got != 3 {
-		t.Errorf("dumbbell 2.7 -> %v, want 3", got)
-	}
-	if got := firstRungAtLeast(21, dumbbell); got != 25 {
-		t.Errorf("dumbbell 21 -> %v, want 25", got)
 	}
 }
 

@@ -2,7 +2,6 @@ package validate
 
 import (
 	"fmt"
-	"math"
 
 	"workouter-api/internal/model"
 )
@@ -49,11 +48,7 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 			if !im.Inverted && last.TopKg > base {
 				base = last.TopKg
 			}
-			was, now := base, *e.TargetWeightKg
-			if im.Inverted {
-				was, now = now, was
-			}
-			n := stepsBetween(was, now, im)
+			n := im.Steps(base, *e.TargetWeightKg)
 			if n <= f.MaxSteps {
 				continue
 			}
@@ -63,32 +58,4 @@ func stepSizes(ds []model.PlanDay, f Facts) []Finding {
 		}
 	}
 	return out
-}
-
-// stepsBetween counts the rungs of im strictly above lo and at or below hi. A
-// load that is not itself on the ladder still counts the rungs it passes.
-func stepsBetween(lo, hi float64, im model.Implement) int {
-	const eps = 1e-9
-	if hi <= lo+eps || len(im.Rungs) == 0 {
-		return 0
-	}
-	n := 0
-	top := math.Inf(-1)
-	for _, r := range im.Rungs {
-		if r > lo+eps && r <= hi+eps {
-			n++
-		}
-		top = math.Max(top, r)
-	}
-	if hi > top+eps {
-		if im.BeyondStep <= 0 {
-			return n + 1
-		}
-		for v := top + im.BeyondStep; v <= hi+eps; v += im.BeyondStep {
-			if v > lo+eps {
-				n++
-			}
-		}
-	}
-	return n
 }

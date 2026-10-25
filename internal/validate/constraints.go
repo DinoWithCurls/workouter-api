@@ -117,12 +117,14 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 	return out
 }
 
-// blocked is whether a live constraint forbids the movement outright.
-func blocked(id string, week int, f Facts) bool {
-	for _, cs := range f.Constraints {
-		if cs.Level == LevelBlock && (week == 0 || cs.FromWeek <= week) && (cs.All || cs.Movements[id]) {
-			return true
+// BlockedBy is the ids of the constraints that forbid a movement outright in
+// week, in the order given. An unknown week (0) fails closed: every block counts.
+func BlockedBy(id string, week int, cs []Constraint) []string {
+	var by []string
+	for _, c := range cs {
+		if c.Level == LevelBlock && (week <= 0 || c.FromWeek <= week) && c.Applies(id) {
+			by = append(by, c.ID)
 		}
 	}
-	return false
+	return by
 }
