@@ -412,6 +412,45 @@ func TestRebuildAssistStackDropsRunBackwards(t *testing.T) {
 	}
 }
 
+// The order exposures are sorted in decides which one is a row's last and what
+// a drop is measured against, so week beats day and a tie keeps logged order.
+func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
+	t.Run("a later week on an earlier day", func(t *testing.T) {
+		db := newDB(t)
+		put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 4, Exercises: []model.PlanExercise{
+			{SlotID: "w1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
+		put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 4, Exercises: []model.LogExercise{
+			{SlotID: "w1", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"}}}}})
+		put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+			{SlotID: "w2", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(90), Implement: "plate_loaded"}}}}})
+		put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+			{SlotID: "w2", PatternID: "leg_press", SetsLogged: sets(90, 10, 9, 8), Implement: "plate_loaded"}}}}})
+
+		c := rebuild(t, db, 0, false)
+
+		sameLines(t, "rows", rows(t, db),
+			`w1 leg_press d4 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
+			`w2 leg_press d1 load=90 top=90 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=1 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
+	})
+
+	t.Run("two exposures on one day", func(t *testing.T) {
+		db := newDB(t)
+		put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+			{SlotID: "w1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
+		put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+			{SlotID: "w1", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"},
+			{PatternID: "leg_press", SetsLogged: sets(95, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}}}})
+
+		c := rebuild(t, db, 0, false)
+
+		// The planned slot is built first, so the off-plan set is the row's last.
+		sameLines(t, "rows", rows(t, db),
+			`w1 leg_press d1 load=95 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=2 v=6 outgrown=false incomplete=false offplan=true`)
+		sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=1 collapsed=1 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
+	})
+}
+
 // An id in a document that the library no longer has gets no row. It is counted
 // once for the movement, not once per exposure, and a planned ghost nobody
 // logged is an orphan, not a skipped slot.
