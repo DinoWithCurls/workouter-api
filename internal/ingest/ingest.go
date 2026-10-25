@@ -49,162 +49,20 @@ type Counts struct {
 // Rebuild distils every stored week up to upTo (0 is all) into digests.
 // dryRun computes and counts but writes nothing.
 func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, error) {
-	plans, logs, err := db.Weeks(ctx)
-	if err != nil {
-		return Counts{}, fmt.Errorf("reading weeks: %w", err)
-	}
-	if len(plans) == 0 {
-		return Counts{}, fmt.Errorf("no weeks in the store: run `go run ./cmd/dbseed` first")
-	}
-	known, err := db.MovementIDs(ctx)
-	if err != nil {
-		return Counts{}, err
-	}
-	gym, err := db.GymProfile(ctx)
+	src, err := readSource(ctx, db)
 	if err != nil {
 		return Counts{}, err
 	}
 	c := Counts{Orphans: map[string]int{}, UnknownImplements: map[string]int{}, Outgrown: map[string]int{}}
-	movements := digest.Build(plans, logs, upTo)
 	var out []store.Digest
-
-	for _, m := range movements {
-		if !known[m.PatternID] {
+	for _, m := range digest.Build(src.plans, src.logs, upTo) {
+		if !src.known[m.PatternID] {
 			// A movement id no longer in the store, sitting inside a stored
 			// document. The document keeps it; the digest cannot reference it.
 			c.Orphans[m.PatternID]++
 			continue
 		}
-
-		// One flat list, oldest first. A drop is judged exposure-to-exposure,
-		// not week-to-week: 5kg on Monday and 2.5kg on Thursday is a drop, and
-		// a week-to-week comparison cannot see it.
-		var all []digest.Exposure
-		for _, e := range m.Exposures {
-			if e.Swapped {
-				c.Swapped++
-				continue
-			}
-			if e.Skipped || len(e.Reps) == 0 {
-				c.Skipped++
-				continue
-			}
-			all = append(all, e)
-		}
-		// Stable, so two exposures on one day keep the order they were logged in.
-		sort.SliceStable(all, func(i, j int) bool {
-			if all[i].Week != all[j].Week {
-				return all[i].Week < all[j].Week
-			}
-			return all[i].Day < all[j].Day
-		})
-
-		byWeek := map[int][]digest.Exposure{}
-		for _, e := range all {
-			byWeek[e.Week] = append(byWeek[e.Week], e)
-		}
-		flags := flagWeeks(m.PatternID, all, gym)
-
-		weeks := make([]int, 0, len(byWeek))
-		for w := range byWeek {
-			weeks = append(weeks, w)
-		}
-		sort.Ints(weeks)
-
-		for _, w := range weeks {
-			exs := byWeek[w]
-			last := exs[len(exs)-1]
-			if len(exs) > 1 {
-				c.Collapsed++
-			}
-
-			note := joinNotes(exs)
-			// ANY exposure in the week, not just the last one: a load that fell
-			// 10 to 5 on day 1 and held at 5 on day 4 still dropped.
-			dropped := flags[w].dropped
-			if dropped {
-				c.Dropped++
-			}
-
-			// Pain is asked of the whole week's notes and asked regardless of
-			// what the load did. It is a flag for a human read, not a ruling.
-			painFlag, site := classify.Pain(note)
-			if painFlag {
-				where := site
-				if where == "" {
-					where = "site not named"
-				}
-				c.Pains = append(c.Pains,
-					fmt.Sprintf("week %d d%d  %-26s %-14s %s", w, last.Day, m.PatternID, where, firstLine(note)))
-			}
-
-			diff := last.Difficulty
-			incomplete := last.Incomplete
-			if diff == "couldn't complete" {
-				// An outcome wearing a difficulty. The CHECK on this column
-				// only knows easy/moderate/hard, so the outcome is kept in
-				// `incomplete` instead, where the reduction check can see it.
-				c.OutcomeInDifficulty++
-				diff = ""
-				incomplete = true
-			}
-
-			// The implement of the LAST exposure, because that is the exposure
-			// whose load the row carries -- an earlier session's implement would
-			// describe a different number.
-			//
-			// History is read in today's library, not the one the week was
-			// logged under. The library evolves, and a line naming an implement
-			// the movement can no longer use would tell the agent to keep
-			// something the validator refuses.
-			impl := last.Implement
-			outgrown := false
-			if impl != "" {
-				if _, ok := gym.Implements[impl]; !ok {
-					c.UnknownImplements[impl]++
-					impl = ""
-				} else if legal := gym.Movements[m.PatternID]; len(legal) > 0 && !slices.Contains(legal, impl) {
-					c.Outgrown[fmt.Sprintf("w%d %s@%s", w, m.PatternID, impl)]++
-					impl = ""
-					outgrown = true
-				}
-			}
-			if impl != "" {
-				c.WithImplement++
-			}
-
-			day := last.Day
-			g := store.Digest{
-				Week:               w,
-				MovementID:         m.PatternID,
-				Day:                &day,
-				CarriedLoadKg:      last.WeightKg,
-				Implement:          nilIfEmpty(impl),
-				TopLoadKg:          topLoad(exs, last.Implement),
-				ImplementOutgrown:  outgrown,
-				Incomplete:         incomplete,
-				Reps:               last.Reps,
-				Difficulty:         nilIfEmpty(diff),
-				Note:               nilIfEmpty(note),
-				PrescribedWeightKg: last.Prescribed,
-				PrescribedReps:     nilIfEmpty(prescribedReps(plans, w, last.Day, m.PatternID)),
-				Dropped:            dropped,
-				Later:              flags[w].later,
-				PainFlag:           painFlag,
-				PainSite:           nilIfEmpty(site),
-				RepSlope:           classify.Slope(last.Reps),
-				Exposures:          len(exs),
-				// 3: rows carry the implement. 4: and the outcome. 5: and off-plan.
-				// 6: and whether it came later in the session.
-				DigestVersion: 6,
-				// Marked when the exposure whose load the row carries was
-				// off-plan. Off-plan work is history like any other: in week 2
-				// an unplanned lateral raise carried the shoulder-pain note.
-				OffPlan: last.OffPlan,
-			}
-			out = append(out, g)
-			c.Written++
-		}
+		out = append(out, movementRows(m, src, &c)...)
 	}
 
 	if !dryRun {
@@ -213,6 +71,185 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 		}
 	}
 	return c, nil
+}
+
+// source is what a rebuild reads from the store.
+type source struct {
+	plans map[int]model.Plan
+	logs  map[int]model.Log
+	known map[string]bool
+	gym   model.GymProfile
+}
+
+func readSource(ctx context.Context, db *store.DB) (source, error) {
+	plans, logs, err := db.Weeks(ctx)
+	if err != nil {
+		return source{}, fmt.Errorf("reading weeks: %w", err)
+	}
+	if len(plans) == 0 {
+		return source{}, fmt.Errorf("no weeks in the store: run `go run ./cmd/dbseed` first")
+	}
+	known, err := db.MovementIDs(ctx)
+	if err != nil {
+		return source{}, err
+	}
+	gym, err := db.GymProfile(ctx)
+	if err != nil {
+		return source{}, err
+	}
+	return source{plans: plans, logs: logs, known: known, gym: gym}, nil
+}
+
+// movementRows is one row per week the movement was performed.
+func movementRows(m digest.Movement, src source, c *Counts) []store.Digest {
+	all := performed(m.Exposures, c)
+
+	byWeek := map[int][]digest.Exposure{}
+	for _, e := range all {
+		byWeek[e.Week] = append(byWeek[e.Week], e)
+	}
+	flags := flagWeeks(m.PatternID, all, src.gym)
+
+	weeks := make([]int, 0, len(byWeek))
+	for w := range byWeek {
+		weeks = append(weeks, w)
+	}
+	sort.Ints(weeks)
+
+	var rows []store.Digest
+	for _, w := range weeks {
+		rows = append(rows, weekRow(m.PatternID, w, byWeek[w], flags[w], src, c))
+		c.Written++
+	}
+	return rows
+}
+
+func performed(exs []digest.Exposure, c *Counts) []digest.Exposure {
+	// One flat list, oldest first. A drop is judged exposure-to-exposure,
+	// not week-to-week: 5kg on Monday and 2.5kg on Thursday is a drop, and
+	// a week-to-week comparison cannot see it.
+	var all []digest.Exposure
+	for _, e := range exs {
+		if e.Swapped {
+			c.Swapped++
+			continue
+		}
+		if e.Skipped || len(e.Reps) == 0 {
+			c.Skipped++
+			continue
+		}
+		all = append(all, e)
+	}
+	// Stable, so two exposures on one day keep the order they were logged in.
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].Week != all[j].Week {
+			return all[i].Week < all[j].Week
+		}
+		return all[i].Day < all[j].Day
+	})
+	return all
+}
+
+// weekRow is the digest row for one movement in one week. exs is that week's
+// exposures, oldest first.
+func weekRow(id string, w int, exs []digest.Exposure, f weekFlags, src source, c *Counts) store.Digest {
+	last := exs[len(exs)-1]
+	if len(exs) > 1 {
+		c.Collapsed++
+	}
+
+	note := joinNotes(exs)
+	// ANY exposure in the week, not just the last one: a load that fell
+	// 10 to 5 on day 1 and held at 5 on day 4 still dropped.
+	dropped := f.dropped
+	if dropped {
+		c.Dropped++
+	}
+
+	// Pain is asked of the whole week's notes and asked regardless of
+	// what the load did. It is a flag for a human read, not a ruling.
+	painFlag, site := classify.Pain(note)
+	if painFlag {
+		where := site
+		if where == "" {
+			where = "site not named"
+		}
+		c.Pains = append(c.Pains,
+			fmt.Sprintf("week %d d%d  %-26s %-14s %s", w, last.Day, id, where, firstLine(note)))
+	}
+
+	diff, incomplete := outcome(last, c)
+	impl, outgrown := storedImplement(id, w, last, src.gym, c)
+
+	day := last.Day
+	return store.Digest{
+		Week:               w,
+		MovementID:         id,
+		Day:                &day,
+		CarriedLoadKg:      last.WeightKg,
+		Implement:          nilIfEmpty(impl),
+		TopLoadKg:          topLoad(exs, last.Implement),
+		ImplementOutgrown:  outgrown,
+		Incomplete:         incomplete,
+		Reps:               last.Reps,
+		Difficulty:         nilIfEmpty(diff),
+		Note:               nilIfEmpty(note),
+		PrescribedWeightKg: last.Prescribed,
+		PrescribedReps:     nilIfEmpty(prescribedReps(src.plans, w, last.Day, id)),
+		Dropped:            dropped,
+		Later:              f.later,
+		PainFlag:           painFlag,
+		PainSite:           nilIfEmpty(site),
+		RepSlope:           classify.Slope(last.Reps),
+		Exposures:          len(exs),
+		// 3: rows carry the implement. 4: and the outcome. 5: and off-plan.
+		// 6: and whether it came later in the session.
+		DigestVersion: 6,
+		// Marked when the exposure whose load the row carries was
+		// off-plan. Off-plan work is history like any other: in week 2
+		// an unplanned lateral raise carried the shoulder-pain note.
+		OffPlan: last.OffPlan,
+	}
+}
+
+func outcome(last digest.Exposure, c *Counts) (diff string, incomplete bool) {
+	diff = last.Difficulty
+	incomplete = last.Incomplete
+	if diff == "couldn't complete" {
+		// An outcome wearing a difficulty. The CHECK on this column
+		// only knows easy/moderate/hard, so the outcome is kept in
+		// `incomplete` instead, where the reduction check can see it.
+		c.OutcomeInDifficulty++
+		diff = ""
+		incomplete = true
+	}
+	return diff, incomplete
+}
+
+func storedImplement(id string, w int, last digest.Exposure, gym model.GymProfile, c *Counts) (impl string, outgrown bool) {
+	// The implement of the LAST exposure, because that is the exposure
+	// whose load the row carries -- an earlier session's implement would
+	// describe a different number.
+	//
+	// History is read in today's library, not the one the week was
+	// logged under. The library evolves, and a line naming an implement
+	// the movement can no longer use would tell the agent to keep
+	// something the validator refuses.
+	impl = last.Implement
+	if impl != "" {
+		if _, ok := gym.Implements[impl]; !ok {
+			c.UnknownImplements[impl]++
+			impl = ""
+		} else if legal := gym.Movements[id]; len(legal) > 0 && !slices.Contains(legal, impl) {
+			c.Outgrown[fmt.Sprintf("w%d %s@%s", w, id, impl)]++
+			impl = ""
+			outgrown = true
+		}
+	}
+	if impl != "" {
+		c.WithImplement++
+	}
+	return impl, outgrown
 }
 
 // weekFlags is what comparing a week's exposures to the ones before them found.
