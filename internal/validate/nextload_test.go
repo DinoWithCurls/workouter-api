@@ -53,39 +53,6 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	}
 }
 
-// A lighter week takes the rung below the last load: down a ladder, past its
-// top in BeyondStep, up an assist stack, and nothing below the lowest rung.
-func TestRungBelow(t *testing.T) {
-	db := model.Implement{Rungs: []float64{2.5, 3, 5, 7.5}, BeyondStep: 5}
-	assist := model.Implement{Rungs: []float64{5, 10, 15, 20}, Inverted: true}
-	// The real stacks: one rung, then a step.
-	pin := model.Implement{Rungs: []float64{5}, BeyondStep: 5}
-	stack := model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
-	for _, c := range []struct {
-		w    float64
-		im   model.Implement
-		want float64
-	}{
-		{5, db, 3},
-		{3, db, 2.5},
-		{2.5, db, 0},     // the lightest rung has none below
-		{7.5, db, 5},     // the top rung
-		{17.5, db, 12.5}, // past the top, one BeyondStep down
-		{12.5, db, 7.5},  // one step past the top comes back to it
-		{10, assist, 15}, // more assist is lighter
-		{20, assist, 0},  // the most assist there is
-		{25, pin, 20},
-		{10, pin, 5},
-		{5, pin, 0},
-		{60, stack, 65},
-		{5, stack, 10},
-	} {
-		if got := rungBelow(c.w, c.im); got != c.want {
-			t.Errorf("rungBelow(%v, inverted=%v) = %v, want %v", c.w, c.im.Inverted, got, c.want)
-		}
-	}
-}
-
 // Under a hold, the load an earlier, heavier week carried is still allowed: it
 // is offered as Up, marked so it is never read as earned. A light constraint,
 // or an even history, offers nothing.

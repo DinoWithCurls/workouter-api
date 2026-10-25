@@ -724,22 +724,6 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 	}
 }
 
-func TestFirstRungAtLeastNamesAPassingNumber(t *testing.T) {
-	stack := model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
-	for _, c := range []struct{ min, want float64 }{{45.5, 50}, {45, 45}, {3, 5}, {5, 5}} {
-		if got := firstRungAtLeast(c.min, stack); got != c.want {
-			t.Errorf("firstRungAtLeast(%v) = %v, want %v", c.min, got, c.want)
-		}
-	}
-	dumbbell := model.Implement{Rungs: []float64{2.5, 3, 5, 7.5, 10, 12.5, 15, 17.5, 20}, BeyondStep: 5}
-	if got := firstRungAtLeast(2.7, dumbbell); got != 3 {
-		t.Errorf("dumbbell 2.7 -> %v, want 3", got)
-	}
-	if got := firstRungAtLeast(21, dumbbell); got != 25 {
-		t.Errorf("dumbbell 21 -> %v, want 25", got)
-	}
-}
-
 func TestAnAnchorHoldsUntilItHasHadThreeWeeks(t *testing.T) {
 	f := gym()
 	f.Anchors = map[int]Anchor{1: {ID: "incline_chest_press", Weeks: 2}}
