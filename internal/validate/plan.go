@@ -224,7 +224,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 // warning cannot disagree.
 func OpenWith(day, week int, f Facts) (Anchor, bool) {
 	a, ok := f.Anchors[day]
-	if !ok || a.Weeks >= AnchorHoldWeeks || f.Excluded[a.ID] || blocked(a.ID, week, f) {
+	if !ok || a.Weeks >= AnchorHoldWeeks || f.Excluded[a.ID] || len(BlockedBy(a.ID, week, f.Constraints)) > 0 {
 		return Anchor{}, false
 	}
 	return a, true

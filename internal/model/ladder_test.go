@@ -1,4 +1,4 @@
-package validate
+package model_test
 
 import (
 	"testing"
@@ -6,8 +6,8 @@ import (
 	"workouter-api/internal/model"
 )
 
-// The ladders the walks below are checked on. Every comparison in a walk has a
-// row on each side of it: 1e-10 is within the walk's epsilon, 1e-7 is outside.
+// The ladders the methods below are checked on. Every comparison in a method has
+// a row on each side of it: 1e-10 is within its epsilon, 1e-7 is outside.
 var (
 	dumbbell      = model.Implement{Rungs: []float64{2.5, 3, 5, 7.5, 10, 12.5, 15, 17.5, 20}, BeyondStep: 5}
 	shortDumbbell = model.Implement{Rungs: []float64{2.5, 3, 5, 7.5}, BeyondStep: 5}
@@ -20,7 +20,7 @@ var (
 	emptyStep     = model.Implement{BeyondStep: 5}
 )
 
-func TestOnLadder(t *testing.T) {
+func TestOn(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		im   model.Implement
@@ -77,13 +77,13 @@ func TestOnLadder(t *testing.T) {
 		{"inverted stack between", invStack, 12.5, false},
 		{"inverted stack step plus outside eps", invStack, 10 + 1e-7, false},
 	} {
-		if got := onLadder(c.w, c.im); got != c.want {
+		if got := c.im.On(c.w); got != c.want {
 			t.Errorf("%s: w=%v got %v, want %v", c.name, c.w, got, c.want)
 		}
 	}
 }
 
-func TestHasRungZero(t *testing.T) {
+func TestOnZero(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		im   model.Implement
@@ -96,13 +96,13 @@ func TestHasRungZero(t *testing.T) {
 		{"no rungs", empty, false},
 		{"a step and no rungs", emptyStep, false},
 	} {
-		if got := hasRung(c.im, 0); got != c.want {
+		if got := c.im.On(0); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
-func TestNextRung(t *testing.T) {
+func TestNext(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		im   model.Implement
@@ -163,7 +163,7 @@ func TestNextRung(t *testing.T) {
 		{"inverted: a zero rung is not a next", model.Implement{Rungs: []float64{0, 10}, Inverted: true}, 10, 0},
 		{"inverted: no rungs", model.Implement{Inverted: true}, 10, 0},
 	} {
-		if got := nextRung(c.w, c.im); got != c.want {
+		if got := c.im.Next(c.w); got != c.want {
 			t.Errorf("%s: w=%v inverted=%v got %v, want %v", c.name, c.w, c.im.Inverted, got, c.want)
 		}
 	}
@@ -171,7 +171,7 @@ func TestNextRung(t *testing.T) {
 
 // A lighter week takes the rung below the last load: down a ladder, past its
 // top in BeyondStep, up an assist stack, and nothing below the lowest rung.
-func TestRungBelow(t *testing.T) {
+func TestBelow(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		im   model.Implement
@@ -226,13 +226,13 @@ func TestRungBelow(t *testing.T) {
 		{"inverted stack: below the rung", invStack, 3, 5},
 		{"inverted: a step and no rungs", model.Implement{BeyondStep: 5, Inverted: true}, 10, 0},
 	} {
-		if got := rungBelow(c.w, c.im); got != c.want {
+		if got := c.im.Below(c.w); got != c.want {
 			t.Errorf("%s: w=%v inverted=%v got %v, want %v", c.name, c.w, c.im.Inverted, got, c.want)
 		}
 	}
 }
 
-func TestFirstRungAtLeast(t *testing.T) {
+func TestAtLeast(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		im   model.Implement
@@ -279,21 +279,13 @@ func TestFirstRungAtLeast(t *testing.T) {
 		{"a step and no rungs: on the grid plus within eps", emptyStep, 10 + 1e-10, 10},
 		{"a step and no rungs: on the grid plus outside eps", emptyStep, 10 + 1e-7, 15},
 	} {
-		if got := firstRungAtLeast(c.min, c.im); got != c.want {
+		if got := c.im.AtLeast(c.min); got != c.want {
 			t.Errorf("%s: min=%v got %v, want %v", c.name, c.min, got, c.want)
 		}
 	}
 }
 
-// steps is how many rungs heavier to is than from, as the step check counts them.
-func steps(from, to float64, im model.Implement) int {
-	if im.Inverted {
-		from, to = to, from
-	}
-	return stepsBetween(from, to, im)
-}
-
-func TestStepsBetween(t *testing.T) {
+func TestSteps(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		im       model.Implement
@@ -364,7 +356,7 @@ func TestStepsBetween(t *testing.T) {
 		{"inverted stack: to the rung", invStack, 10, 5, 1},
 		{"inverted stack: lighter", invStack, 5, 10, 0},
 	} {
-		if got := steps(c.from, c.to, c.im); got != c.want {
+		if got := c.im.Steps(c.from, c.to); got != c.want {
 			t.Errorf("%s: %v -> %v inverted=%v got %d, want %d", c.name, c.from, c.to, c.im.Inverted, got, c.want)
 		}
 	}
