@@ -70,7 +70,7 @@ func TestADryRunStoresNothingAndSaysWhatIsWrong(t *testing.T) {
 	m, srv := withCheck(t, &asked)
 	c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan?dryRun=true", "", pasted)
 	if c != 200 || out["stored"] != nil {
-		t.Fatalf("dry run: status %d, stored %v, want 200 and no stored", c, out["stored"])
+		t.Fatalf("dry run: status %d %v, want 200 and no stored", c, out)
 	}
 	fs := out["findings"].([]any)
 	if len(fs) != 1 {

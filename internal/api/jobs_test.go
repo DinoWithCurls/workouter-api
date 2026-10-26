@@ -95,7 +95,7 @@ func TestAskingForDaysAnOpenJobHasGetsThatJob(t *testing.T) {
 	id := body["id"].(string)
 	<-p.runs
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 200 || body["id"] != id {
-		t.Errorf("a day the open job has: status %d, id %v, want 200 and %s", c, body["id"], id)
+		t.Errorf("a day the open job has: status %d %v, want 200 and id %s", c, body, id)
 	}
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[3]}`); c != 409 || body["code"] != "job_open" {
 		t.Errorf("a day it does not: status %d %v, want 409 job_open", c, body)
@@ -240,7 +240,7 @@ func TestAWeekThatHasStartedKeepsItsKind(t *testing.T) {
 	// A backtest writes nothing, so it may name a kind even for a real week.
 	m.docs[key(5, "plan")] = doc{`{"week":5,"phase":"build","days":[]}`, "migrated"}
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1],"backtest":true,"phase":"ease"}`); c != 202 || body["phase"] != "ease" {
-		t.Errorf("a backtest with a kind: status %d, phase %v, want 202 and ease", c, body["phase"])
+		t.Errorf("a backtest with a kind: status %d %v, want 202 and phase ease", c, body)
 	}
 }
 
