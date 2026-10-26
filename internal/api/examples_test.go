@@ -134,7 +134,7 @@ func matches(t *testing.T, name string, served any) {
 	var v any
 	json.Unmarshal(raw, &v)
 	for _, d := range diff("", shape(example(t, name)), shape(v)) {
-		t.Errorf("%s: %s", name, d)
+		t.Errorf("%s: served shape differs, want the example's: %s", name, d)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 	// The example day log is a valid PUT body, and what GET serves back.
 	c, body, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", exampleBody(t, "day-log.json"))
 	if c != 200 {
-		t.Fatalf("PUT the example day log: %d %v", c, body)
+		t.Fatalf("PUT the example day log: status %d, body %v, want 200", c, body)
 	}
 	matches(t, "day-log-stored.json", body)
 	_, body, _ = call(t, srv, "GET", "/v1/weeks/8/days/1/log", "", "")

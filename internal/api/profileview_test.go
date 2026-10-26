@@ -35,36 +35,46 @@ func TestNameMovementsReplacesWholeIdsInProse(t *testing.T) {
 		"unknown_id stays":                "unknown_id stays",
 		"leg_press-ish":                   "Leg Press-ish",
 	} {
-		got, _ := view(t, `{"a":`+quote(in)+`}`)
-		if g := got.(map[string]any)["a"]; g != want {
-			t.Errorf("%q: got %q, want %q", in, g, want)
-		}
+		t.Run(in, func(t *testing.T) {
+			got, _ := view(t, `{"a":`+quote(in)+`}`)
+			if g := got.(map[string]any)["a"]; g != want {
+				t.Errorf("got %q, want %q", g, want)
+			}
+		})
 	}
 }
 
 func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
 
-func TestNameMovementsKeepsAnExactIdAndKeys(t *testing.T) {
-	got, names := view(t, `{"leg_press":"leg_press","list":["rear_delt_fly","x rear_delt_fly"]}`)
-	want := map[string]any{"leg_press": "leg_press", "list": []any{"rear_delt_fly", "x Rear Delt Fly"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if !reflect.DeepEqual(names, map[string]string{"leg_press": "Leg Press", "rear_delt_fly": "Rear Delt Fly"}) {
-		t.Errorf("an exact id was not named: %v", names)
-	}
-}
-
-func TestNameMovementsKeepsTheShapeAndOtherValues(t *testing.T) {
-	doc := `{"n":1.5,"b":false,"z":null,"unknown":{"deeper":[{"k":[1,"s",true,null]}]},"e":{},"l":[]}`
-	got, names := view(t, doc)
-	var want any
-	json.Unmarshal([]byte(doc), &want)
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if names == nil || len(names) != 0 {
-		t.Errorf("no ids should give an empty map, got %#v", names)
+// The ids of a document are named only in its prose, and nothing else about it moves.
+func TestNameMovementsKeepsWhatIsNotProse(t *testing.T) {
+	const plain = `{"n":1.5,"b":false,"z":null,"unknown":{"deeper":[{"k":[1,"s",true,null]}]},"e":{},"l":[]}`
+	for _, c := range []struct {
+		name, doc, want string
+		names           map[string]string
+	}{
+		{"an exact id and keys", `{"leg_press":"leg_press","list":["rear_delt_fly","x rear_delt_fly"]}`,
+			`{"leg_press":"leg_press","list":["rear_delt_fly","x Rear Delt Fly"]}`,
+			map[string]string{"leg_press": "Leg Press", "rear_delt_fly": "Rear Delt Fly"}},
+		{"the shape and other values", plain, plain, map[string]string{}},
+		{"id fields",
+			`{"holds":[{"id":"hold-leg_press-2026-10-14","note":"no leg_press"}],` +
+				`"patternId":"x-rear_delt_fly","patternIds":["a-leg_press","rear_delt_fly"],"said":"leg_press hurt"}`,
+			`{"holds":[{"id":"hold-leg_press-2026-10-14","note":"no Leg Press"}],` +
+				`"patternId":"x-rear_delt_fly","patternIds":["a-leg_press","rear_delt_fly"],"said":"Leg Press hurt"}`,
+			map[string]string{"leg_press": "Leg Press", "rear_delt_fly": "Rear Delt Fly"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, names := view(t, c.doc)
+			var want any
+			json.Unmarshal([]byte(c.want), &want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %v, want %v", got, want)
+			}
+			if !reflect.DeepEqual(names, c.names) {
+				t.Errorf("got names %v, want %v", names, c.names)
+			}
+		})
 	}
 }
 
@@ -80,25 +90,7 @@ func TestNameMovementsDoesNotChangeItsInput(t *testing.T) {
 	var v any
 	json.Unmarshal([]byte(`{"a":["leg_press today"]}`), &v)
 	nameMovements(v, viewNames)
-	if v.(map[string]any)["a"].([]any)[0] != "leg_press today" {
-		t.Error("the input was modified")
-	}
-}
-
-func TestNameMovementsKeepsIdFields(t *testing.T) {
-	doc := `{"holds":[{"id":"hold-leg_press-2026-10-14","note":"no leg_press"}],` +
-		`"patternId":"x-rear_delt_fly","patternIds":["a-leg_press","rear_delt_fly"],"said":"leg_press hurt"}`
-	got, names := view(t, doc)
-	want := map[string]any{
-		"holds":      []any{map[string]any{"id": "hold-leg_press-2026-10-14", "note": "no Leg Press"}},
-		"patternId":  "x-rear_delt_fly",
-		"patternIds": []any{"a-leg_press", "rear_delt_fly"},
-		"said":       "Leg Press hurt",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if !reflect.DeepEqual(names, map[string]string{"leg_press": "Leg Press", "rear_delt_fly": "Rear Delt Fly"}) {
-		t.Errorf("names: %v", names)
+	if got := v.(map[string]any)["a"].([]any)[0]; got != "leg_press today" {
+		t.Errorf("the input was modified: got %v, want %q", got, "leg_press today")
 	}
 }

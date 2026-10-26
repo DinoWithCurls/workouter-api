@@ -73,13 +73,13 @@ func TestV1IsOpenOnlyBeforeAnyTokenExists(t *testing.T) {
 		t.Errorf("the right token: %d, want 200", c)
 	}
 	if c, _, _ := call(t, srv, "GET", "/healthz", "", ""); c != 200 {
-		t.Errorf("healthz needs no token: %d", c)
+		t.Errorf("healthz needs no token: status %d, want 200", c)
 	}
 	// The Authorization header must be a Bearer one.
 	req, _ := http.NewRequest("GET", srv.URL+"/v1/library", nil)
 	req.Header.Set("Authorization", "tok-phone")
 	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 401 {
-		t.Errorf("a token without Bearer: %v %v", res, err)
+		t.Errorf("a token without Bearer: got %v, err %v, want status 401", res, err)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestARevokedTokenFailsOnTheNextRequestAndNeverReopensV1(t *testing.T) {
 	m.mint("tok-tablet", "tablet")
 	for _, tok := range []string{"tok-phone", "tok-tablet"} {
 		if c, _, _ := get(t, srv, tok); c != 200 {
-			t.Fatalf("%s before revoke: %d", tok, c)
+			t.Fatalf("%s before revoke: status %d, want 200", tok, c)
 		}
 	}
 	m.revoke("tok-phone")
@@ -97,7 +97,7 @@ func TestARevokedTokenFailsOnTheNextRequestAndNeverReopensV1(t *testing.T) {
 		t.Errorf("revoked token: %d, want 401", c)
 	}
 	if c, _, _ := get(t, srv, "tok-tablet"); c != 200 {
-		t.Errorf("revoking one token stopped another: %d", c)
+		t.Errorf("revoking one token stopped another: status %d, want 200", c)
 	}
 	m.revoke("tok-tablet")
 	for _, tok := range []string{"", "tok-tablet"} {
@@ -113,18 +113,18 @@ func TestATokenIsHeldToItsRequestRate(t *testing.T) {
 	m.mint("tok-tablet", "tablet")
 	for i := 0; i < RequestBurst; i++ {
 		if c, _, _ := get(t, srv, "tok-phone"); c != 200 {
-			t.Fatalf("request %d of the burst: %d", i+1, c)
+			t.Fatalf("request %d of the burst: status %d, want 200", i+1, c)
 		}
 	}
 	c, h, body := get(t, srv, "tok-phone")
 	if c != 429 || body["code"] != "rate_limited" || body["error"] == "" {
-		t.Fatalf("past the burst: %d %v", c, body)
+		t.Fatalf("past the burst: status %d, body %v, want 429, code rate_limited and an error", c, body)
 	}
 	if h.Get("Retry-After") != "1" {
 		t.Errorf("Retry-After %q, want 1: one request refills in 0.2s", h.Get("Retry-After"))
 	}
 	if c, _, _ := get(t, srv, "tok-tablet"); c != 200 {
-		t.Errorf("another device is held by this one's limit: %d", c)
+		t.Errorf("another device is held by this one's limit: status %d, want 200", c)
 	}
 	clk.advance(time.Second)
 	for i := 0; i < RequestsPerSecond; i++ {
@@ -133,7 +133,7 @@ func TestATokenIsHeldToItsRequestRate(t *testing.T) {
 		}
 	}
 	if c, _, _ := get(t, srv, "tok-phone"); c != 429 {
-		t.Errorf("a second refills %d, not more: %d", RequestsPerSecond, c)
+		t.Errorf("a second refills %d, not more: status %d, want 429", RequestsPerSecond, c)
 	}
 }
 
@@ -146,7 +146,7 @@ func TestNewJobsHaveTheirOwnHourlyLimit(t *testing.T) {
 	}
 	for i := 0; i < JobsBurst; i++ {
 		if c, _ := post(); c == 429 {
-			t.Fatalf("job request %d of the burst was limited", i+1)
+			t.Fatalf("job request %d of the burst was limited: status 429, want any other", i+1)
 		}
 	}
 	c, h := post()
@@ -156,14 +156,14 @@ func TestNewJobsHaveTheirOwnHourlyLimit(t *testing.T) {
 	// The general limit is a different bucket: reading is still fine, and
 	// does not give a job back.
 	if c, _, _ := get(t, srv, "tok-phone"); c != 200 {
-		t.Errorf("a read while jobs are limited: %d", c)
+		t.Errorf("a read while jobs are limited: status %d, want 200", c)
 	}
 	if c, _ := post(); c != 429 {
-		t.Errorf("a read refilled the jobs bucket: %d", c)
+		t.Errorf("a read refilled the jobs bucket: status %d, want 429", c)
 	}
 	clk.advance(time.Hour / JobsPerHour)
 	if c, _ := post(); c == 429 {
-		t.Error("a job request after the refill interval was still limited")
+		t.Error("a job request after the refill interval was still limited: got status 429, want any other")
 	}
 }
 
@@ -171,7 +171,7 @@ func TestOpenLocalV1IsNotHeldToTheDeviceLimits(t *testing.T) {
 	_, _, srv, _ := setupWith(t, "", withClock(newClock()))
 	for i := 0; i < 2*RequestBurst; i++ {
 		if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`); c == 429 {
-			t.Fatalf("request %d with no token was limited", i+1)
+			t.Fatalf("request %d with no token was limited: status 429, want any other", i+1)
 		}
 	}
 }
@@ -210,7 +210,7 @@ func TestGoodRequestsAreNotFailures(t *testing.T) {
 	for i := 0; i < 5*BadAuthBurst; i++ {
 		clk.advance(time.Second)
 		if c, _, _ := get(t, srv, "tok-phone"); c != 200 {
-			t.Fatalf("good request %d: %d", i, c)
+			t.Fatalf("good request %d: status %d, want 200", i, c)
 		}
 	}
 }
@@ -225,7 +225,7 @@ func TestForwardedForCountsOnlyWhenTrusted(t *testing.T) {
 		for i := 0; i < BadAuthBurst; i++ {
 			// The first hop is whatever the caller wrote; it changes every time.
 			if c := fail(srv, fmt.Sprintf("9.9.9.%d, 2.2.2.2", i)); c != 401 {
-				t.Fatalf("failure %d: %d", i, c)
+				t.Fatalf("failure %d: status %d, want 401", i, c)
 			}
 		}
 		if c := fail(srv, "1.1.1.1, 2.2.2.2"); c != 429 {
@@ -248,28 +248,31 @@ func TestForwardedForCountsOnlyWhenTrusted(t *testing.T) {
 
 func TestClientIP(t *testing.T) {
 	for _, c := range []struct {
+		name  string
 		trust bool
 		xff   []string
 		want  string
 	}{
-		{false, nil, "10.0.0.5"},
-		{false, []string{"1.2.3.4"}, "10.0.0.5"},
-		{true, nil, "10.0.0.5"},
-		{true, []string{"1.2.3.4"}, "1.2.3.4"},
-		{true, []string{"1.2.3.4, 5.6.7.8"}, "5.6.7.8"},
-		{true, []string{"1.2.3.4", "5.6.7.8"}, "5.6.7.8"},
-		{true, []string{"1.1.1.1, 2.2.2.2, 3.3.3.3"}, "3.3.3.3"},
-		{true, []string{" 2001:db8::1 "}, "2001:db8::1"},
-		{true, []string{"1.2.3.4, not-an-ip"}, "10.0.0.5"},
+		{"untrusted, no header", false, nil, "10.0.0.5"},
+		{"untrusted, header ignored", false, []string{"1.2.3.4"}, "10.0.0.5"},
+		{"trusted, no header", true, nil, "10.0.0.5"},
+		{"trusted, one hop", true, []string{"1.2.3.4"}, "1.2.3.4"},
+		{"trusted, last of two hops", true, []string{"1.2.3.4, 5.6.7.8"}, "5.6.7.8"},
+		{"trusted, last of two headers", true, []string{"1.2.3.4", "5.6.7.8"}, "5.6.7.8"},
+		{"trusted, last of three hops", true, []string{"1.1.1.1, 2.2.2.2, 3.3.3.3"}, "3.3.3.3"},
+		{"trusted, spaces around an IPv6 hop", true, []string{" 2001:db8::1 "}, "2001:db8::1"},
+		{"trusted, last hop not an IP", true, []string{"1.2.3.4, not-an-ip"}, "10.0.0.5"},
 	} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.RemoteAddr = "10.0.0.5:4321"
-		for _, v := range c.xff {
-			r.Header.Add("X-Forwarded-For", v)
-		}
-		if got := clientIP(r, c.trust); got != c.want {
-			t.Errorf("trust=%v xff=%q: %q, want %q", c.trust, c.xff, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.RemoteAddr = "10.0.0.5:4321"
+			for _, v := range c.xff {
+				r.Header.Add("X-Forwarded-For", v)
+			}
+			if got := clientIP(r, c.trust); got != c.want {
+				t.Errorf("clientIP(trust=%v, xff=%q) = %q, want %q", c.trust, c.xff, got, c.want)
+			}
+		})
 	}
 }
 
@@ -332,7 +335,7 @@ func TestOneLogLinePerRequestWithoutSecrets(t *testing.T) {
 		{Method: "GET", Route: "/healthz", Token: "", Status: 200},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("%d request lines for %d requests:\n%s", len(got), len(want), buf.String())
+		t.Fatalf("got %d request lines, want %d:\n%s", len(got), len(want), buf.String())
 	}
 	for i, w := range want {
 		g := got[i]
@@ -342,7 +345,7 @@ func TestOneLogLinePerRequestWithoutSecrets(t *testing.T) {
 	}
 	for _, secret := range []string{"tok-secret-value", "wrong-token-value", "Authorization", "Bearer", "profile-body", "/weeks/7"} {
 		if strings.Contains(buf.String(), secret) {
-			t.Errorf("the log carries %q:\n%s", secret, buf.String())
+			t.Errorf("the log carries a secret: want no %q in:\n%s", secret, buf.String())
 		}
 	}
 }

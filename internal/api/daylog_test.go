@@ -39,11 +39,11 @@ func TestADayLogRoundTrips(t *testing.T) {
 	m.docs[key(8, "plan")] = doc{plan8, "generated"}
 
 	if c, out, _ := call(t, srv, "GET", "/v1/weeks/8/days/1/log", "", ""); c != 404 || out["code"] != "not_found" {
-		t.Errorf("before: %d %v", c, out)
+		t.Errorf("before: status %d, body %v, want 404 not_found", c, out)
 	}
 	c, out, h := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", day1)
 	if c != 200 || out["changed"] != true || h.Get("ETag") == "" || *ingested != 1 {
-		t.Fatalf("put: %d %v etag %q ingested %d", c, out, h.Get("ETag"), *ingested)
+		t.Fatalf("put: status %d, body %v, etag %q, ingested %d, want 200, changed true, an ETag and 1 ingest", c, out, h.Get("ETag"), *ingested)
 	}
 	tag := h.Get("ETag")
 
@@ -51,36 +51,36 @@ func TestADayLogRoundTrips(t *testing.T) {
 	var stored model.LogDay
 	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
 	if e := stored.Exercises; len(e) != 2 || e[0].SlotID != "s1" || e[0].Outcome != "completed" || e[0].Unplanned || !e[1].Unplanned || e[1].SlotID != "" {
-		t.Errorf("stored: %+v", stored)
+		t.Errorf("stored: got %+v, want s1 completed in its slot, then an off-plan entry with no slot", stored)
 	}
 
 	c, out, h = call(t, srv, "GET", "/v1/weeks/8/days/1/log", "", "")
 	if c != 200 || h.Get("ETag") != tag {
-		t.Fatalf("get: %d etag %q want %q", c, h.Get("ETag"), tag)
+		t.Fatalf("get: status %d, etag %q, want 200 and etag %q", c, h.Get("ETag"), tag)
 	}
 	entries := out["entries"].([]any)
 	if e := entries[0].(map[string]any); e["slotId"] != "s1" || e["outcome"] != "completed" {
-		t.Errorf("entry 0: %v", e)
+		t.Errorf("entry 0: got %v, want slotId s1 and outcome completed", e)
 	}
 	if e := entries[1].(map[string]any); e["slotId"] != nil {
-		t.Errorf("entry 1 should be off-plan: %v", e)
+		t.Errorf("entry 1 should be off-plan: got %v, want slotId nil", e)
 	}
 
 	// A retry of the same request: no ETag needed, nothing re-ingested.
 	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", day1); c != 200 || out["changed"] != false || *ingested != 1 {
-		t.Errorf("retry: %d %v ingested %d", c, out, *ingested)
+		t.Errorf("retry: status %d, body %v, ingested %d, want 200, changed false and 1 ingest", c, out, *ingested)
 	}
 
 	changed := strings.Replace(day1, `"reps":9`, `"reps":10`, 1)
 	if c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", changed); c != 428 || out["code"] != "if_match_required" {
-		t.Errorf("blind replace: %d %v", c, out)
+		t.Errorf("blind replace: status %d, body %v, want 428 if_match_required", c, out)
 	}
 	if c, out, _ := callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", changed, map[string]string{"If-Match": `"old"`}); c != 412 || out["code"] != "stale" {
-		t.Errorf("stale replace: %d %v", c, out)
+		t.Errorf("stale replace: status %d, body %v, want 412 stale", c, out)
 	}
 	c, _, h = callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", changed, map[string]string{"If-Match": tag})
 	if c != 200 || h.Get("ETag") == tag || *ingested != 2 {
-		t.Errorf("replace: %d etag %q ingested %d", c, h.Get("ETag"), *ingested)
+		t.Errorf("replace: status %d, etag %q, ingested %d, want 200, a new ETag and 2 ingests", c, h.Get("ETag"), *ingested)
 	}
 }
 
@@ -104,33 +104,35 @@ func TestADayLogIsChecked(t *testing.T) {
 		"instead of no slot": entry(`{"slotId":null,"insteadOf":"s9","patternId":"cable_crunch","sets":[],"outcome":"completed"}`),
 		"swapped, with sets": entry(`{"slotId":"s1","patternId":"leg_press","sets":[{"weightKg":100,"reps":10}],"outcome":"completed"},{"slotId":null,"insteadOf":"s1","patternId":"cable_crunch","sets":[],"outcome":"completed"}`),
 	} {
-		c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", body)
-		if c != 400 || out["code"] != "invalid" {
-			t.Errorf("%s: %d %v", name, c, out)
-		}
+		t.Run(name, func(t *testing.T) {
+			c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", body)
+			if c != 400 || out["code"] != "invalid" {
+				t.Errorf("status %d, body %v, want 400 invalid", c, out)
+			}
+		})
 	}
 	// Two leg press slots: each can be logged, and an off-plan leg press too.
 	ok := entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":null,"patternId":"leg_press","sets":[{"weightKg":60,"reps":20}],"outcome":"completed"}`)
 	c, out, h := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", ok)
 	if c != 200 {
-		t.Errorf("valid day: %d %v", c, out)
+		t.Errorf("valid day: status %d, body %v, want 200", c, out)
 	}
 	// A slot swapped out may say it was skipped, or say nothing.
 	swapped := entry(`{"slotId":"s1","patternId":"leg_press","sets":[],"outcome":"skipped"},{"slotId":null,"insteadOf":"s1","patternId":"cable_crunch","sets":[{"weightKg":20,"reps":15}],"outcome":"completed"},{"slotId":null,"insteadOf":"s2","patternId":"leg_press","sets":[],"outcome":"skipped"}`)
 	if c, out, _ := callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", swapped, map[string]string{"If-Match": h.Get("ETag")}); c != 200 {
-		t.Errorf("swapped day: %d %v", c, out)
+		t.Errorf("swapped day: status %d, body %v, want 200", c, out)
 	}
 	var stored model.LogDay
 	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
 	if e := stored.Exercises; len(e) != 3 || e[1].InsteadOf != "s1" || !e[1].Unplanned || e[2].InsteadOf != "s2" || e[0].InsteadOf != "" {
-		t.Errorf("stored: %+v", stored.Exercises)
+		t.Errorf("stored: got %+v, want 3 entries, the second instead of s1 and off-plan, the third instead of s2, the first instead of nothing", stored.Exercises)
 	}
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/days/1/log", "", strings.Repeat(" ", maxDayBytes+1)); c != 413 {
 		t.Errorf("huge body: %d, want 413", c)
 	}
 	// A day with no plan takes only off-plan entries.
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/days/7/log", "", `{"day":7,"entries":[{"slotId":null,"patternId":"elliptical","sets":[],"outcome":"completed"}]}`); c != 200 {
-		t.Errorf("rest-day cardio: %d", c)
+		t.Errorf("rest-day cardio: status %d, want 200", c)
 	}
 }
 
@@ -194,6 +196,6 @@ func TestADayLoggedAgainstAReplacedPlanReadsAgainstTheNewOne(t *testing.T) {
 		t.Errorf("state %q, want done: every planned movement is logged", s)
 	}
 	if logged.Exercises[0].SlotID != "s1" {
-		t.Error("reading the log changed it")
+		t.Errorf("reading the log changed it: got slot %q, want s1", logged.Exercises[0].SlotID)
 	}
 }

@@ -18,7 +18,7 @@ func TestTheWeekComesFromTheSplitNotThePlan(t *testing.T) {
 	m.docs[key(8, "plan")] = doc{`{"week":8,"days":[{"dayNumber":2,"exercises":[{"slotId":"a","patternId":"lat_pulldown"}]}]}`, "generated"}
 	c, out, _ := call(t, srv, "GET", "/v1/weeks/8", "", "")
 	if c != 200 {
-		t.Fatalf("status %d: %v", c, out)
+		t.Fatalf("status %d, body %v, want 200", c, out)
 	}
 	days := out["days"].([]any)
 	if len(days) != 7 || out["phase"] != "deload" {
@@ -28,12 +28,12 @@ func TestTheWeekComesFromTheSplitNotThePlan(t *testing.T) {
 	for i, d := range days {
 		d := d.(map[string]any)
 		if d["plan"] != want[i] || d["offPlanAllowed"] != true || int(d["day"].(float64)) != i+1 {
-			t.Errorf("day %d: %v", i+1, d)
+			t.Errorf("day %d: got %v, want plan %s, offPlanAllowed true and day %d", i+1, d, want[i], i+1)
 		}
 	}
 	last := days[6].(map[string]any)
 	if last["type"] != "rest" || last["label"] != "Rest" {
-		t.Errorf("day 7: %v", last)
+		t.Errorf("day 7: got %v, want type rest and label Rest", last)
 	}
 }
 
@@ -69,7 +69,7 @@ func TestWeekStates(t *testing.T) {
 	// A job that names its days plans only those.
 	got = weekView(8, "build", sch, nil, nil, &planning{days: []int{6}, finished: map[int]bool{}}, nil)
 	if got.Days[3].Plan != "none" || got.Days[5].Plan != "planning" {
-		t.Errorf("named days: day 4 %s, day 6 %s", got.Days[3].Plan, got.Days[5].Plan)
+		t.Errorf("named days: day 4 plan %s, day 6 plan %s, want none and planning", got.Days[3].Plan, got.Days[5].Plan)
 	}
 }
 
@@ -99,10 +99,10 @@ func TestADayPlanCarriesItsSlots(t *testing.T) {
 	m.docs[key(8, "plan")] = doc{`{"week":8,"generatedAt":"2026-10-05T00:00:00Z","days":[{"dayNumber":1,"label":"Push","exercises":[{"slotId":"019a","patternId":"seated_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":25}]}]}`, "generated"}
 	c, out, _ := call(t, srv, "GET", "/v1/weeks/8/days/1/plan", "", "")
 	if c != 200 || out["source"] != "generated" || out["label"] != "Push" {
-		t.Fatalf("status %d: %v", c, out)
+		t.Fatalf("status %d, body %v, want 200, source generated and label Push", c, out)
 	}
 	if ex := out["exercises"].([]any)[0].(map[string]any); ex["slotId"] != "019a" {
-		t.Errorf("slot: %v", ex)
+		t.Errorf("slot: got %v, want slotId 019a", ex)
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/weeks/8/days/2/plan", "", ""); c != 404 {
 		t.Errorf("unplanned day: %d, want 404", c)
@@ -116,14 +116,21 @@ func TestLogStateGoesBySlot(t *testing.T) {
 	pd := model.PlanDay{Exercises: []model.PlanExercise{{SlotID: "s1", PatternID: "leg_press"}, {SlotID: "s2", PatternID: "leg_press"}}}
 	kg := 100.0
 	one := model.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{{WeightKg: &kg, Reps: 10}}}
-	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{one}}); got != "partial" {
-		t.Errorf("one of two slots: %s, want partial", got)
-	}
 	skipped := model.LogExercise{SlotID: "s2", PatternID: "leg_press", Outcome: "skipped", SetsLogged: []model.LoggedSet{}}
-	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{one, skipped}}); got != "done" {
-		t.Errorf("one done, one skipped: %s, want done", got)
-	}
-	if got := logState(pd, model.LogDay{Exercises: []model.LogExercise{{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{}}}}); got != "none" {
-		t.Errorf("an entry with nothing in it: %s, want none", got)
+	empty := model.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{}}
+	for _, c := range []struct {
+		name   string
+		logged []model.LogExercise
+		want   string
+	}{
+		{"one of two slots", []model.LogExercise{one}, "partial"},
+		{"one done, one skipped", []model.LogExercise{one, skipped}, "done"},
+		{"an entry with nothing in it", []model.LogExercise{empty}, "none"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := logState(pd, model.LogDay{Exercises: c.logged}); got != c.want {
+				t.Errorf("logState = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
