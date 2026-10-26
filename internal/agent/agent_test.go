@@ -128,65 +128,51 @@ func TestACleanDayIsOneTurnAndTheFactsComeFirst(t *testing.T) {
 	s, w := &script{replies: []any{calls("submit_day", good)}}, &week{}
 	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(got.Turns) != 1 || len(s.got) != 1 {
-		t.Fatalf("accepted=%v turns=%d calls=%d err=%v", got.Accepted, len(got.Turns), len(s.got), err)
+		t.Fatalf("accepted=%v turns=%d calls=%d err=%v, want accepted=true turns=1 calls=1 err=nil", got.Accepted, len(got.Turns), len(s.got), err)
 	}
 	req := s.got[0]
 	if req.Messages[0].Role != "system" || req.Messages[0].Content != "RULES" {
-		t.Errorf("system prompt is %+v", req.Messages[0])
+		t.Errorf("system prompt is %+v, want role system and content RULES", req.Messages[0])
 	}
 	if req.Messages[1].Role != "user" || !strings.HasPrefix(req.Messages[1].Content, "FACTS day 1") {
-		t.Errorf("the day's facts are not the first user message: %+v", req.Messages[1])
+		t.Errorf("the day's facts are not the first user message: got %+v, want a user message starting FACTS day 1", req.Messages[1])
 	}
 	if req.ToolChoice != "required" || req.MaxTokens <= 0 || req.MaxTokens > 2000 {
-		t.Errorf("tool_choice %q, max tokens %d", req.ToolChoice, req.MaxTokens)
+		t.Errorf("tool_choice %q, max tokens %d, want required and 1 to 2000", req.ToolChoice, req.MaxTokens)
 	}
 	if len(got.Day.Exercises) != 2 || got.Day.DayNumber != 1 || got.Day.Label != "Push" {
-		t.Errorf("stored day %+v", got.Day)
+		t.Errorf("stored day %+v, want 2 exercises, day 1, label Push", got.Day)
 	}
 }
 
-// A first week's exercises have no history to build on, so each says it is for
-// finding the load; code writes the note because submit_day has no field for it.
-func TestAFirstWeeksAcceptedDayCarriesTheFindingLoadNote(t *testing.T) {
-	s, w := &script{replies: []any{calls("submit_day", good)}}, &week{firstWeek: true}
-	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
-	if err != nil || !got.Accepted || len(got.Day.Exercises) != 2 {
-		t.Fatalf("accepted=%v exercises=%d err=%v", got.Accepted, len(got.Day.Exercises), err)
-	}
-	for _, e := range got.Day.Exercises {
-		if e.Notes != findingLoadNote {
-			t.Errorf("%s notes %q, want the finding-load note", e.PatternID, e.Notes)
-		}
-	}
-}
-
-func TestAWeekWithHistoryAddsNoNote(t *testing.T) {
-	s, w := &script{replies: []any{calls("submit_day", good)}}, &week{}
-	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
-	if err != nil || !got.Accepted {
-		t.Fatalf("accepted=%v err=%v", got.Accepted, err)
-	}
-	for _, e := range got.Day.Exercises {
-		if e.Notes != "" {
-			t.Errorf("%s notes %q, want none", e.PatternID, e.Notes)
-		}
-	}
-}
-
-func TestAFirstWeeksOwnNoteIsKept(t *testing.T) {
+func TestAnAcceptedDaysNotes(t *testing.T) {
 	own := `{"exercises":[
 	{"patternId":"incline_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":7.5,"implement":"dumbbell","notes":"x"},
 	{"patternId":"lat_pulldown","targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}]}`
-	s, w := &script{replies: []any{calls("submit_day", own)}}, &week{firstWeek: true}
-	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
-	if err != nil || !got.Accepted {
-		t.Fatalf("accepted=%v err=%v", got.Accepted, err)
-	}
-	if n := got.Day.Exercises[0].Notes; n != "x" {
-		t.Errorf("the model's note became %q", n)
-	}
-	if n := got.Day.Exercises[1].Notes; n != findingLoadNote {
-		t.Errorf("the empty note became %q", n)
+	for _, c := range []struct {
+		name      string
+		firstWeek bool
+		reply     string
+		wantNotes []string // per exercise, in order
+	}{
+		// A first week's exercises have no history to build on, so each says it is for
+		// finding the load; code writes the note because submit_day has no field for it.
+		{"a first week's day carries the finding-load note", true, good, []string{findingLoadNote, findingLoadNote}},
+		{"a week with history adds no note", false, good, []string{"", ""}},
+		{"a first week's own note is kept", true, own, []string{"x", findingLoadNote}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, w := &script{replies: []any{calls("submit_day", c.reply)}}, &week{firstWeek: c.firstWeek}
+			got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
+			if err != nil || !got.Accepted || len(got.Day.Exercises) != len(c.wantNotes) {
+				t.Fatalf("accepted=%v exercises=%d err=%v, want accepted=true exercises=%d err=nil", got.Accepted, len(got.Day.Exercises), err, len(c.wantNotes))
+			}
+			for i, e := range got.Day.Exercises {
+				if e.Notes != c.wantNotes[i] {
+					t.Errorf("%s notes %q, want %q", e.PatternID, e.Notes, c.wantNotes[i])
+				}
+			}
+		})
 	}
 }
 
@@ -200,23 +186,23 @@ func TestToolEnumsAreTheDaysCandidates(t *testing.T) {
 		names[tool.Function.Name] = string(tool.Function.Parameters)
 	}
 	if len(names) != 2 || names["get_history"] == "" || names["submit_day"] == "" {
-		t.Fatalf("tools offered: %v", names)
+		t.Fatalf("tools offered: %v, want get_history and submit_day with schemas", names)
 	}
 	for _, p := range []string{names["get_history"], names["submit_day"]} {
 		var v any
 		if err := json.Unmarshal([]byte(p), &v); err != nil {
-			t.Errorf("schema is not JSON: %v", err)
+			t.Errorf("schema is not JSON: got err %v, want valid JSON", err)
 		}
 	}
 	if !strings.Contains(names["submit_day"], `"enum":["incline_chest_press","lat_pulldown"]`) {
-		t.Errorf("movement enum is not the candidates: %s", names["submit_day"])
+		t.Errorf("movement enum is not the candidates: want %q in %s", `"enum":["incline_chest_press","lat_pulldown"]`, names["submit_day"])
 	}
 	// MOVEMENTS lists the ids already; the enum would be re-sent on every turn.
 	if strings.Contains(names["get_history"], "enum") {
-		t.Errorf("get_history repeats the movement list: %s", names["get_history"])
+		t.Errorf("get_history repeats the movement list: want no enum in %s", names["get_history"])
 	}
 	if !strings.Contains(names["submit_day"], `"enum":["dumbbell","pin_stack"]`) {
-		t.Errorf("implement enum is not the candidates': %s", names["submit_day"])
+		t.Errorf("implement enum is not the candidates': want %q in %s", `"enum":["dumbbell","pin_stack"]`, names["submit_day"])
 	}
 }
 
@@ -225,19 +211,19 @@ func TestARefusalNamesTheFixAndTheRetryCarriesTheCall(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", offRung), calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
 	}
 	if n := validate.Errors(got.Turns[0].Findings); n == 0 {
-		t.Fatal("37.5 on a 5kg pin stack was not refused")
+		t.Fatal("37.5 on a 5kg pin stack was not refused: want at least one error finding")
 	}
 	msgs := s.got[1].Messages
 	asst, tool := msgs[len(msgs)-2], msgs[len(msgs)-1]
 	if asst.Role != "assistant" || len(asst.ToolCalls) != 1 || asst.ToolCalls[0].ID != "call_submit_day" {
-		t.Errorf("the refused call is not echoed back: %+v", asst)
+		t.Errorf("the refused call is not echoed back: got %+v, want an assistant message with one call, call_submit_day", asst)
 	}
 	if tool.Role != "tool" || tool.ToolCallID != "call_submit_day" || !strings.HasPrefix(tool.Content, "refused") ||
 		!strings.Contains(tool.Content, "day 1 slot 2") {
-		t.Errorf("the refusal does not say where: %+v", tool)
+		t.Errorf("the refusal does not say where: got %+v, want a tool message for call_submit_day starting refused and saying day 1 slot 2", tool)
 	}
 }
 
@@ -251,17 +237,17 @@ func TestAThoughtIsRecordedAndNeverSentBack(t *testing.T) {
 	s := &script{replies: []any{first, calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
 	}
 	if got.Turns[0].Thought != secret || got.Turns[0].Reasoning == 0 || got.Turns[1].Thought != "" {
-		t.Errorf("turn thoughts: %q (%d tokens), %q", got.Turns[0].Thought, got.Turns[0].Reasoning, got.Turns[1].Thought)
+		t.Errorf("turn thoughts: %q (%d tokens), %q, want the secret with a token count, then none", got.Turns[0].Thought, got.Turns[0].Reasoning, got.Turns[1].Thought)
 	}
 	b, err := json.Marshal(s.got[1])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(b), secret) {
-		t.Errorf("the reasoning went back to the model:\n%s", b)
+		t.Errorf("the reasoning went back to the model: want no %q in:\n%s", secret, b)
 	}
 }
 
@@ -282,11 +268,11 @@ func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
 	}
 	back := s.got[1].Messages[len(s.got[1].Messages)-1].Content
 	if !strings.HasPrefix(back, "not stored yet") || !strings.Contains(back, "day 4") {
-		t.Errorf("the warning did not reach the model: %q", back)
+		t.Errorf("the warning did not reach the model: got %q, want prefix %q and \"day 4\" in it", back, "not stored yet")
 	}
 }
 
@@ -302,7 +288,7 @@ func TestAWarnedDayOnTheLastTurnIsKept(t *testing.T) {
 	a.MaxTurns = 1
 	got, err := a.Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(got.Turns) != 1 {
-		t.Fatalf("one turn: accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
+		t.Fatalf("one turn: accepted=%v turns=%d err=%v, want accepted=true turns=1 err=nil", got.Accepted, len(got.Turns), err)
 	}
 
 	s = &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
@@ -310,10 +296,10 @@ func TestAWarnedDayOnTheLastTurnIsKept(t *testing.T) {
 	a.MaxTurns = 2
 	got, err = a.Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(got.Turns) != 2 {
-		t.Fatalf("two turns: accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
+		t.Fatalf("two turns: accepted=%v turns=%d err=%v, want accepted=true turns=2 err=nil", got.Accepted, len(got.Turns), err)
 	}
 	if !strings.HasPrefix(got.Turns[0].Result, "not stored yet") {
-		t.Errorf("the first of two turns was not held for its warning: %q", got.Turns[0].Result)
+		t.Errorf("the first of two turns was not held for its warning: got %q, want prefix %q", got.Turns[0].Result, "not stored yet")
 	}
 }
 
@@ -329,14 +315,14 @@ func TestARefusalCarriesTheWarningsAndTheFixedDayPassesSilently(t *testing.T) {
 	a.Facts = f
 	got, err := a.Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
 	}
 	r := got.Turns[0].Result
 	if !strings.HasPrefix(r, "refused") || !strings.Contains(r, "day 1 slot 2") || !strings.Contains(r, "session budget") {
-		t.Errorf("the refusal does not carry the warning beside the fix: %q", r)
+		t.Errorf("the refusal does not carry the warning beside the fix: got %q, want prefix refused with \"day 1 slot 2\" and \"session budget\" in it", r)
 	}
 	if got.Turns[1].Result != "accepted" {
-		t.Errorf("a warning already shown came back: %q", got.Turns[1].Result)
+		t.Errorf("a warning already shown came back: got %q, want %q", got.Turns[1].Result, "accepted")
 	}
 }
 
@@ -354,13 +340,13 @@ func TestAfterTheWarningRoundANewCheckPassesSilently(t *testing.T) {
 	a.Facts = f
 	got, err := a.Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
 	}
 	if r := got.Turns[0].Result; !strings.Contains(r, "session budget") {
-		t.Errorf("first warning: %q", r)
+		t.Errorf("first warning: got %q, want \"session budget\" in it", r)
 	}
 	if got.Turns[1].Result != "accepted" {
-		t.Errorf("the copy should pass silently after the round: %q", got.Turns[1].Result)
+		t.Errorf("the copy should pass silently after the round: got %q, want %q", got.Turns[1].Result, "accepted")
 	}
 }
 
@@ -369,13 +355,13 @@ func TestTheWholeDayIsChecked(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", one), calls("submit_day", "{not json"), calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 3 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=3 err=nil", got.Accepted, len(s.got), err)
 	}
 	if r := got.Turns[0].Result; !strings.Contains(r, "has 1 exercises; this day holds 2") {
-		t.Errorf("a short day was not refused for its length: %q", r)
+		t.Errorf("a short day was not refused for its length: got %q, want \"has 1 exercises; this day holds 2\" in it", r)
 	}
 	if r := got.Turns[1].Result; !strings.HasPrefix(r, "refused: arguments are not valid JSON") {
-		t.Errorf("bad JSON: %q", r)
+		t.Errorf("bad JSON: got %q, want prefix \"refused: arguments are not valid JSON\"", r)
 	}
 }
 
@@ -389,17 +375,17 @@ func TestHistoryAndUnknownToolsAreAnsweredNotFatal(t *testing.T) {
 	}}
 	got, err := agentWith(s, w).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 4 {
-		t.Fatalf("accepted=%v calls=%d err=%v", got.Accepted, len(s.got), err)
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=4 err=nil", got.Accepted, len(s.got), err)
 	}
 	if got.Turns[0].Result != "HISTORY lat_pulldown 6" || w.histCalls != 1 {
-		t.Errorf("get_history returned %q", got.Turns[0].Result)
+		t.Errorf("get_history returned %q after %d lookups, want %q after 1", got.Turns[0].Result, w.histCalls, "HISTORY lat_pulldown 6")
 	}
 	if !strings.Contains(got.Turns[1].Result, `no tool "get_day_context"`) {
-		t.Errorf("an unknown tool: %q", got.Turns[1].Result)
+		t.Errorf("an unknown tool: got %q, want %q in it", got.Turns[1].Result, `no tool "get_day_context"`)
 	}
 	last := s.got[3].Messages[len(s.got[3].Messages)-1]
 	if last.Role != "user" || !strings.Contains(last.Content, "submit_day") {
-		t.Errorf("a turn with no tool call was not nudged: %+v", last)
+		t.Errorf("a turn with no tool call was not nudged: got %+v, want a user message naming submit_day", last)
 	}
 }
 
@@ -408,24 +394,24 @@ func TestAToolCallThatDidNotParseIsRetried(t *testing.T) {
 	s := &script{replies: []any{failed, calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(got.Turns) != 2 || got.Turns[0].Err == "" {
-		t.Fatalf("accepted=%v turns=%d err=%v", got.Accepted, len(got.Turns), err)
+		t.Fatalf("accepted=%v turns=%d err=%v, want accepted=true turns=2 err=nil and an error on the first turn", got.Accepted, len(got.Turns), err)
 	}
 	// Groq charges the failed call; the run must too, or the cap cannot see it.
 	f := got.Turns[0]
 	if f.Estimate == 0 || f.Usage.TotalTokens != f.Estimate {
-		t.Errorf("a failed call was not charged: estimate %d, charged %d", f.Estimate, f.Usage.TotalTokens)
+		t.Errorf("a failed call was not charged: estimate %d, charged %d, want a nonzero estimate, charged in full", f.Estimate, f.Usage.TotalTokens)
 	}
 	wrote := &groq.APIError{Status: 400, Body: `{"error":{"code":"tool_use_failed","failed_generation":"| # | Exercise | Load |"}}`}
 	s = &script{replies: []any{wrote, calls("submit_day", good)}}
 	a := agentWith(s, &week{})
 	got, _ = a.Plan(context.Background(), 1, nil)
 	if f := got.Turns[0]; f.Usage.CompletionTokens == 0 || a.Spent < f.Usage.TotalTokens+got.Turns[1].Usage.TotalTokens {
-		t.Errorf("what a failed call wrote was not charged: %+v, spent %d", f.Usage, a.Spent)
+		t.Errorf("what a failed call wrote was not charged: %+v, spent %d, want completion tokens and spent at least both turns' totals", f.Usage, a.Spent)
 	}
 	other := &groq.APIError{Status: 400, Body: `{"error":{"code":"invalid_request_error"}}`}
 	s = &script{replies: []any{other}}
 	if _, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil); err == nil || len(s.got) != 1 {
-		t.Errorf("any other 400 must end the day, not be retried: %d requests, err %v", len(s.got), err)
+		t.Errorf("any other 400 must end the day, not be retried: %d requests, err %v, want 1 request and an error", len(s.got), err)
 	}
 }
 
@@ -434,7 +420,7 @@ func TestTheCapStopsBeforeSending(t *testing.T) {
 	a := agentWith(s, &week{})
 	a.Cap = 1000
 	if _, err := a.Plan(context.Background(), 1, nil); !errors.Is(err, ErrCap) || len(s.got) != 0 {
-		t.Fatalf("sent %d requests past the cap (err %v)", len(s.got), err)
+		t.Fatalf("sent %d requests past the cap (err %v), want 0 requests and ErrCap", len(s.got), err)
 	}
 	// Spent carries across days, so a run's cap covers every day it plans.
 	s = &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
@@ -457,7 +443,7 @@ func TestTurnsAreCapped(t *testing.T) {
 	a := agentWith(s, &week{})
 	a.MaxTurns = 3
 	if _, err := a.Plan(context.Background(), 1, nil); err == nil || len(s.got) != 3 {
-		t.Fatalf("%d requests for a 3-turn cap (err %v)", len(s.got), err)
+		t.Fatalf("%d requests for a 3-turn cap (err %v), want 3 requests and an error", len(s.got), err)
 	}
 }
 
@@ -468,7 +454,7 @@ func TestOnlyThisDaysFindingsCount(t *testing.T) {
 		{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "8", TargetWeightKg: kgp(37.5), Implement: "pin_stack"},
 	}}}
 	if validate.Errors(validate.Days(bad, 5, facts())) == 0 {
-		t.Fatal("fixture: day 1 should fail on its own")
+		t.Fatal("fixture: day 1 should fail on its own: want at least one error finding")
 	}
 	day4 := `{"exercises":[
 		{"patternId":"incline_chest_press","targetSets":3,"targetReps":"8-10","targetWeightKg":5,"implement":"dumbbell"},
@@ -476,12 +462,12 @@ func TestOnlyThisDaysFindingsCount(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", day4), calls("submit_day", day4)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 4, bad)
 	if err != nil || !got.Accepted {
-		t.Fatalf("day 4 blamed for day 1: accepted=%v err=%v findings=%v", got.Accepted, err, got.Turns[0].Findings)
+		t.Fatalf("day 4 blamed for day 1: accepted=%v err=%v findings=%v, want accepted=true err=nil", got.Accepted, err, got.Turns[0].Findings)
 	}
 	for _, turn := range got.Turns {
 		for _, f := range turn.Findings {
 			if strings.HasPrefix(f.Where, "day 1") {
-				t.Errorf("day 1's finding shown to day 4: %v", f)
+				t.Errorf("day 1's finding shown to day 4: want none for day 1 in: %v", f)
 			}
 		}
 	}
@@ -502,25 +488,27 @@ func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
 		{"at the allowance", 2, []string{"dumbbell_fly"}, false},
 		{"over, but earlier days did it", 3, nil, false},
 	} {
-		w := &week{swapTotal: tc.total, swapDropped: tc.dropped, keep: []string{"dumbbell_fly", "lateral_raise", "cable_fly"}}
-		s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
-		got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
-		if tc.refused {
-			// The mock keeps answering the same; the repeat stops the run.
-			if err == nil || got.Accepted {
-				t.Errorf("%s: accepted=%v err=%v", tc.name, got.Accepted, err)
+		t.Run(tc.name, func(t *testing.T) {
+			w := &week{swapTotal: tc.total, swapDropped: tc.dropped, keep: []string{"dumbbell_fly", "lateral_raise", "cable_fly"}}
+			s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
+			got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
+			if tc.refused {
+				// The mock keeps answering the same; the repeat stops the run.
+				if err == nil || got.Accepted {
+					t.Errorf("accepted=%v err=%v, want not accepted and an error", got.Accepted, err)
+				}
+				want := "- day 2: drops dumbbell_fly, lateral_raise from last week's day 2; with the earlier days the week swaps 3, at most 2 beyond pain or a hold: keep last week's day 2: dumbbell_fly, lateral_raise, cable_fly"
+				if r := got.Turns[0].Result; !strings.Contains(r, want) {
+					t.Errorf("got %q, want %q in it", r, want)
+				}
+			} else if err != nil || !got.Accepted || len(s.got) != 1 {
+				t.Errorf("accepted=%v calls=%d err=%v, want accepted=true calls=1 err=nil", got.Accepted, len(s.got), err)
 			}
-			want := "- day 2: drops dumbbell_fly, lateral_raise from last week's day 2; with the earlier days the week swaps 3, at most 2 beyond pain or a hold: keep last week's day 2: dumbbell_fly, lateral_raise, cable_fly"
-			if r := got.Turns[0].Result; !strings.Contains(r, want) {
-				t.Errorf("%s: %q does not say %q", tc.name, r, want)
+			// The week asked about is the decided days plus the submitted one.
+			if len(w.swapDays) != 2 || w.swapDays[0].DayNumber != 1 || w.swapDays[1].DayNumber != 2 || len(w.swapDays[1].Exercises) != 2 {
+				t.Errorf("Swaps asked about %+v, want days 1 and 2, day 2 with 2 exercises", w.swapDays)
 			}
-		} else if err != nil || !got.Accepted || len(s.got) != 1 {
-			t.Errorf("%s: accepted=%v calls=%d err=%v", tc.name, got.Accepted, len(s.got), err)
-		}
-		// The week asked about is the decided days plus the submitted one.
-		if len(w.swapDays) != 2 || w.swapDays[0].DayNumber != 1 || w.swapDays[1].DayNumber != 2 || len(w.swapDays[1].Exercises) != 2 {
-			t.Errorf("%s: Swaps asked about %+v", tc.name, w.swapDays)
-		}
+		})
 	}
 }
 
@@ -529,7 +517,7 @@ func TestASwapsRefusalSaysHowManyToKeepWhenTheDayMayDropSome(t *testing.T) {
 	w := &week{swapTotal: 3, swapDropped: []string{"dumbbell_fly"}, keep: []string{"a", "b", "c", "d", "e"}, free: 2}
 	got, _ := agentWith(&script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}, w).Plan(context.Background(), 2, nil)
 	if want := "keep 3 of last week's day 2: a, b, c, d, e"; !strings.Contains(got.Turns[0].Result, want) {
-		t.Errorf("%q does not say %q", got.Turns[0].Result, want)
+		t.Errorf("got %q, want %q in it", got.Turns[0].Result, want)
 	}
 }
 
@@ -546,12 +534,14 @@ func TestTwoSwapsRefusalsStopTheDayOnlyWhenTheDropIsTheSame(t *testing.T) {
 		{"the same drop twice", [][]string{{"dumbbell_fly"}, {"dumbbell_fly"}}, true},
 		{"a drop that grows is another", [][]string{{"dumbbell_fly"}, {"dumbbell_fly", "lateral_raise"}, nil}, false},
 	} {
-		w := &week{swapTotal: 3, swapSeq: tc.seq, keep: []string{"dumbbell_fly", "lateral_raise"}}
-		s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good), calls("submit_day", good)}}
-		got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
-		if tc.stop != errors.Is(err, ErrNotConverged) || got.Accepted == tc.stop {
-			t.Errorf("%s: accepted=%v err=%v", tc.name, got.Accepted, err)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			w := &week{swapTotal: 3, swapSeq: tc.seq, keep: []string{"dumbbell_fly", "lateral_raise"}}
+			s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good), calls("submit_day", good)}}
+			got, err := agentWith(s, w).Plan(context.Background(), 2, earlier)
+			if tc.stop != errors.Is(err, ErrNotConverged) || got.Accepted == tc.stop {
+				t.Errorf("accepted=%v err=%v, want accepted=%v and ErrNotConverged=%v", got.Accepted, err, !tc.stop, tc.stop)
+			}
+		})
 	}
 }
 
@@ -594,7 +584,7 @@ func TestAPlanningRunReportsItsStepsInPlainWords(t *testing.T) {
 	for _, line := range got {
 		for _, leak := range []string{"lat_pulldown", "incline_chest_press", "37.5", "rung of", "pin_stack"} {
 			if strings.Contains(line, leak) {
-				t.Errorf("step %q carries %q, which is for the model", line, leak)
+				t.Errorf("step %q carries %q, which is for the model: want no %q", line, leak, leak)
 			}
 		}
 	}
@@ -603,7 +593,7 @@ func TestAPlanningRunReportsItsStepsInPlainWords(t *testing.T) {
 func TestADayWithNoTypeIsPlanningItsNumber(t *testing.T) {
 	got := steps(t, &week{label: "Day 3"}, calls("submit_day", good))
 	if len(got) < 1 || got[0] != "3: Planning Day 3" {
-		t.Errorf("steps: %v", got)
+		t.Errorf("steps: %v, want first line %q", got, "3: Planning Day 3")
 	}
 }
 
@@ -654,12 +644,14 @@ func TestARefusalNamesWhatBrokeInTwoPhrasesAndCountsTheRest(t *testing.T) {
 			"Checked the plan: the sets on Incline Chest Press are not valid. Fixing it."},
 		{"nothing to read", nil, "Checked the plan: it was not in the expected shape. Fixing it."},
 	} {
-		var got string
-		a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
-		a.refusedStep(3, pd, c.fs)
-		if got != c.want {
-			t.Errorf("%s:\n got  %s\n want %s", c.name, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			var got string
+			a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
+			a.refusedStep(3, pd, c.fs)
+			if got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
 	}
 }
 
@@ -668,7 +660,7 @@ func TestAcceptedStepCountsExercises(t *testing.T) {
 	a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
 	a.acceptedStep(2, model.PlanDay{Exercises: make([]model.PlanExercise, 1)})
 	if got != "Day 2 accepted: 1 exercise" {
-		t.Errorf("one exercise: %q", got)
+		t.Errorf("one exercise: got %q, want %q", got, "Day 2 accepted: 1 exercise")
 	}
 }
 
@@ -695,16 +687,16 @@ func TestEveryRefusingCheckHasAPhrase(t *testing.T) {
 	}
 	read("agent.go", regexp.MustCompile(`Severity: validate\.Error, Check: "([a-z-]+)"`))
 	if len(found) < 15 {
-		t.Fatalf("read only %d refusing checks from the source: %v", len(found), found)
+		t.Fatalf("read only %d refusing checks from the source, want at least 15: %v", len(found), found)
 	}
 	for id := range found {
 		if checkPhrase[id] == "" {
-			t.Errorf("check %q can refuse a day and has no phrase in checkPhrase", id)
+			t.Errorf("check %q can refuse a day and has no phrase: want an entry in checkPhrase", id)
 		}
 	}
 	for id := range checkPhrase {
 		if !found[id] {
-			t.Errorf("checkPhrase has %q, which no check refuses with", id)
+			t.Errorf("checkPhrase has %q, which no check refuses with: want a phrase only for checks that refuse", id)
 		}
 	}
 }

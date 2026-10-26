@@ -18,6 +18,6 @@ func TestOnlyTrainedWeeksAreLoaded(t *testing.T) {
 		t.Errorf("kept %+v, want week 6's plan and log", keep)
 	}
 	if !reflect.DeepEqual(untrained, []string{"week-7-plan.json"}) {
-		t.Errorf("untrained %v", untrained)
+		t.Errorf("untrained %v, want %v", untrained, []string{"week-7-plan.json"})
 	}
 }

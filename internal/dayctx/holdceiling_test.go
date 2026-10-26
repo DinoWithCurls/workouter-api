@@ -56,10 +56,12 @@ func TestLastCarriedReadsTheHoldCeilingAndTheFewestReps(t *testing.T) {
 		{"pec_deck_fly", 20, 20, 10},       // the plan itself lowered it: a floor, not a bad day
 		{"face_pull", 20, 20, 10},          // lifted heavier than asked: nothing to fall back to
 	} {
-		g := got[w.id]
-		if g.LoadKg != w.last || g.HoldKg != w.hold || g.FewestReps != w.fewest {
-			t.Errorf("%s: last %v, hold %v, fewest %d; want %v, %v, %d", w.id, g.LoadKg, g.HoldKg, g.FewestReps, w.last, w.hold, w.fewest)
-		}
+		t.Run(w.id, func(t *testing.T) {
+			g := got[w.id]
+			if g.LoadKg != w.last || g.HoldKg != w.hold || g.FewestReps != w.fewest {
+				t.Errorf("got last %v, hold %v, fewest %d; want %v, %v, %d", g.LoadKg, g.HoldKg, g.FewestReps, w.last, w.hold, w.fewest)
+			}
+		})
 	}
 }
 
@@ -86,15 +88,16 @@ func TestLoadsLineOffersTheHeavierEarlierWeekUnderAHold(t *testing.T) {
 	line := got[strings.Index(got, "LOADS:"):]
 	line = line[:strings.Index(line, "\n")] + ","
 	if !strings.Contains(line, "seated_chest_press 20 or 25 held,") {
-		t.Errorf("LOADS line does not offer the earlier week's load:\n%s", line)
+		t.Errorf("LOADS line does not offer the earlier week's load: want %q in:\n%s", "seated_chest_press 20 or 25 held,", line)
 	}
 	if !strings.Contains(line, "dumbbell_fly 30,") {
-		t.Errorf("a held movement with no heavier week is offered more than its load:\n%s", line)
+		t.Errorf("a held movement with no heavier week is offered more than its load: want %q in:\n%s", "dumbbell_fly 30,", line)
 	}
 	if strings.Contains(line, "20 or 25 earned") {
-		t.Errorf("the return to the earlier load is marked earned:\n%s", line)
+		t.Errorf("the return to the earlier load is marked earned: want no %q in:\n%s", "20 or 25 earned", line)
 	}
-	if !strings.Contains(line, "At a load held or lower, a rep range's top is at least the fewest reps done last time.") {
-		t.Errorf("LOADS line does not state the rep floor:\n%s", line)
+	const floor = "At a load held or lower, a rep range's top is at least the fewest reps done last time."
+	if !strings.Contains(line, floor) {
+		t.Errorf("LOADS line does not state the rep floor: want %q in:\n%s", floor, line)
 	}
 }

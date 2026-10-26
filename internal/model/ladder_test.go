@@ -79,9 +79,11 @@ func TestOn(t *testing.T) {
 		{"inverted stack between", invStack, 12.5, false},
 		{"inverted stack step plus outside eps", invStack, 10 + 1e-7, false},
 	} {
-		if got := c.im.On(c.w); got != c.want {
-			t.Errorf("%s: w=%v got %v, want %v", c.name, c.w, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.On(c.w); got != c.want {
+				t.Errorf("On(%v) = %v, want %v", c.w, got, c.want)
+			}
+		})
 	}
 }
 
@@ -98,9 +100,11 @@ func TestOnZero(t *testing.T) {
 		{"no rungs", empty, false},
 		{"a step and no rungs", emptyStep, false},
 	} {
-		if got := c.im.On(0); got != c.want {
-			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.On(0); got != c.want {
+				t.Errorf("On(0) = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -165,9 +169,11 @@ func TestNext(t *testing.T) {
 		{"inverted: a zero rung is not a next", model.Implement{Rungs: []float64{0, 10}, Inverted: true}, 10, 0},
 		{"inverted: no rungs", model.Implement{Inverted: true}, 10, 0},
 	} {
-		if got := c.im.Next(c.w); got != c.want {
-			t.Errorf("%s: w=%v inverted=%v got %v, want %v", c.name, c.w, c.im.Inverted, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.Next(c.w); got != c.want {
+				t.Errorf("Next(%v) = %v, want %v (inverted=%v)", c.w, got, c.want, c.im.Inverted)
+			}
+		})
 	}
 }
 
@@ -228,9 +234,11 @@ func TestBelow(t *testing.T) {
 		{"inverted stack: below the rung", invStack, 3, 5},
 		{"inverted: a step and no rungs", model.Implement{BeyondStep: 5, Inverted: true}, 10, 0},
 	} {
-		if got := c.im.Below(c.w); got != c.want {
-			t.Errorf("%s: w=%v inverted=%v got %v, want %v", c.name, c.w, c.im.Inverted, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.Below(c.w); got != c.want {
+				t.Errorf("Below(%v) = %v, want %v (inverted=%v)", c.w, got, c.want, c.im.Inverted)
+			}
+		})
 	}
 }
 
@@ -281,9 +289,11 @@ func TestAtLeast(t *testing.T) {
 		{"a step and no rungs: on the grid plus within eps", emptyStep, 10 + 1e-10, 10},
 		{"a step and no rungs: on the grid plus outside eps", emptyStep, 10 + 1e-7, 15},
 	} {
-		if got := c.im.AtLeast(c.min); got != c.want {
-			t.Errorf("%s: min=%v got %v, want %v", c.name, c.min, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.AtLeast(c.min); got != c.want {
+				t.Errorf("AtLeast(%v) = %v, want %v", c.min, got, c.want)
+			}
+		})
 	}
 }
 
@@ -358,8 +368,10 @@ func TestSteps(t *testing.T) {
 		{"inverted stack: to the rung", invStack, 10, 5, 1},
 		{"inverted stack: lighter", invStack, 5, 10, 0},
 	} {
-		if got := c.im.Steps(c.from, c.to); got != c.want {
-			t.Errorf("%s: %v -> %v inverted=%v got %d, want %d", c.name, c.from, c.to, c.im.Inverted, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.im.Steps(c.from, c.to); got != c.want {
+				t.Errorf("Steps(%v, %v) = %d, want %d (inverted=%v)", c.from, c.to, got, c.want, c.im.Inverted)
+			}
+		})
 	}
 }

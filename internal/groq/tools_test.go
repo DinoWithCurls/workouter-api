@@ -40,29 +40,29 @@ func TestToolsGoOutAndToolCallsComeBack(t *testing.T) {
 	}
 	if len(comp.ToolCalls) != 1 || comp.ToolCalls[0].ID != "call_1" || comp.ToolCalls[0].Function.Name != "submit_day" ||
 		comp.ToolCalls[0].Function.Arguments != `{"exercises":[]}` || comp.FinishReason != "tool_calls" {
-		t.Errorf("reply's tool call lost: %+v", comp)
+		t.Errorf("reply's tool call lost: got %+v, want one call_1 submit_day with arguments {\"exercises\":[]} and finish_reason tool_calls", comp)
 	}
 	if sent["tool_choice"] != "required" {
-		t.Errorf("tool_choice = %v", sent["tool_choice"])
+		t.Errorf("tool_choice = %v, want required", sent["tool_choice"])
 	}
 	tools, _ := sent["tools"].([]any)
 	if len(tools) != 1 || tools[0].(map[string]any)["function"].(map[string]any)["name"] != "submit_day" {
-		t.Errorf("tools sent as %v", sent["tools"])
+		t.Errorf("tools sent as %v, want one tool named submit_day", sent["tools"])
 	}
 	msgs := sent["messages"].([]any)
 	if _, ok := msgs[0].(map[string]any)["tool_calls"]; ok {
-		t.Error("a plain message carries tool_calls; it must be omitted")
+		t.Error("a plain message carries tool_calls; want it omitted")
 	}
 	if _, ok := msgs[0].(map[string]any)["tool_call_id"]; ok {
-		t.Error("a plain message carries tool_call_id; it must be omitted")
+		t.Error("a plain message carries tool_call_id; want it omitted")
 	}
 	asst := msgs[1].(map[string]any)
 	tc := asst["tool_calls"].([]any)[0].(map[string]any)
 	if tc["id"] != "call_0" || tc["function"].(map[string]any)["arguments"] != `{"movement_id":"x"}` {
-		t.Errorf("assistant tool call sent as %v", tc)
+		t.Errorf("assistant tool call sent as %v, want id call_0 and arguments {\"movement_id\":\"x\"}", tc)
 	}
 	if msgs[2].(map[string]any)["tool_call_id"] != "call_0" || msgs[2].(map[string]any)["role"] != "tool" {
-		t.Errorf("tool result sent as %v", msgs[2])
+		t.Errorf("tool result sent as %v, want role tool and tool_call_id call_0", msgs[2])
 	}
 }
 
@@ -80,7 +80,7 @@ func TestNoToolsMeansNoToolFields(t *testing.T) {
 	}
 	for _, f := range []string{`"tools"`, `"tool_choice"`, `"tool_calls"`} {
 		if strings.Contains(raw, f) {
-			t.Errorf("%s sent on a request without tools: %s", f, raw)
+			t.Errorf("%s sent on a request without tools: want none in:\n%s", f, raw)
 		}
 	}
 }

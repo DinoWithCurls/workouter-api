@@ -16,17 +16,17 @@ func TestTheRulesFitTheirCeiling(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := tokens.Count(strings.TrimSpace(string(raw))); n > RulesCeiling {
-		t.Fatalf("the rules cost %d tokens, %d over the ceiling of %d", n, n-RulesCeiling, RulesCeiling)
+		t.Fatalf("the rules cost %d tokens, %d over the ceiling: want at most %d", n, n-RulesCeiling, RulesCeiling)
 	}
 }
 
 func TestAReportSaysWhatIsOver(t *testing.T) {
 	r := Report{Week: 7, Rules: 1700, Reserve: Reserve, Days: []Day{{Day: 1, Sent: 5000, Left: 3000}, {Day: 2, Sent: 6500, Left: 1500}}}
 	if r.OK() || !strings.Contains(r.Problem(), "day 2") {
-		t.Fatalf("problem %q", r.Problem())
+		t.Fatalf("OK() = %v, problem %q, want not OK and day 2 in the problem", r.OK(), r.Problem())
 	}
 	r.Days = r.Days[:1]
 	if !r.OK() {
-		t.Fatalf("problem %q", r.Problem())
+		t.Fatalf("OK() = false, problem %q, want OK once day 2 is gone", r.Problem())
 	}
 }

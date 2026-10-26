@@ -251,11 +251,11 @@ func TestRebuildDryRunCountsAndWritesNothing(t *testing.T) {
 
 	dry := rebuild(t, db, 0, true)
 	if got := rows(t, db); len(got) != 0 {
-		t.Fatalf("a dry run wrote %d rows: %v", len(got), got)
+		t.Fatalf("a dry run wrote %d rows, want 0: %v", len(got), got)
 	}
 	real := rebuild(t, db, 0, false)
 	if !reflect.DeepEqual(dry, real) {
-		t.Errorf("dry run counted %+v, the real run %+v", dry, real)
+		t.Errorf("dry run counted %+v, want the real run's %+v", dry, real)
 	}
 	before := rows(t, db)
 	sameLines(t, "rows", before,
@@ -285,7 +285,7 @@ func TestRebuildTwiceGivesTheSameRowsAndCounts(t *testing.T) {
 	firstRows := rows(t, db)
 	second := rebuild(t, db, 0, false)
 	if !reflect.DeepEqual(first, second) {
-		t.Errorf("counts changed on a rerun: %+v then %+v", first, second)
+		t.Errorf("counts changed on a rerun: %+v then %+v, want the same", first, second)
 	}
 	sameLines(t, "rows after a rerun", rows(t, db), firstRows...)
 	sameLines(t, "rows", firstRows,

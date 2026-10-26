@@ -59,12 +59,12 @@ func TestLaterOfACollapsedWeekIsTheShownExposures(t *testing.T) {
 	// The middle one came later than the first; the last came earlier than the middle.
 	got := flagWeeks("leg_press", []digest.Exposure{ex(1, 1, 100, 2), ex(1, 3, 100, 5), ex(1, 5, 100, 1)}, gym)
 	if got[1].later {
-		t.Error("a week whose shown exposure was not later was marked later because an earlier one was")
+		t.Error("a week whose shown exposure was not later was marked later because an earlier one was: later = true, want false")
 	}
 	// And the other way round.
 	got = flagWeeks("leg_press", []digest.Exposure{ex(1, 1, 100, 5), ex(1, 3, 100, 1), ex(1, 5, 100, 3)}, gym)
 	if !got[1].later {
-		t.Error("a week whose shown exposure was later was not marked")
+		t.Error("a week whose shown exposure was later was not marked: later = false, want true")
 	}
 }
 
@@ -96,19 +96,19 @@ func TestChangingImplementIsNotADrop(t *testing.T) {
 	a, b := ex(1, 1, 30, 0), ex(2, 1, 20, 0)
 	a.Implement, b.Implement = "plate_loaded", "dumbbell"
 	if flagWeeks("curl", []digest.Exposure{a, b}, gym)[2].dropped {
-		t.Error("30kg on one implement to 20kg on another was called a drop")
+		t.Error("30kg on one implement to 20kg on another was called a drop: dropped = true, want false")
 	}
 	// The next exposure is measured from the new implement's load.
 	c := ex(3, 1, 15, 0)
 	c.Implement = "dumbbell"
 	if !flagWeeks("curl", []digest.Exposure{a, b, c}, gym)[3].dropped {
-		t.Error("20kg to 15kg on the same implement after a change was not a drop")
+		t.Error("20kg to 15kg on the same implement after a change was not a drop: dropped = false, want true")
 	}
 }
 
 func TestDroppedStillCountsAnyExposureInTheWeek(t *testing.T) {
 	got := flagWeeks("leg_press", []digest.Exposure{ex(1, 1, 100, 0), ex(2, 1, 90, 0), ex(2, 4, 90, 0)}, gym)
 	if !got[2].dropped {
-		t.Error("a load that fell on day 1 and held on day 4 was not dropped for the week")
+		t.Errorf("a load that fell on day 1 and held on day 4: dropped = %v, want true for the week", got[2].dropped)
 	}
 }
