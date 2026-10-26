@@ -20,44 +20,52 @@ func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 		]
 	}`)
 	cases := []struct {
+		name string
 		week int
 		want []string
 		not  []string
 	}{
-		{4, []string{"shoulder"}, []string{"hold-all", "knee", "elbow"}},
-		{5, []string{"shoulder", "elbow"}, []string{"hold-all", "knee"}},
-		{6, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
-		{7, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
-		{0, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
+		{"week 4", 4, []string{"shoulder"}, []string{"hold-all", "knee", "elbow"}},
+		{"week 5", 5, []string{"shoulder", "elbow"}, []string{"hold-all", "knee"}},
+		{"week 6", 6, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
+		{"week 7", 7, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
+		{"no week given", 0, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
 	}
 	for _, c := range cases {
-		got, err := Person(raw, c.week)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, id := range c.want {
-			if !strings.Contains(got, "- "+id+" ") {
-				t.Errorf("week %d: %s missing", c.week, id)
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Person(raw, c.week)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		for _, id := range c.not {
-			if strings.Contains(got, "- "+id+" ") {
-				t.Errorf("week %d: %s sent before it existed", c.week, id)
+			for _, id := range c.want {
+				if !strings.Contains(got, "- "+id+" ") {
+					t.Errorf("%s is missing: want %q in:\n%s", id, "- "+id+" ", got)
+				}
 			}
-		}
+			for _, id := range c.not {
+				if strings.Contains(got, "- "+id+" ") {
+					t.Errorf("%s sent before it existed: want no %q in:\n%s", id, "- "+id+" ", got)
+				}
+			}
+		})
 	}
 }
 
 // A bodyweight reading from the app has a decimal; a whole one reads as before.
 func TestPersonBodyweight(t *testing.T) {
-	for kg, want := range map[string]string{"90": "180cm 90kg.", "90.5": "180cm 90.5kg."} {
-		out, err := Person([]byte(`{"body": {"heightCm": 180, "weightKg": `+kg+`, "trainingAge": "a year"}}`), 1)
-		if err != nil {
-			t.Fatalf("%s: %v", kg, err)
-		}
-		if !strings.Contains(out, want) {
-			t.Errorf("%s kg: no %q in\n%s", kg, want, out)
-		}
+	for _, c := range []struct{ name, kg, want string }{
+		{"a whole number", "90", "180cm 90kg."},
+		{"a decimal", "90.5", "180cm 90.5kg."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := Person([]byte(`{"body": {"heightCm": 180, "weightKg": `+c.kg+`, "trainingAge": "a year"}}`), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, c.want) {
+				t.Errorf("%s kg: want %q in:\n%s", c.kg, c.want, out)
+			}
+		})
 	}
 }
 
@@ -96,7 +104,7 @@ func TestHoldNamesItsMovements(t *testing.T) {
 		"- hold-all (said 2026-09-16, everything): no increases",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("no %q in\n%s", want, out)
+			t.Errorf("want %q in:\n%s", want, out)
 		}
 	}
 }
@@ -112,10 +120,10 @@ func TestAFirstRunProfileReads(t *testing.T) {
 	}
 	for _, want := range []string{"180cm 80kg. two years", "Goals: build strength", "Split: push/pull/legs/full/rest/rest/rest (4 days)"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("no %q in\n%s", want, out)
+			t.Errorf("want %q in:\n%s", want, out)
 		}
 	}
 	if ex, err := ExcludedMovements(raw); err != nil || len(ex) != 0 {
-		t.Errorf("excluded: %v %v", ex, err)
+		t.Errorf("ExcludedMovements = %v, err %v; want none, nil", ex, err)
 	}
 }

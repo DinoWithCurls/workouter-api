@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -24,12 +25,14 @@ func TestRepeatIdenticalSamplesAgreeCompletely(t *testing.T) {
 	w := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, "")), day(2, ex("c", 5, ""))}
 	r := Repeat([]Sample{{Days: w, Complete: true}, {Days: w, Complete: true}, {Days: w, Complete: true}})
 	if r.Clean != 3 || !near(float64(r.WeekOverlap), 1) || !near(r.LoadAgreement(), 1) {
-		t.Fatalf("got clean=%d week=%v load=%v", r.Clean, r.WeekOverlap, r.LoadAgreement())
+		t.Fatalf("got clean=%d week=%v load=%v, want 3, 1, 1", r.Clean, r.WeekOverlap, r.LoadAgreement())
 	}
 	for _, d := range r.Days {
-		if !near(float64(d.Overlap), 1) {
-			t.Errorf("day %d overlap %v", d.Day, d.Overlap)
-		}
+		t.Run(fmt.Sprintf("day %d", d.Day), func(t *testing.T) {
+			if !near(float64(d.Overlap), 1) {
+				t.Errorf("overlap %v, want 1", d.Overlap)
+			}
+		})
 	}
 	if r.Days[0].Distinct != 2 {
 		t.Errorf("day 1 distinct = %d, want 2", r.Days[0].Distinct)
@@ -46,7 +49,7 @@ func TestRepeatCountsOverlapAndLoads(t *testing.T) {
 	}
 	// {a,b,c} vs {a,b,d}: 2 shared of 4.
 	if !near(float64(r.Days[0].Overlap), 0.5) || r.Days[0].Distinct != 4 {
-		t.Errorf("day overlap %v distinct %d", r.Days[0].Overlap, r.Days[0].Distinct)
+		t.Errorf("day overlap %v distinct %d, want 0.5 and 4", r.Days[0].Overlap, r.Days[0].Distinct)
 	}
 	if r.SharedSlots != 2 || r.SameLoad != 1 {
 		t.Errorf("shared %d same %d, want 2 and 1", r.SharedSlots, r.SameLoad)
@@ -58,7 +61,7 @@ func TestRepeatSkipsDaysASampleNeverReached(t *testing.T) {
 	part := []model.PlanDay{day(1, ex("a", 10, ""))}
 	r := Repeat([]Sample{{Days: full, Complete: true}, {Days: part}})
 	if r.Complete != 1 {
-		t.Errorf("complete = %d", r.Complete)
+		t.Errorf("complete = %d, want 1", r.Complete)
 	}
 	// Only day 1 is common, and it is identical.
 	if !near(float64(r.WeekOverlap), 1) {
@@ -111,17 +114,19 @@ func TestCompareDirections(t *testing.T) {
 		"face_pull":       {New, New},
 	}
 	for _, r := range b.Rows {
-		w := want[r.Movement]
-		if r.RealMove != w[0] || r.GenMove != w[1] {
-			t.Errorf("%s: real %q gen %q, want %q %q", r.Movement, r.RealMove, r.GenMove, w[0], w[1])
-		}
+		t.Run(r.Movement, func(t *testing.T) {
+			w := want[r.Movement]
+			if r.RealMove != w[0] || r.GenMove != w[1] {
+				t.Errorf("real %q gen %q, want %q %q", r.RealMove, r.GenMove, w[0], w[1])
+			}
+		})
 	}
 	// incline_press has no real direction, so three rows are compared and one agrees.
 	if b.MoveCompared != 3 || b.SameMove != 1 {
 		t.Errorf("compared %d same %d, want 3 and 1", b.MoveCompared, b.SameMove)
 	}
 	if b.SameLoad != 1 || b.Recall() != 1 {
-		t.Errorf("same load %d recall %v", b.SameLoad, b.Recall())
+		t.Errorf("same load %d recall %v, want 1 and 1", b.SameLoad, b.Recall())
 	}
 }
 
@@ -134,9 +139,9 @@ func TestCompareRecallAndMissingDays(t *testing.T) {
 	}
 	// {a,b,c} vs {a,x}: 1 of 4.
 	if !near(float64(b.WeekOverlap), 0.25) {
-		t.Errorf("week overlap %v", b.WeekOverlap)
+		t.Errorf("week overlap %v, want 0.25", b.WeekOverlap)
 	}
 	if len(b.Days) != 2 || b.Days[1].Overlap != 0 {
-		t.Errorf("days %+v", b.Days)
+		t.Errorf("days %+v, want 2 days, the second with overlap 0", b.Days)
 	}
 }

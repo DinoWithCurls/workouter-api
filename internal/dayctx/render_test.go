@@ -15,22 +15,24 @@ func TestLaddersAreDeterministic(t *testing.T) {
 	first := Ladders(gym)
 	for i := 0; i < 50; i++ {
 		if got := Ladders(gym); got != first {
-			t.Fatalf("Ladders is not deterministic:\n%q\nvs\n%q", first, got)
+			t.Fatalf("Ladders is not deterministic: got\n%q\nwant the first call's\n%q", got, first)
 		}
 	}
 }
 
 func TestShortBasisKeepsTheDefiningClause(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"The plates only, on a free bar. The bar is NOT counted — unreliably marked. It cancels.",
+	cases := []struct{ name, in, want string }{
+		{"the defining clause is kept", "The plates only, on a free bar. The bar is NOT counted — unreliably marked. It cancels.",
 			"The plates only, on a free bar. The bar is NOT counted — unreliably marked."},
-		{"One sentence only.", "One sentence only."},
-		{"Rungs of 2.5 exist. Nothing more.", "Rungs of 2.5 exist. Nothing more."},
+		{"one sentence", "One sentence only.", "One sentence only."},
+		{"two sentences", "Rungs of 2.5 exist. Nothing more.", "Rungs of 2.5 exist. Nothing more."},
 	}
 	for _, c := range cases {
-		if got := shortBasis(c.in, 2); got != c.want {
-			t.Errorf("shortBasis(%q)\n got %q\nwant %q", c.in, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := shortBasis(c.in, 2); got != c.want {
+				t.Errorf("shortBasis(%q)\n got %q\nwant %q", c.in, got, c.want)
+			}
+		})
 	}
 }
 
@@ -54,7 +56,7 @@ func TestLaddersSayWhatTheNumberCounts(t *testing.T) {
 		"plate_loaded: 5 then +5  (Every plate, both sides added together.)\n",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
+			t.Errorf("want %q in:\n%s", want, got)
 		}
 	}
 }

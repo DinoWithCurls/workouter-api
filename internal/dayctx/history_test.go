@@ -27,11 +27,11 @@ func TestHistoryShowsTheImplementOnlyWhereItIsNotTheDefault(t *testing.T) {
 	// The rep target rides on the latest exposure only.
 	for _, want := range []string{"w4d1 7.5kg 10 |", "w5d1 10kg@pin_stack 10", "w6d1 7.5kg 10 of 8-10"} {
 		if !strings.Contains(line, want) {
-			t.Errorf("history line missing %q:\n%s", want, line)
+			t.Errorf("history line: want %q in:\n%s", want, line)
 		}
 	}
 	if strings.Contains(line, "@dumbbell") {
-		t.Errorf("the default implement was spelled out:\n%s", line)
+		t.Errorf("the default implement was spelled out: want no %q in:\n%s", "@dumbbell", line)
 	}
 }
 
@@ -49,11 +49,11 @@ func TestHistoryMarksALaterSessionAndExplainsIt(t *testing.T) {
 	got := History(rows, nil, nil)
 	line := got[strings.Index(got, "leg_press:"):]
 	if !strings.Contains(line, "w7d2 100kg 6 dropped later") || strings.Count(line, "later") != 1 {
-		t.Errorf("history line:\n%s", line)
+		t.Errorf("a later session is marked once: want %q and one \"later\" (got %d) in:\n%s", "w7d2 100kg 6 dropped later", strings.Count(line, "later"), line)
 	}
 	for _, want := range []string{"dropped = lighter than the exposure before it", "later = done later in the session than the exposure before it"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("legend missing %q:\n%s", want, got)
+			t.Errorf("legend: want %q in:\n%s", want, got)
 		}
 	}
 }
@@ -72,14 +72,22 @@ func TestHistoryMarksOffPlanWork(t *testing.T) {
 	got := History(rows, nil, nil)
 	line := got[strings.Index(got, "cable_crunch:"):]
 	if !strings.Contains(line, "w7d7 25kg 12 off-plan") || strings.Count(line, "off-plan") != 1 {
-		t.Errorf("history line:\n%s", line)
+		t.Errorf("off-plan work is marked once: want %q and one \"off-plan\" (got %d) in:\n%s", "w7d7 25kg 12 off-plan", strings.Count(line, "off-plan"), line)
 	}
 }
 
 func TestNoHistoryRendersNothing(t *testing.T) {
-	for _, m := range []map[string][]store.Digest{nil, {}} {
-		if got := History(m, nil, nil); got != "" {
-			t.Errorf("History of %v is %q, want nothing", m, got)
-		}
+	for _, c := range []struct {
+		name string
+		rows map[string][]store.Digest
+	}{
+		{"a nil map", nil},
+		{"an empty map", map[string][]store.Digest{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := History(c.rows, nil, nil); got != "" {
+				t.Errorf("History of %v is %q, want nothing", c.rows, got)
+			}
+		})
 	}
 }

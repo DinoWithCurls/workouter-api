@@ -52,10 +52,10 @@ func TestOutForPainListsWhatPainTookOutAndNothingElse(t *testing.T) {
 	text := OutForPainText(got)
 	for _, line := range []string{`leg_press: last done w5, away 1 week, note "Wrists started hurting"` + "\n", `lying_triceps_extension: last done w4, away 2 weeks, note "Wrists started hurting"` + "\n"} {
 		if !strings.Contains(text, line) {
-			t.Errorf("rendered list missing %q:\n%s", line, text)
+			t.Errorf("rendered list: want %q in:\n%s", line, text)
 		}
 	}
-	if OutForPainText(nil) != "" {
-		t.Error("an empty list should render as nothing, not an empty heading")
+	if empty := OutForPainText(nil); empty != "" {
+		t.Errorf("an empty list should render as nothing, not an empty heading: got %q, want nothing", empty)
 	}
 }

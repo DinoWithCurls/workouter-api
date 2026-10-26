@@ -57,16 +57,16 @@ func TestCandidatesAreTheDayTypesMovementsLessExcluded(t *testing.T) {
 	c := agentFixture()
 	mv, im := c.Candidates(1)
 	if got := strings.Join(mv, ","); got != "dumbbell_fly,lateral_raise,seated_chest_press" {
-		t.Errorf("push candidates %s", got)
+		t.Errorf("push candidates %s, want dumbbell_fly,lateral_raise,seated_chest_press", got)
 	}
 	if got := strings.Join(im, ","); got != "dumbbell,pin_stack" {
-		t.Errorf("implements %s", got)
+		t.Errorf("implements %s, want dumbbell,pin_stack", got)
 	}
 	if mv, _ := c.Candidates(0); mv != nil {
-		t.Error("day 0 has candidates")
+		t.Errorf("Candidates(0) = %v, want nil: day 0 has none", mv)
 	}
 	if mv, _ := c.Candidates(9); mv != nil {
-		t.Error("a day past the schedule has candidates")
+		t.Errorf("Candidates(9) = %v, want nil: a day past the schedule has none", mv)
 	}
 }
 
@@ -88,23 +88,23 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("missing %q in:\n%s", want, s)
+			t.Errorf("want %q in:\n%s", want, s)
 		}
 	}
 	// Encouraging variety here makes a day of new movements.
 	for _, bad := range []string{"welcome", "variety", "cable_crossover", "NEVER TRAINED"} {
 		if strings.Contains(s, bad) {
-			t.Errorf("day context says %q", bad)
+			t.Errorf("day context: want no %q in:\n%s", bad, s)
 		}
 	}
 	if _, err := c.DayContext(0, nil); err == nil {
-		t.Error("day 0 gave a context")
+		t.Errorf("DayContext(0) gave a context, want an error")
 	}
 
 	// A spent budget is said as a limit, not left as a count to compare.
 	decided[0].Exercises = append(decided[0].Exercises, model.PlanExercise{PatternID: "new_a"}, model.PlanExercise{PatternID: "new_b"})
 	if s, _ = c.DayContext(4, decided); !strings.Contains(s, "NEW movements: none on this day; the week has used all 3") {
-		t.Errorf("spent novelty budget not stated:\n%s", s)
+		t.Errorf("spent novelty budget not stated: want %q in:\n%s", "NEW movements: none on this day; the week has used all 3", s)
 	}
 }
 
@@ -116,12 +116,12 @@ func TestNoHistoryNoOpenedOrSetsLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(s, "OPENED") || strings.Contains(s, "SETS PER MUSCLE") {
-		t.Errorf("week 1 claims a past:\n%s", s)
+		t.Errorf("week 1 claims a past: want no \"OPENED\" or \"SETS PER MUSCLE\" in:\n%s", s)
 	}
 	// Every candidate is new, so none is marked.
 	for _, want := range []string{"seated_chest_press | chest | pin_stack\n", "dumbbell_fly | chest | dumbbell\n", "lateral_raise | shoulders | dumbbell,pin_stack\n"} {
 		if !strings.Contains(s, want) {
-			t.Errorf("week 1 should list every candidate unmarked, missing %q:\n%s", want, s)
+			t.Errorf("week 1 should list every candidate unmarked: want %q in:\n%s", want, s)
 		}
 	}
 }
@@ -130,7 +130,7 @@ func TestAnchorsAreWhatOpenedEveryDayOfTheTypeInTheWeeksBefore(t *testing.T) {
 	c := agentFixture()
 	// w4's push days opened differently (d1 seated, d4 lateral): no anchor.
 	if a, ok := c.anchors()[1]; ok {
-		t.Errorf("push anchor %v from a week whose push days disagree", a)
+		t.Errorf("push anchor = %v from a week whose push days disagree, want none", a)
 	}
 	c.plans[4].Days[2].Exercises[0].PatternID = "seated_chest_press"
 	a := c.anchors()
@@ -138,13 +138,13 @@ func TestAnchorsAreWhatOpenedEveryDayOfTheTypeInTheWeeksBefore(t *testing.T) {
 		t.Errorf("push anchors %v, want seated_chest_press for 2 weeks on days 1 and 4", a)
 	}
 	if a[2].ID != "lat_pulldown" || a[2].Weeks != 1 {
-		t.Errorf("pull anchor %v: week 3 has no pull day, so it holds 1 week", a[2])
+		t.Errorf("pull anchor = %v, want lat_pulldown for 1 week: week 3 has no pull day", a[2])
 	}
 	if _, ok := a[3]; ok {
-		t.Error("legs never opened with anything and has an anchor")
+		t.Errorf("legs anchor = %v, want none: legs never opened with anything", a[3])
 	}
 	if f := c.Facts(); f.Anchors[1].ID != "seated_chest_press" {
-		t.Error("the validator's facts do not carry the anchors")
+		t.Errorf("Facts().Anchors[1].ID = %q, want seated_chest_press: the validator's facts carry the anchors", f.Anchors[1].ID)
 	}
 }
 
@@ -160,21 +160,21 @@ func TestPainHistoryOfAnotherDayTypeIsNotSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(push, "leg_press") || strings.Contains(push, note) {
-		t.Errorf("a push day carries the leg press history:\n%s", push)
+		t.Errorf("a push day carries the leg press history: want no %q or %q in:\n%s", "leg_press", note, push)
 	}
 	if !strings.Contains(push, "seated_chest_press:") {
-		t.Errorf("a push day lost its own history:\n%s", push)
+		t.Errorf("a push day lost its own history: want %q in:\n%s", "seated_chest_press:", push)
 	}
 	legs, err := c.DayContext(3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(legs, "leg_press:") || !strings.Contains(legs, note) {
-		t.Errorf("a legs day lost the leg press history:\n%s", legs)
+		t.Errorf("a legs day lost the leg press history: want %q and %q in:\n%s", "leg_press:", note, legs)
 	}
 	// Out-for-pain and the validator read the store, not the filtered history.
 	if f := c.Facts(); !f.Trained["leg_press"] {
-		t.Error("the validator's facts lost leg_press")
+		t.Errorf("Facts().Trained[leg_press] = false, want true: the validator's facts keep it")
 	}
 }
 
@@ -204,11 +204,11 @@ func TestDecidedDaysStateTheLimitsTheyFix(t *testing.T) {
 		"Loads fixed by earlier days (a load does not rise inside a week): seated_chest_press at most 20, assisted_dip assist at least 40\n",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
+			t.Errorf("want %q in:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "not sent") || strings.Contains(got, "lat_pulldown at most") {
-		t.Errorf("notes or another day type's limit leaked:\n%s", got)
+		t.Errorf("notes or another day type's limit leaked: want no %q or %q in:\n%s", "not sent", "lat_pulldown at most", got)
 	}
 }
 
@@ -231,13 +231,13 @@ func TestDayLimitsStateTheAnchorAndTheFirstAssist(t *testing.T) {
 		"assisted_dip is NEW: a first session starts at 60 assist or more, below 90.\n",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
+			t.Errorf("want %q in:\n%s", want, got)
 		}
 	}
 	// Held three weeks, the anchor may move: no line.
 	c.plans[2] = c.plans[3]
 	if got, _ := c.DayContext(1, nil); strings.Contains(got, "Open the day with") {
-		t.Errorf("an anchor held three weeks is still stated:\n%s", got)
+		t.Errorf("an anchor held three weeks is still stated: want no %q in:\n%s", "Open the day with", got)
 	}
 }
 
@@ -260,20 +260,21 @@ func TestOffPlanIsTheDayTypePlusCardioLessExcludedAndBlocked(t *testing.T) {
 	// cable_crossover is excluded, shoulder_press blocked; incline_press's
 	// block starts next week, and a light hold does not remove a movement.
 	if got := strings.Join(ids, ","); got != "dumbbell_fly,elliptical,incline_press,lateral_raise,seated_chest_press" {
-		t.Errorf("push: %s", got)
+		t.Errorf("push: got %s, want dumbbell_fly,elliptical,incline_press,lateral_raise,seated_chest_press", got)
 	}
 	// What was removed says why, and only movements of the day's type are listed.
-	if got := fmt.Sprintf("%+v", left); got != "[{PatternID:cable_crossover Excluded:true BlockedBy:[]} {PatternID:shoulder_press Excluded:false BlockedBy:[shoulder]}]" {
-		t.Errorf("push left out: %s", got)
+	const wantLeft = "[{PatternID:cable_crossover Excluded:true BlockedBy:[]} {PatternID:shoulder_press Excluded:false BlockedBy:[shoulder]}]"
+	if got := fmt.Sprintf("%+v", left); got != wantLeft {
+		t.Errorf("push left out: got %s, want %s", got, wantLeft)
 	}
 	if ids, left := c.OffPlan("rest"); strings.Join(ids, ",") != "elliptical" || len(left) != 0 {
-		t.Errorf("rest: %v, left out %+v", ids, left)
+		t.Errorf("rest: got %v, left out %+v; want elliptical, none left out", ids, left)
 	}
 	if l := c.Limits("dumbbell_fly"); len(l) != 1 || l[0].ID != "easy" {
-		t.Errorf("limits on dumbbell_fly: %+v", l)
+		t.Errorf("limits on dumbbell_fly: got %+v, want one, easy", l)
 	}
 	if l := c.Limits("shoulder_press"); len(l) != 0 {
-		t.Errorf("a block is a removal, not a limit: %+v", l)
+		t.Errorf("a block is a removal, not a limit: got %+v, want no limits", l)
 	}
 }
 
@@ -293,10 +294,10 @@ func TestOffPlanNamesEveryBlockOnAMovementInConstraintOrder(t *testing.T) {
 		got[l.PatternID] = l.BlockedBy
 	}
 	if want := []string{"zeta", "beta", "alpha"}; !reflect.DeepEqual(got["shoulder_press"], want) {
-		t.Errorf("shoulder_press blocked by %v, want %v", got["shoulder_press"], want)
+		t.Errorf("%s blocked by %v, want %v", "shoulder_press", got["shoulder_press"], want)
 	}
 	if want := []string{"beta"}; !reflect.DeepEqual(got["lateral_raise"], want) {
-		t.Errorf("lateral_raise blocked by %v, want %v", got["lateral_raise"], want)
+		t.Errorf("%s blocked by %v, want %v", "lateral_raise", got["lateral_raise"], want)
 	}
 }
 
@@ -312,26 +313,28 @@ func TestOffPlanAnEverythingBlockLeavesOutTheDayTypeAndCardio(t *testing.T) {
 		{"from the target week", 5, []string{"cable_crossover", "dumbbell_fly", "elliptical", "lateral_raise", "seated_chest_press"}, nil},
 		{"from the next week", 6, []string{"cable_crossover"}, []string{"dumbbell_fly", "elliptical", "lateral_raise", "seated_chest_press"}},
 	} {
-		c := agentFixture()
-		c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "elliptical", Muscle: "cardio"})
-		c.holds = []hold{{ID: "rest", Week: tc.week, Level: "block", Scope: "everything"}}
-		ids, left := c.OffPlan("push")
-		var out []string
-		for _, l := range left {
-			out = append(out, l.PatternID)
-			if l.Excluded {
-				continue
+		t.Run(tc.name, func(t *testing.T) {
+			c := agentFixture()
+			c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "elliptical", Muscle: "cardio"})
+			c.holds = []hold{{ID: "rest", Week: tc.week, Level: "block", Scope: "everything"}}
+			ids, left := c.OffPlan("push")
+			var out []string
+			for _, l := range left {
+				out = append(out, l.PatternID)
+				if l.Excluded {
+					continue
+				}
+				if !reflect.DeepEqual(l.BlockedBy, []string{"rest"}) {
+					t.Errorf("%s blocked by %v, want [rest]", l.PatternID, l.BlockedBy)
+				}
 			}
-			if !reflect.DeepEqual(l.BlockedBy, []string{"rest"}) {
-				t.Errorf("%s: %s blocked by %v, want [rest]", tc.name, l.PatternID, l.BlockedBy)
+			if !reflect.DeepEqual(out, tc.leftOut) {
+				t.Errorf("left out %v, want %v", out, tc.leftOut)
 			}
-		}
-		if !reflect.DeepEqual(out, tc.leftOut) {
-			t.Errorf("%s: left out %v, want %v", tc.name, out, tc.leftOut)
-		}
-		if !reflect.DeepEqual(ids, tc.available) {
-			t.Errorf("%s: offered %v, want %v", tc.name, ids, tc.available)
-		}
+			if !reflect.DeepEqual(ids, tc.available) {
+				t.Errorf("offered %v, want %v", ids, tc.available)
+			}
+		})
 	}
 }
 
@@ -349,47 +352,49 @@ func TestLastWeekIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
 	}
 	// Plan order, not alphabetical and not the candidates' order; no loads or reps.
 	if want := "LAST WEEK, day 1: seated_chest_press, dumbbell_fly, lateral_raise" + swapsSoFar(0); !strings.Contains(s, want) {
-		t.Errorf("missing %q in:\n%s", want, s)
+		t.Errorf("want %q in:\n%s", want, s)
 	}
 	// Only this day number's own movements, from the previous week only.
 	if strings.Contains(s, "LAST WEEK, day 2") || strings.Contains(s, "lat_pulldown, ") {
-		t.Errorf("other days leaked in:\n%s", s)
+		t.Errorf("other days leaked in: want no %q or %q in:\n%s", "LAST WEEK, day 2", "lat_pulldown, ", s)
 	}
 	if strings.Contains(s, "8-12, ") || strings.Contains(s, "press 3x") {
-		t.Errorf("loads or reps in the line:\n%s", s)
+		t.Errorf("loads or reps in the line: want no %q or %q in:\n%s", "8-12, ", "press 3x", s)
 	}
 }
 
 func TestNoLastWeekLineWithoutAPreviousDay(t *testing.T) {
 	c := agentFixture()
 	if got := c.lastWeek(4, nil); got != "LAST WEEK, day 4: lateral_raise"+swapsSoFar(0) {
-		t.Fatalf("fixture day 4: %q", got)
+		t.Fatalf("fixture day 4: got %q, want %q", got, "LAST WEEK, day 4: lateral_raise"+swapsSoFar(0))
 	}
-	c.target = 1
-	c.plans[1] = c.plans[3] // the target week's own plan is not last week
-	if got := c.lastWeek(1, nil); got != "" {
-		t.Errorf("week 1 has a last week: %q", got)
+	for _, tc := range []struct {
+		name  string
+		setup func(c *Context)
+		day   int
+	}{
+		{"week 1", func(c *Context) {
+			c.target = 1
+			c.plans[1] = c.plans[3] // the target week's own plan is not last week
+		}, 1},
+		{"last week has no plan", func(c *Context) { c.target = 7 }, 1}, // week 6 has no plan
+		{"an empty day", func(c *Context) { c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 2}}} }, 2},
+		{"a day last week lacked", func(c *Context) {}, 3}, // week 4 has no day 3
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := agentFixture()
+			tc.setup(c)
+			if got := c.lastWeek(tc.day, nil); got != "" {
+				t.Errorf("lastWeek(%d) = %q, want none", tc.day, got)
+			}
+		})
 	}
-	c = agentFixture()
-	c.target = 7 // week 6 has no plan
-	if got := c.lastWeek(1, nil); got != "" {
-		t.Errorf("missing plan: %q", got)
-	}
-	c = agentFixture()
-	c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 2}}}
-	if got := c.lastWeek(2, nil); got != "" {
-		t.Errorf("an empty day: %q", got)
-	}
-	c = agentFixture()
-	if got := c.lastWeek(3, nil); got != "" { // week 4 has no day 3
-		t.Errorf("missing day: %q", got)
-	}
-	s, err := c.DayContext(3, nil)
+	s, err := agentFixture().DayContext(3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(s, "LAST WEEK") {
-		t.Errorf("line written with nothing to say:\n%s", s)
+		t.Errorf("line written with nothing to say: want no %q in:\n%s", "LAST WEEK", s)
 	}
 }
 
@@ -442,9 +447,11 @@ func TestLastWeekCountsTheSwapsTheDecidedDaysMade(t *testing.T) {
 		{"a decided day with no plan last week", []model.PlanDay{day(3, "leg_press")}, 0},
 		{"the day being planned is not counted", []model.PlanDay{day(4, "leg_press")}, 0},
 	} {
-		if got := c.lastWeek(4, tc.decided); got != head+swapsSoFar(tc.want) {
-			t.Errorf("%s: %q, want %d swaps", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.lastWeek(4, tc.decided); got != head+swapsSoFar(tc.want) {
+				t.Errorf("got %q, want %q (%d swaps)", got, head+swapsSoFar(tc.want), tc.want)
+			}
+		})
 	}
 	// The wording is the same through the whole context.
 	s, err := c.DayContext(4, []model.PlanDay{day(1, "seated_chest_press")})
@@ -452,11 +459,11 @@ func TestLastWeekCountsTheSwapsTheDecidedDaysMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(s, head+swapsSoFar(2)) {
-		t.Errorf("both swaps not stated:\n%s", s)
+		t.Errorf("both swaps not stated: want %q in:\n%s", head+swapsSoFar(2), s)
 	}
 	// No last week for the day, no swap text at all.
 	if s, _ = c.DayContext(3, []model.PlanDay{day(1, "seated_chest_press")}); strings.Contains(s, "swapped") || strings.Contains(s, "swaps") {
-		t.Errorf("swap text without a LAST WEEK line:\n%s", s)
+		t.Errorf("swap text without a LAST WEEK line: want no %q or %q in:\n%s", "swapped", "swaps", s)
 	}
 }
 
@@ -505,15 +512,17 @@ func TestLastWeekDoesNotCountWhatWasForcedOut(t *testing.T) {
 			c.holds = []hold{{ID: "shoulder", Week: 5, Level: "hold", Scope: "patterns", Movements: []string{"dumbbell_fly"}}}
 		}, "dumbbell_fly", 1},
 	} {
-		c := swapFixture()
-		c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
-			{PatternID: "seated_chest_press"}, {PatternID: tc.dropped},
-		}}, {DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press"}}}}}
-		tc.force(c)
-		got := c.lastWeek(4, day1("seated_chest_press"))
-		if want := "LAST WEEK, day 4: seated_chest_press" + swapsSoFar(tc.want); got != want {
-			t.Errorf("%s: %q, want %q", tc.name, got, want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			c := swapFixture()
+			c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+				{PatternID: "seated_chest_press"}, {PatternID: tc.dropped},
+			}}, {DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press"}}}}}
+			tc.force(c)
+			got := c.lastWeek(4, day1("seated_chest_press"))
+			if want := "LAST WEEK, day 4: seated_chest_press" + swapsSoFar(tc.want); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -542,24 +551,26 @@ func TestSwapsCountsTheWeekAndNamesThisDaysDrops(t *testing.T) {
 		{"earlier days alone", []model.PlanDay{earlier, day(4, "seated_chest_press", "lateral_raise")}, 2, nil},
 		{"a day with no plan last week", []model.PlanDay{day(3, "leg_press")}, 0, nil},
 	} {
-		total, drops := c.Swaps(4, tc.days)
-		if total != tc.total || !reflect.DeepEqual(drops, tc.drops) {
-			t.Errorf("%s: Swaps = %d, %v; want %d, %v", tc.name, total, drops, tc.total, tc.drops)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			total, drops := c.Swaps(4, tc.days)
+			if total != tc.total || !reflect.DeepEqual(drops, tc.drops) {
+				t.Errorf("Swaps = %d, %v; want %d, %v", total, drops, tc.total, tc.drops)
+			}
+		})
 	}
 	// Plan order, whatever order the day lists its movements in.
 	if total, drops := c.Swaps(1, []model.PlanDay{day(1, "dumbbell_fly")}); total != 2 || !reflect.DeepEqual(drops, []string{"seated_chest_press", "lateral_raise"}) {
-		t.Errorf("plan order: %d, %v", total, drops)
+		t.Errorf("plan order: Swaps = %d, %v; want 2, [seated_chest_press lateral_raise]", total, drops)
 	}
 	// Forced ids are in neither number.
 	c.holds = []hold{{ID: "shoulder", Week: 5, Level: "block", Scope: "patterns", Movements: []string{"lateral_raise"}}}
 	if total, drops := c.Swaps(4, []model.PlanDay{day(4, "seated_chest_press")}); total != 0 || len(drops) != 0 {
-		t.Errorf("a blocked movement counted: %d, %v", total, drops)
+		t.Errorf("a blocked movement counted: Swaps = %d, %v; want 0, none", total, drops)
 	}
 	c = swapFixture()
 	c.excluded = map[string]bool{"lateral_raise": true}
 	if total, drops := c.Swaps(4, []model.PlanDay{day(4, "seated_chest_press")}); total != 0 || len(drops) != 0 {
-		t.Errorf("an excluded movement counted: %d, %v", total, drops)
+		t.Errorf("an excluded movement counted: Swaps = %d, %v; want 0, none", total, drops)
 	}
 }
 
@@ -598,10 +609,12 @@ func TestADropForcedByASmallerDayIsNotASwap(t *testing.T) {
 		{"two dropped, one beyond the size", ids[:4], 1, []string{"leg_press", "chin_up"}},
 		{"none dropped", ids, 0, nil},
 	} {
-		total, drops := c.Swaps(4, []model.PlanDay{keep(4, tc.kept...)})
-		if total != tc.total || !reflect.DeepEqual(drops, tc.drops) {
-			t.Errorf("%s: Swaps = %d, %v; want %d, %v", tc.name, total, drops, tc.total, tc.drops)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			total, drops := c.Swaps(4, []model.PlanDay{keep(4, tc.kept...)})
+			if total != tc.total || !reflect.DeepEqual(drops, tc.drops) {
+				t.Errorf("Swaps = %d, %v; want %d, %v", total, drops, tc.total, tc.drops)
+			}
+		})
 	}
 	// The week's count sees only the swaps beyond the free ones.
 	if n := c.swapsMade(1, []model.PlanDay{keep(4, ids[:4]...)}); n != 1 {
@@ -625,11 +638,11 @@ func TestAForcedDropAndASmallerDayAreNotCreditedTwice(t *testing.T) {
 	}
 	// Six last week, one out for pain: five left for five places, no free drop.
 	if total, drops := c.Swaps(4, []model.PlanDay{keep(4, without("lateral_raise")...)}); total != 0 || len(drops) != 0 {
-		t.Errorf("only the pain drop: %d, %v", total, drops)
+		t.Errorf("only the pain drop: Swaps = %d, %v; want 0, none", total, drops)
 	}
 	// One more gone is an unforced swap, because nothing forced the size.
 	if total, drops := c.Swaps(4, []model.PlanDay{keep(4, without("lateral_raise")[:4]...)}); total != 1 || !reflect.DeepEqual(drops, []string{"chin_up"}) {
-		t.Errorf("pain drop and one more: %d, %v", total, drops)
+		t.Errorf("pain drop and one more: Swaps = %d, %v; want 1, [chin_up]", total, drops)
 	}
 }
 
@@ -666,6 +679,6 @@ func TestKeepIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
 		t.Errorf("Keep with one out for pain = %v, %d; want %v, 0", got, free, want)
 	}
 	if got, free := c.Keep(2); got != nil || free != 0 {
-		t.Errorf("Keep for a day last week did not have = %v, %d", got, free)
+		t.Errorf("Keep for a day last week did not have = %v, %d; want nil, 0", got, free)
 	}
 }

@@ -10,7 +10,7 @@ func TestConnectNamesTheDatabaseWithoutItsPassword(t *testing.T) {
 	t.Setenv(DatabaseURLName, "postgres://coach:s3cret@127.0.0.1:1/workouter?connect_timeout=2")
 	_, err := Connect(context.Background())
 	if err == nil {
-		t.Fatal("connected to a closed port")
+		t.Fatal("connected to a closed port: want an error naming the database")
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "s3cret") || !strings.Contains(msg, "postgres://coach:***@127.0.0.1:1/workouter") ||

@@ -65,18 +65,29 @@ func TestWeekSoFarMergesLogOverPlan(t *testing.T) {
 	if want := "1:seated_chest_press 2:lat_pulldown 3:leg_press"; strings.Join(days, " ") != want {
 		t.Errorf("days %v, want %s", days, want)
 	}
-	for n, want := range map[int]bool{1: true, 2: false, 3: true, 4: false} {
-		if c.Trained(n) != want {
-			t.Errorf("Trained(%d) = %v", n, !want)
-		}
+	for _, tc := range []struct {
+		name string
+		day  int
+		want bool
+	}{
+		{"day 1 trained", 1, true},
+		{"day 2 skipped, the plan stands", 2, false},
+		{"day 3 trained with no plan day", 3, true},
+		{"day 4 skipped with no plan day", 4, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.Trained(tc.day); got != tc.want {
+				t.Errorf("Trained(%d) = %v, want %v", tc.day, got, tc.want)
+			}
+		})
 	}
 	if got[2].Label != "Legs" {
-		t.Errorf("label %q", got[2].Label)
+		t.Errorf("third day's label = %q, want %q", got[2].Label, "Legs")
 	}
 	// Each call starts over: a second read without the log forgets the first.
 	c.WeekSoFar(plan, nil)
 	if c.Trained(1) {
-		t.Error("Trained survives a read without the log")
+		t.Errorf("Trained(1) = true after a read without the log, want false")
 	}
 }
 
@@ -90,17 +101,17 @@ func TestWeekSoFarReadsEntriesAsDone(t *testing.T) {
 	)}}
 	got := c.WeekSoFar(nil, log)
 	if len(got) != 1 {
-		t.Fatalf("%d days", len(got))
+		t.Fatalf("%d days, want 1", len(got))
 	}
 	es := got[0].Exercises
 	if g := ids(got[0]); g != "seated_chest_press,lateral_raise,treadmill" {
-		t.Fatalf("exercises %s: skipped dropped, off-plan and cardio kept, log order", g)
+		t.Fatalf("exercises %s, want seated_chest_press,lateral_raise,treadmill: skipped dropped, off-plan and cardio kept, log order", g)
 	}
 	if es[0].TargetSets != 1 || es[0].Implement != "pin_stack" {
-		t.Errorf("%+v", es[0])
+		t.Errorf("got %+v, want TargetSets 1 Implement pin_stack", es[0])
 	}
 	if es[2].TargetSets != 0 || es[2].TargetReps != "" || es[2].TargetWeightKg != nil {
-		t.Errorf("cardio %+v", es[2])
+		t.Errorf("cardio got %+v, want TargetSets 0, no TargetReps, no TargetWeightKg", es[2])
 	}
 }
 
@@ -123,13 +134,17 @@ func TestWeekSoFarHeaviestLoadAndReps(t *testing.T) {
 			got := c.WeekSoFar(nil, &model.Log{Days: []model.LogDay{logDay(1, model.LogExercise{PatternID: tc.id, SetsLogged: tc.sets})}})
 			e := got[0].Exercises[0]
 			if e.TargetSets != len(tc.sets) || e.TargetReps != tc.reps {
-				t.Errorf("sets %d reps %q", e.TargetSets, e.TargetReps)
+				t.Errorf("got sets %d reps %q, want sets %d reps %q", e.TargetSets, e.TargetReps, len(tc.sets), tc.reps)
 			}
 			switch {
 			case tc.weight == nil && e.TargetWeightKg != nil:
 				t.Errorf("weight %v, want none", *e.TargetWeightKg)
 			case tc.weight != nil && (e.TargetWeightKg == nil || *e.TargetWeightKg != *tc.weight):
-				t.Errorf("weight %v, want %v", e.TargetWeightKg, *tc.weight)
+				var got any = "none"
+				if e.TargetWeightKg != nil {
+					got = *e.TargetWeightKg
+				}
+				t.Errorf("weight %v, want %v", got, *tc.weight)
 			}
 		})
 	}
@@ -155,13 +170,13 @@ func TestWeekStateReadsTrainedDaysFromTheLog(t *testing.T) {
 		"Other days this week use: lat_pulldown\n",
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("missing %q in:\n%s", want, s)
+			t.Errorf("want %q in:\n%s", want, s)
 		}
 	}
 	// The skipped fly was planned at 10 and is not a limit; nor is the planned 60. Day 2 was not trained, so its plan day stands.
 	for _, bad := range []string{"dumbbell_fly", "at most 60", "at most 10", "Already decided"} {
 		if strings.Contains(s, bad) {
-			t.Errorf("%q in:\n%s", bad, s)
+			t.Errorf("want no %q in:\n%s", bad, s)
 		}
 	}
 }
@@ -170,12 +185,12 @@ func TestWeekStateWordsPlannedAndCardioDays(t *testing.T) {
 	c := doneFixture()
 	plan := []model.PlanDay{planDay(1, model.PlanExercise{PatternID: "dumbbell_fly", TargetSets: 3, TargetReps: "10"})}
 	s := c.weekState(4, nil, c.WeekSoFar(plan, nil))
-	if !strings.Contains(s, "Already decided, same day type, day 1: dumbbell_fly 3x10\n") {
-		t.Errorf("planned day:\n%s", s)
+	if want := "Already decided, same day type, day 1: dumbbell_fly 3x10\n"; !strings.Contains(s, want) {
+		t.Errorf("planned day: want %q in:\n%s", want, s)
 	}
 	log := &model.Log{Days: []model.LogDay{logDay(1, model.LogExercise{PatternID: "treadmill", CompletedWithoutSets: true})}}
 	s = c.weekState(4, nil, c.WeekSoFar(nil, log))
-	if !strings.Contains(s, "Trained, same day type, day 1: treadmill\n") {
-		t.Errorf("cardio day:\n%s", s)
+	if want := "Trained, same day type, day 1: treadmill\n"; !strings.Contains(s, want) {
+		t.Errorf("cardio day: want %q in:\n%s", want, s)
 	}
 }

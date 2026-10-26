@@ -71,14 +71,14 @@ func TestOffPlanWorkIsHistory(t *testing.T) {
 	}
 	for _, e := range got["cable_crunch"] {
 		if !e.OffPlan {
-			t.Errorf("cable_crunch w%dd%d not marked off-plan", e.Week, e.Day)
+			t.Errorf("cable_crunch w%dd%d: got OffPlan=false, want true", e.Week, e.Day)
 		}
 	}
 	if e := got["seated_chest_press"]; len(e) != 1 || e[0].OffPlan {
-		t.Errorf("the planned exposure: %+v", e)
+		t.Errorf("seated_chest_press: got %+v, want one exposure, not off-plan", e)
 	}
 	if e := got["elliptical"]; len(e) != 1 || e[0].Day != 7 {
-		t.Errorf("elliptical on the rest day: %+v", e)
+		t.Errorf("elliptical on the rest day: got %+v, want one exposure on day 7", e)
 	}
 	if n := len(byID(Build(plans, logs, 7))["cable_crunch"]); n != 1 {
 		t.Errorf("up to week 7: %d cable_crunch exposures, want 1", n)
@@ -114,12 +114,14 @@ func TestOutcomes(t *testing.T) {
 	}}}}}
 	got := byID(Build(plans, logs, 0))
 	if e := got["leg_press"]; len(e) != 1 || !e[0].Incomplete || e[0].Skipped {
-		t.Errorf("leg_press: %+v", e)
+		t.Errorf("leg_press: got %+v, want one incomplete exposure, not skipped", e)
 	}
 	for _, id := range []string{"hip_abduction", "leg_extension"} {
-		if e := got[id]; len(e) != 1 || !e[0].Skipped {
-			t.Errorf("%s: %+v, want one skipped exposure", id, e)
-		}
+		t.Run(id, func(t *testing.T) {
+			if e := got[id]; len(e) != 1 || !e[0].Skipped {
+				t.Errorf("got %+v, want one skipped exposure", e)
+			}
+		})
 	}
 }
 
@@ -132,7 +134,7 @@ func TestLogsFromBeforeSlotsMatchByMovement(t *testing.T) {
 	}}}}}
 	got := byID(Build(plans, logs, 0))["leg_press"]
 	if len(got) != 1 || got[0].Skipped || got[0].Prescribed != nil {
-		t.Errorf("%+v", got)
+		t.Errorf("got %+v, want one exposure, not skipped, with no prescribed load", got)
 	}
 }
 

@@ -13,20 +13,39 @@ import (
 
 const okReply = `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{}}`
 
-func TestRetryingWaitsOutA429(t *testing.T) {
-	retryWait = time.Millisecond
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if calls.Add(1) == 1 {
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		w.Write([]byte(okReply))
-	}))
-	defer srv.Close()
-	r := Retrying{C: &Client{Key: "k", BaseURL: srv.URL, HTTP: srv.Client()}}
-	if _, _, err := r.Complete(context.Background(), Chat{}); err != nil || calls.Load() != 2 {
-		t.Fatalf("err %v after %d calls, want success on the second", err, calls.Load())
+// always is a status the server never recovers from.
+const always = 1 << 30
+
+func TestRetrying(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		status    int // what the first `fails` calls are answered with
+		fails     int
+		wantErr   bool
+		wantCalls int
+	}{
+		{"a 429 is waited out", http.StatusTooManyRequests, 1, false, 2},
+		{"a 413 is returned", http.StatusRequestEntityTooLarge, always, true, 1},
+		// A 503 "over capacity" is retried, not returned.
+		{"a 503 is backed off", http.StatusServiceUnavailable, 2, false, 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			retryWait = time.Millisecond
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if int(calls.Add(1)) <= c.fails {
+					w.WriteHeader(c.status)
+					return
+				}
+				w.Write([]byte(okReply))
+			}))
+			defer srv.Close()
+			r := Retrying{C: &Client{Key: "k", BaseURL: srv.URL, HTTP: srv.Client()}}
+			_, _, err := r.Complete(context.Background(), Chat{})
+			if (err != nil) != c.wantErr || int(calls.Load()) != c.wantCalls {
+				t.Fatalf("err %v after %d calls, want error=%v after %d calls", err, calls.Load(), c.wantErr, c.wantCalls)
+			}
+		})
 	}
 }
 
@@ -63,38 +82,6 @@ func TestRetryingRetriesADroppedConnection(t *testing.T) {
 	<-up
 	if err != nil || calls.Load() != 1 {
 		t.Fatalf("err %v, %d calls reached the server; want the retry to succeed", err, calls.Load())
-	}
-}
-
-func TestRetryingReturnsA413(t *testing.T) {
-	retryWait = time.Millisecond
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls.Add(1)
-		w.WriteHeader(http.StatusRequestEntityTooLarge)
-	}))
-	defer srv.Close()
-	r := Retrying{C: &Client{Key: "k", BaseURL: srv.URL, HTTP: srv.Client()}}
-	if _, _, err := r.Complete(context.Background(), Chat{}); err == nil || calls.Load() != 1 {
-		t.Fatalf("err %v after %d calls, want one call and the error", err, calls.Load())
-	}
-}
-
-// A 503 "over capacity" is retried, not returned.
-func TestRetryingBacksOffA503(t *testing.T) {
-	retryWait = time.Millisecond
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if calls.Add(1) <= 2 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.Write([]byte(okReply))
-	}))
-	defer srv.Close()
-	r := Retrying{C: &Client{Key: "k", BaseURL: srv.URL, HTTP: srv.Client()}}
-	if _, _, err := r.Complete(context.Background(), Chat{}); err != nil || calls.Load() != 3 {
-		t.Fatalf("err %v after %d calls, want success on the third", err, calls.Load())
 	}
 }
 

@@ -41,9 +41,11 @@ func TestEarnedIsRuleThreesTriggerOnTheLatestRow(t *testing.T) {
 		{"no reps", []store.Digest{row("8-12")}, false},
 		{"no rows", nil, false},
 	} {
-		if got := earned(c.rows); got != c.want {
-			t.Errorf("%s: earned = %v, want %v", c.name, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := earned(c.rows); got != c.want {
+				t.Errorf("earned = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -76,18 +78,19 @@ func TestLoadsLineMarksTheStepsTheRepsEarned(t *testing.T) {
 	line = line[:strings.Index(line, "\n")] + ","
 	for _, want := range []string{"seated_chest_press 20 or 25 earned,"} {
 		if !strings.Contains(line, want) {
-			t.Errorf("LOADS line missing %q:\n%s", want, line)
+			t.Errorf("LOADS line: want %q in:\n%s", want, line)
 		}
 	}
 	for _, bad := range []string{"dumbbell_fly 30 or 35 earned", "pec_deck_fly 25 or 30 earned", "lateral_raise 5@dumbbell earned"} {
 		if strings.Contains(line, bad) {
-			t.Errorf("LOADS line has %q:\n%s", bad, line)
+			t.Errorf("LOADS line: want no %q in:\n%s", bad, line)
 		}
 	}
 	if !strings.Contains(line, "dumbbell_fly 30 or 35,") || !strings.Contains(line, "pec_deck_fly 25 or 30,") || !strings.Contains(line, "lateral_raise 5@dumbbell,") {
-		t.Errorf("expected the unearned steps and the held load unmarked:\n%s", line)
+		t.Errorf("the unearned steps and the held load are unmarked: want %q, %q and %q in:\n%s", "dumbbell_fly 30 or 35,", "pec_deck_fly 25 or 30,", "lateral_raise 5@dumbbell,", line)
 	}
-	if !strings.Contains(line, "earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold.") {
-		t.Errorf("LOADS line does not define earned:\n%s", line)
+	const defines = "earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold."
+	if !strings.Contains(line, defines) {
+		t.Errorf("LOADS line does not define earned: want %q in:\n%s", defines, line)
 	}
 }
