@@ -38,9 +38,11 @@ func TestBlockedByForbidsOutright(t *testing.T) {
 		{"the second of two", []Constraint{block("a", 5, "row"), block("b", 5, "squat")}, "squat", 5, true},
 		{"the first starts later than the second", []Constraint{block("a", 6, "squat"), block("b", 5, "squat")}, "squat", 5, true},
 	} {
-		if got := len(BlockedBy(c.id, c.week, c.cs)) > 0; got != c.want {
-			t.Errorf("%s: BlockedBy(%s, week %d) non-empty = %v, want %v", c.name, c.id, c.week, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := len(BlockedBy(c.id, c.week, c.cs)) > 0; got != c.want {
+				t.Errorf("BlockedBy(%s, week %d) non-empty = %v, want %v", c.id, c.week, got, c.want)
+			}
+		})
 	}
 }
 
@@ -55,21 +57,24 @@ func TestBlockedByNamesTheIDsInOrder(t *testing.T) {
 		{ID: "alpha", Level: LevelBlock, Movements: ms, FromWeek: 5},
 	}
 	for _, c := range []struct {
+		name string
 		id   string
 		week int
 		want []string
 	}{
-		{"squat", 5, []string{"zeta", "alpha"}},
-		{"squat", 6, []string{"zeta", "all", "alpha"}},
-		{"squat", 7, []string{"zeta", "later", "all", "alpha"}},
-		{"squat", 0, []string{"zeta", "later", "all", "alpha"}},
-		{"squat", 4, nil},
-		{"row", 5, []string{"other"}},
-		{"curl", 5, nil},
+		{"week 5", "squat", 5, []string{"zeta", "alpha"}},
+		{"week 6 adds the one on everything", "squat", 6, []string{"zeta", "all", "alpha"}},
+		{"week 7 adds the later one", "squat", 7, []string{"zeta", "later", "all", "alpha"}},
+		{"an unknown week names every block", "squat", 0, []string{"zeta", "later", "all", "alpha"}},
+		{"before any block starts", "squat", 4, nil},
+		{"another movement", "row", 5, []string{"other"}},
+		{"a movement nothing names", "curl", 5, nil},
 	} {
-		if got := BlockedBy(c.id, c.week, cs); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("BlockedBy(%s, week %d) = %v, want %v", c.id, c.week, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := BlockedBy(c.id, c.week, cs); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("BlockedBy(%s, week %d) = %v, want %v", c.id, c.week, got, c.want)
+			}
+		})
 	}
 	if got := BlockedBy("squat", 5, nil); got != nil {
 		t.Errorf("BlockedBy with no constraints = %#v, want nil", got)
@@ -79,24 +84,28 @@ func TestBlockedByNamesTheIDsInOrder(t *testing.T) {
 // NextLoad answers through the same rule as the checks: a movement under a
 // block has no load choices, and an unknown week fails closed.
 func TestNextLoadUnderABlockFromWeekFive(t *testing.T) {
+	onMovement := Constraint{ID: "knee", Level: LevelBlock, Movements: map[string]bool{"lat_pulldown": true}, FromWeek: 5}
+	onEverything := Constraint{ID: "all", Level: LevelBlock, All: true, FromWeek: 5}
 	for _, c := range []struct {
+		name string
+		c    Constraint
 		week int
 		want bool
-	}{{4, true}, {5, false}, {6, false}, {0, false}} {
-		f := gym()
-		f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30}}
-		f.Constraints = []Constraint{{ID: "knee", Level: LevelBlock, Movements: map[string]bool{"lat_pulldown": true}, FromWeek: 5}}
-		if _, ok := NextLoad("lat_pulldown", c.week, f); ok != c.want {
-			t.Errorf("NextLoad(lat_pulldown, week %d) under a block from week 5: ok = %v, want %v", c.week, ok, c.want)
-		}
-	}
-	f := gym()
-	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30}}
-	f.Constraints = []Constraint{{ID: "all", Level: LevelBlock, All: true, FromWeek: 5}}
-	if _, ok := NextLoad("lat_pulldown", 4, f); !ok {
-		t.Error("NextLoad before an everything block starts: ok = false, want true")
-	}
-	if _, ok := NextLoad("lat_pulldown", 5, f); ok {
-		t.Error("NextLoad under an everything block: ok = true, want false")
+	}{
+		{"before the block starts", onMovement, 4, true},
+		{"the week it starts", onMovement, 5, false},
+		{"a later week", onMovement, 6, false},
+		{"an unknown week fails closed", onMovement, 0, false},
+		{"before a block on everything starts", onEverything, 4, true},
+		{"under a block on everything", onEverything, 5, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := gym()
+			f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30}}
+			f.Constraints = []Constraint{c.c}
+			if _, ok := NextLoad("lat_pulldown", c.week, f); ok != c.want {
+				t.Errorf("NextLoad(lat_pulldown, week %d): ok = %v, want %v", c.week, ok, c.want)
+			}
+		})
 	}
 }
