@@ -66,7 +66,7 @@ func TestCatalogServesTheExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(g, w) {
-		t.Errorf("Catalog:\n%s\nexample:\n%s", got, raw)
+		t.Errorf("Catalog: got\n%s\nwant the example:\n%s", got, raw)
 	}
 
 	// A movement without variants has neither key, not a null.
@@ -82,7 +82,7 @@ func TestCatalogServesTheExample(t *testing.T) {
 		_, rom := m["romVariants"]
 		_, def := m["defaultRomVariant"]
 		if (id == "dip") != (rom && def) || (id != "dip" && (rom || def)) {
-			t.Errorf("%s: romVariants present %v, defaultRomVariant present %v", id, rom, def)
+			t.Errorf("%s: got romVariants present %v, defaultRomVariant present %v, want both only for dip", id, rom, def)
 		}
 	}
 }
@@ -109,11 +109,16 @@ func TestCatalogOmitsWhatIsNull(t *testing.T) {
 	if err := json.Unmarshal(got, &doc); err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []struct{ rom, def bool }{{true, false}, {false, true}} {
-		_, rom := doc.Movements[i]["romVariants"]
-		_, def := doc.Movements[i]["defaultRomVariant"]
-		if rom != want.rom || def != want.def {
-			t.Errorf("movement %d: romVariants %v, defaultRomVariant %v", i, rom, def)
-		}
+	for i, c := range []struct {
+		name     string
+		rom, def bool
+	}{{"variants and no default", true, false}, {"default and no variants", false, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			_, rom := doc.Movements[i]["romVariants"]
+			_, def := doc.Movements[i]["defaultRomVariant"]
+			if rom != c.rom || def != c.def {
+				t.Errorf("movement %d: got romVariants present %v, defaultRomVariant present %v, want %v, %v", i, rom, def, c.rom, c.def)
+			}
+		})
 	}
 }

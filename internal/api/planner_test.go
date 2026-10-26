@@ -129,13 +129,13 @@ func TestALighterWeekIsPlannedAsOneAndRecordedAsOne(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := p.Run(ctx, j, nil); err != nil {
-			t.Fatalf("week %d: %v", c.week, err)
+			t.Fatalf("week %d: Run returned %v, want nil", c.week, err)
 		}
 		if got := storedPhase(t, db, c.week); got != c.want {
 			t.Errorf("week %d chosen %q: plan phase %q, want %q", c.week, c.phase, got, c.want)
 		}
 		if len(llm.sent) == 0 {
-			t.Fatalf("week %d: the model was never asked", c.week)
+			t.Fatalf("week %d: the model was never asked, want at least one call", c.week)
 		}
 		ctxText := llm.sent[0].Messages[1].Content
 		for _, line := range []string{"FIRST WEEK", "LIGHTER WEEK"} {
@@ -265,7 +265,7 @@ func runJob(t *testing.T, ctx context.Context, p *AgentPlanner, j store.Job, don
 	}
 	// Whatever stopped the job, what it reports spending is what its days hold.
 	if r.spent != sum {
-		t.Errorf("Run reports %d tokens spent, the job's days hold %d", r.spent, sum)
+		t.Errorf("Run reports %d tokens spent, want the %d the job's days hold", r.spent, sum)
 	}
 	return r
 }
@@ -305,7 +305,7 @@ func wantReason(t *testing.T, r ran, day int, code string) {
 	t.Helper()
 	x, ok := r.days[day]
 	if !ok {
-		t.Fatalf("day %d has no job day", day)
+		t.Fatalf("day %d has no job day, want one", day)
 	}
 	if x.Accepted || x.Reason == nil || x.Reason.Code != code {
 		t.Fatalf("day %d: accepted %v, reason %+v, want a %s refusal", day, x.Accepted, x.Reason, code)
@@ -331,10 +331,10 @@ func TestADayAlreadyDoneIsNotPlanned(t *testing.T) {
 	}
 	wantCalls(t, llm, 1)
 	if _, ok := r.days[1]; ok {
-		t.Error("day 1 was done and still has a job day")
+		t.Error("day 1 was done and still has a job day: want none")
 	}
 	if !r.days[2].Accepted {
-		t.Errorf("day 2: %+v", r.days[2])
+		t.Errorf("day 2: got %+v, want it accepted", r.days[2])
 	}
 }
 
@@ -383,13 +383,13 @@ func TestADayAcceptedEarlierInTheJobIsDecidedForTheNext(t *testing.T) {
 		t.Fatal(r.err)
 	}
 	if !r.days[1].Accepted {
-		t.Fatalf("day 1: %+v", r.days[1])
+		t.Fatalf("day 1: got %+v, want it accepted", r.days[1])
 	}
 	if got := dayText(llm, 0); !strings.Contains(got, "No other day of this week is decided yet.") {
-		t.Errorf("day 1 says:\n%s", got)
+		t.Errorf("day 1 says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
 	}
 	if got := dayText(llm, 1); !strings.Contains(got, "Already decided, same day type, day 1:") {
-		t.Errorf("day 2 says:\n%s", got)
+		t.Errorf("day 2 says:\n%s\nwant %q", got, "Already decided, same day type, day 1:")
 	}
 }
 
@@ -414,18 +414,18 @@ func TestAPlanThatIsNeverReplannedTakesNoDay(t *testing.T) {
 			wantCalls(t, llm, 2)
 			for i := range llm.sent {
 				if got := dayText(llm, i); !strings.Contains(got, "Trained, same day type, day 3:") || strings.Contains(got, "Already decided") {
-					t.Errorf("day %d says:\n%s", i+1, got)
+					t.Errorf("day %d says:\n%s\nwant %q and no %q", i+1, got, "Trained, same day type, day 3:", "Already decided")
 				}
 			}
 			for _, day := range []int{1, 2} {
 				wantReason(t, r, day, "not_stored")
 				wantStopped(t, r, day)
 				if len(r.days[day].Doc) == 0 {
-					t.Errorf("day %d: the plan that passed the checks was not kept", day)
+					t.Errorf("day %d: the plan that passed the checks was not kept: got an empty Doc, want it kept", day)
 				}
 			}
 			if after, _, _ := db.WeekDoc(context.Background(), testWeek, "plan"); string(after) != string(before) {
-				t.Errorf("the plan changed:\n%s\n%s", before, after)
+				t.Errorf("the plan changed:\n%s\nwant it unchanged:\n%s", after, before)
 			}
 		})
 	}
@@ -449,17 +449,17 @@ func TestABacktestReadsNothingOfTheWeekAndWritesNothingToIt(t *testing.T) {
 			// Day 1 has sets in the log and is planned all the same.
 			wantCalls(t, llm, 1)
 			if got := dayText(llm, 0); !strings.Contains(got, "No other day of this week is decided yet.") {
-				t.Errorf("the day says:\n%s", got)
+				t.Errorf("the day says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
 			}
 			if x := r.days[1]; !x.Accepted || len(x.Doc) == 0 {
-				t.Errorf("day 1: %+v", x)
+				t.Errorf("day 1: got %+v, want it accepted with a Doc", x)
 			}
 			after, _, err := db.WeekDoc(context.Background(), testWeek, "plan")
 			switch {
 			case withPlan && string(after) != string(before):
-				t.Errorf("the plan changed:\n%s\n%s", before, after)
+				t.Errorf("the plan changed:\n%s\nwant it unchanged:\n%s", after, before)
 			case !withPlan && !errors.Is(err, store.ErrNotFound):
-				t.Errorf("a backtest wrote a plan: %s %v", after, err)
+				t.Errorf("a backtest wrote a plan: got %s, err %v, want ErrNotFound", after, err)
 			}
 		})
 	}
@@ -472,7 +472,7 @@ func TestAStoredWeekThatDoesNotReadStopsTheJob(t *testing.T) {
 			putWeekDoc(t, db, testWeek, kind, "generated", map[string]any{"days": "x"})
 			r := runJob(t, context.Background(), newPlanner(db, llm), store.Job{}, nil)
 			if r.err == nil {
-				t.Fatal("Run planned over a week it could not read")
+				t.Fatal("Run planned over a week it could not read: got err nil, want an error")
 			}
 			wantCalls(t, llm, 0)
 			if len(r.days) != 0 {
@@ -486,7 +486,7 @@ func TestAJobWithNoDaysAsksTheModelNothing(t *testing.T) {
 	db, llm := plannerDB(t), &submitter{}
 	r := runJob(t, context.Background(), newPlanner(db, llm), store.Job{Days: []int{}}, nil)
 	if r.err == nil {
-		t.Fatal("a job with no days ran")
+		t.Fatal("a job with no days ran: got err nil, want an error")
 	}
 	wantCalls(t, llm, 0)
 }
@@ -541,7 +541,7 @@ func TestTheBudgetStopsAJobWhereItsLimitIs(t *testing.T) {
 			isBudget, isCap := errors.As(r.err, &budget), errors.Is(r.err, agent.ErrCap)
 			switch {
 			case tc.want == "" && r.err != nil:
-				t.Fatalf("the job failed: %v", r.err)
+				t.Fatalf("the job failed: got err %v, want nil", r.err)
 			case tc.want == "budget" && !(isBudget && !isCap):
 				t.Fatalf("Run returned %v, want the daily budget", r.err)
 			case tc.want == "cap" && !(isCap && !isBudget):
@@ -585,14 +585,14 @@ func TestADayThatKeepsFailingTheChecksIsLostAndTheNextIsPlanned(t *testing.T) {
 		t.Errorf("day 1 spent %d, want its two refused turns", r.days[1].Tokens)
 	}
 	if !r.days[2].Accepted {
-		t.Errorf("day 2: %+v", r.days[2])
+		t.Errorf("day 2: got %+v, want it accepted", r.days[2])
 	}
 	plan := storedPlan(t, db, testWeek)
 	if _, ok := plan[1]; ok || len(plan) != 1 {
 		t.Errorf("the week's plan holds days %v, want only day 2", plan)
 	}
 	if got := dayText(llm, 2); !strings.Contains(got, "No other day of this week is decided yet.") {
-		t.Errorf("day 2 says:\n%s", got)
+		t.Errorf("day 2 says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
 	}
 }
 
@@ -607,7 +607,7 @@ func TestAModelErrorLosesTheDayAndNotTheJob(t *testing.T) {
 	wantReason(t, r, 1, "model_error")
 	wantStopped(t, r, 1)
 	if !r.days[2].Accepted {
-		t.Errorf("day 2: %+v", r.days[2])
+		t.Errorf("day 2: got %+v, want it accepted", r.days[2])
 	}
 }
 
@@ -664,10 +664,10 @@ func TestADayLoggedWhileTheJobWaitedIsSkippedNotPlanned(t *testing.T) {
 	wantCalls(t, llm, 1)
 	x := r.days[2]
 	if x.Accepted || x.Error != "day has logged sets" || x.Reason == nil || x.Reason.Code != store.SkippedForLogs || x.Tokens != 0 {
-		t.Errorf("day 2: %+v", x)
+		t.Errorf("day 2: got %+v, want it skipped for logs with no tokens", x)
 	}
 	if got := r.steps[2]; len(got) != 1 || got[0] != "Skipped: Day 2 has logged sets" {
-		t.Errorf("day 2 steps %q", got)
+		t.Errorf("day 2 steps %q, want [%q]", got, "Skipped: Day 2 has logged sets")
 	}
 	if plan := storedPlan(t, db, testWeek); len(plan) != 1 || len(plan[1].Exercises) == 0 {
 		t.Errorf("the week's plan holds days %v, want only day 1", plan)
@@ -691,7 +691,7 @@ func TestARestLeftOutIsFilledAndOneGivenIsKept(t *testing.T) {
 			llm := &submitter{replies: []reply{{args: pulldownAt(20, tc.extra)}}}
 			r := runJob(t, context.Background(), newPlanner(db, llm), store.Job{}, nil)
 			if r.err != nil || !r.days[1].Accepted {
-				t.Fatalf("day 1: %v %+v", r.err, r.days[1])
+				t.Fatalf("day 1: got err %v, %+v, want err nil and it accepted", r.err, r.days[1])
 			}
 			var doc model.PlanDay
 			if err := json.Unmarshal(r.days[1].Doc, &doc); err != nil {
@@ -724,7 +724,7 @@ func TestStoppingTheJobStillRecordsTheDayItStoppedOn(t *testing.T) {
 			wantReason(t, r, 1, "stopped")
 			wantStopped(t, r, 1)
 			if _, ok := r.days[2]; ok {
-				t.Error("day 2 was attempted after the cancel")
+				t.Error("day 2 was attempted after the cancel: got a job day, want none")
 			}
 		})
 	}
@@ -749,7 +749,7 @@ func TestADayAnsweredAfterTheCancelIsNotStored(t *testing.T) {
 		t.Errorf("the week's plan holds days %v, want none", plan)
 	}
 	if _, ok := r.days[2]; ok {
-		t.Error("day 2 was attempted after the cancel")
+		t.Error("day 2 was attempted after the cancel: got a job day, want none")
 	}
 }
 
@@ -764,10 +764,10 @@ func TestABacktestDayAnsweredAfterTheCancelIsKeptAndEndsTheJob(t *testing.T) {
 	}
 	wantCalls(t, llm, 1)
 	if x := r.days[1]; !x.Accepted || len(x.Doc) == 0 {
-		t.Errorf("day 1: %+v", x)
+		t.Errorf("day 1: got %+v, want it accepted with a Doc", x)
 	}
 	if _, ok := r.days[2]; ok {
-		t.Error("day 2 was attempted after the cancel")
+		t.Error("day 2 was attempted after the cancel: got a job day, want none")
 	}
 }
 
@@ -793,6 +793,6 @@ func TestTheCountIsEveryTurnOfEveryDayPlanned(t *testing.T) {
 		t.Errorf("day 1 spent %d, day 3 (trained) %d, want 333 and 0", r.days[1].Tokens, r.days[3].Tokens)
 	}
 	if _, ok := r.days[4]; ok {
-		t.Error("day 4 was done and still has a job day")
+		t.Error("day 4 was done and still has a job day: got a job day, want none")
 	}
 }

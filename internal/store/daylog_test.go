@@ -14,35 +14,35 @@ func TestPutDayLog(t *testing.T) {
 	day1 := `{"dayNumber": 1, "exercises": [{"patternId": "leg_press", "setsLogged": [{"reps": 10, "weightKg": 100}]}]}`
 
 	if _, _, err := db.DayLog(ctx, 8, 1); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("empty week: %v", err)
+		t.Fatalf("empty week: got err %v, want ErrNotFound", err)
 	}
 	if _, _, err := db.PutDayLog(ctx, 8, 1, []byte(day1), `"x"`); !errors.Is(err, ErrStale) {
-		t.Errorf("If-Match on a day not stored: %v, want ErrStale", err)
+		t.Errorf("If-Match on a day not stored: got err %v, want ErrStale", err)
 	}
 	tag, changed, err := db.PutDayLog(ctx, 8, 1, []byte(day1), "")
 	if err != nil || !changed {
-		t.Fatalf("first put: %v %v", changed, err)
+		t.Fatalf("first put: got changed=%v err=%v, want changed=true err=nil", changed, err)
 	}
 	if _, got, _ := db.DayLog(ctx, 8, 1); got != tag {
-		t.Errorf("GET tag %s, PUT tag %s", got, tag)
+		t.Errorf("GET tag %s, want the PUT tag %s", got, tag)
 	}
 
 	// The same day again is a retry: no ETag needed, nothing changes.
 	again, changed, err := db.PutDayLog(ctx, 8, 1, []byte(day1), "")
 	if err != nil || changed || again != tag {
-		t.Errorf("retry: %s %v %v", again, changed, err)
+		t.Errorf("retry: got tag %s changed=%v err=%v, want tag %s changed=false err=nil", again, changed, err, tag)
 	}
 
 	day1b := `{"dayNumber": 1, "exercises": [{"patternId": "leg_press", "setsLogged": [{"reps": 10, "weightKg": 100}, {"reps": 9, "weightKg": 100}]}]}`
 	if _, _, err := db.PutDayLog(ctx, 8, 1, []byte(day1b), ""); !errors.Is(err, ErrNoPrecondition) {
-		t.Errorf("blind replace: %v, want ErrNoPrecondition", err)
+		t.Errorf("blind replace: got err %v, want ErrNoPrecondition", err)
 	}
 	if _, _, err := db.PutDayLog(ctx, 8, 1, []byte(day1b), `"stale"`); !errors.Is(err, ErrStale) {
-		t.Errorf("stale replace: %v, want ErrStale", err)
+		t.Errorf("stale replace: got err %v, want ErrStale", err)
 	}
 	tag2, changed, err := db.PutDayLog(ctx, 8, 1, []byte(day1b), tag)
 	if err != nil || !changed || tag2 == tag {
-		t.Fatalf("replace: %s %v %v", tag2, changed, err)
+		t.Fatalf("replace: got tag %s changed=%v err=%v, want a new tag, changed=true, err=nil", tag2, changed, err)
 	}
 
 	// Another day leaves day 1 alone; days stay in order.
@@ -55,11 +55,11 @@ func TestPutDayLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, got, _ := db.DayLog(ctx, 8, 1); got != tag2 {
-		t.Errorf("day 1 changed when day 3 was stored")
+		t.Errorf("day 1 changed when day 3 was stored: got tag %s, want %s", got, tag2)
 	}
 	raw, source, err := db.WeekDoc(ctx, 8, "log")
 	if err != nil || source != "app" {
-		t.Fatalf("week doc: %s %v", source, err)
+		t.Fatalf("week doc: got source %q err %v, want source app, err nil", source, err)
 	}
 	var doc struct {
 		Week int `json:"week"`
@@ -69,7 +69,7 @@ func TestPutDayLog(t *testing.T) {
 	}
 	json.Unmarshal(raw, &doc)
 	if doc.Week != 8 || len(doc.Days) != 3 || doc.Days[0].DayNumber != 1 || doc.Days[1].DayNumber != 2 || doc.Days[2].DayNumber != 3 {
-		t.Errorf("week doc: %s", raw)
+		t.Errorf("week doc: got %s, want week 8 and days 1, 2, 3 in order", raw)
 	}
 
 	// Only the replaced version of day 1 was archived.
@@ -100,7 +100,7 @@ func TestPutDayLogKeepsAnExportedWeek(t *testing.T) {
 	json.Unmarshal(raw, &doc)
 	days := doc["days"].([]any)
 	if doc["exportedBy"] != "app 1.4" || days[0].(map[string]any)["mood"] != "ok" {
-		t.Errorf("the rest of the week changed: %s", raw)
+		t.Errorf("the rest of the week changed: want exportedBy %q and day 1 mood %q in %s", "app 1.4", "ok", raw)
 	}
 }
 
@@ -120,12 +120,12 @@ func TestDaysOfANewWeekSentAtOnce(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		if err != nil {
-			t.Error(err)
+			t.Errorf("got err %v, want nil", err)
 		}
 	}
 	for d := 1; d <= 6; d++ {
 		if _, _, err := db.DayLog(ctx, 9, d); err != nil {
-			t.Errorf("day %d: %v", d, err)
+			t.Errorf("day %d: got err %v, want nil", d, err)
 		}
 	}
 }

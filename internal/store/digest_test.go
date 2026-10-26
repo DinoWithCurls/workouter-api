@@ -23,7 +23,7 @@ func TestDigestLaterRoundTrips(t *testing.T) {
 	}
 	rows := h["leg_press"]
 	if len(rows) != 2 || rows[0].Later || !rows[1].Later {
-		t.Errorf("later by week: %+v, want only week 2", rows)
+		t.Errorf("later by week: got %+v, want only week 2", rows)
 	}
 }
 
@@ -73,7 +73,7 @@ func TestReplaceDigestsDeletesWhatIsNoLongerDerived(t *testing.T) {
 	h, _ := db.History(ctx, 10, 0)
 	for _, g := range h["leg_press"] {
 		if g.Week == 2 && (g.CarriedLoadKg == nil || *g.CarriedLoadKg != 107.5) {
-			t.Errorf("week 2 leg press not replaced: %v", g.CarriedLoadKg)
+			t.Errorf("week 2 leg press not replaced: got %v, want 107.5", g.CarriedLoadKg)
 		}
 	}
 
@@ -85,7 +85,7 @@ func TestReplaceDigestsDeletesWhatIsNoLongerDerived(t *testing.T) {
 
 	// A row past upTo is refused and nothing changes.
 	if err := db.ReplaceDigests(ctx, 1, []Digest{{Week: 2, MovementID: "face_pull"}}); err == nil {
-		t.Fatal("a week-2 row in a rebuild up to week 1 was accepted")
+		t.Fatal("a week-2 row in a rebuild up to week 1 was accepted: got err nil, want an error")
 	}
 	if got, want := rows(), []string{"face_pull@1", "leg_press@2"}; !slices.Equal(got, want) {
 		t.Fatalf("a refused rebuild changed the table: got %v, want %v", got, want)

@@ -57,17 +57,17 @@ func TestAPastePlanReplacesAGeneratedWeek(t *testing.T) {
 	}
 	ids, source := slots(t, db, 4)
 	if source != "pasted" || len(ids) != 3 {
-		t.Fatalf("source %q, slots %v", source, ids)
+		t.Fatalf("source %q, slots %v, want source pasted and 3 slots", source, ids)
 	}
 	seen := map[string]bool{old[0]: true, "stale-1": true, "stale-2": true}
 	for _, id := range ids {
 		if id == "" || seen[id] {
-			t.Errorf("slot id %q is empty, kept from the paste or reused (%v)", id, ids)
+			t.Errorf("slot id %q is empty, kept from the paste or reused (%v), want a new unique id", id, ids)
 		}
 		seen[id] = true
 	}
 	if n, src := historyOf(t, db, 4); n != 1 || src != "generated" {
-		t.Errorf("history: %d rows from %q, want the generated plan kept", n, src)
+		t.Errorf("history: %d rows from %q, want 1 row from the generated plan", n, src)
 	}
 }
 
@@ -80,17 +80,17 @@ func TestAPasteReplacesAMigratedWeekToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ids, source := slots(t, db, 4); source != "pasted" || len(ids) != 3 {
-		t.Errorf("source %q, slots %v", source, ids)
+		t.Errorf("source %q, slots %v, want source pasted and 3 slots", source, ids)
 	}
 	if n, src := historyOf(t, db, 4); n != 1 || src != "migrated" {
-		t.Errorf("history: %d rows from %q, want the migrated plan kept", n, src)
+		t.Errorf("history: %d rows from %q, want 1 row from the migrated plan", n, src)
 	}
 	// And a paste over a paste.
 	if err := db.PutPastedPlan(ctx, 4, []byte(pastedDoc)); err != nil {
 		t.Fatal(err)
 	}
 	if n, src := historyOf(t, db, 4); n != 2 || src != "pasted" {
-		t.Errorf("history after a second paste: %d rows, newest source %q", n, src)
+		t.Errorf("history after a second paste: %d rows, newest source %q, want 2 rows, pasted", n, src)
 	}
 }
 
@@ -102,14 +102,14 @@ func TestTheAgentNeverWritesIntoAPastedWeek(t *testing.T) {
 	before, _, _ := db.WeekDoc(ctx, 4, "plan")
 	day := model.PlanDay{DayNumber: 2, Exercises: []model.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
 	if err := db.PutPlanDay(ctx, 4, day, "ease"); !errors.Is(err, ErrMigrated) {
-		t.Fatalf("PutPlanDay on a pasted week: %v, want ErrMigrated", err)
+		t.Fatalf("PutPlanDay on a pasted week: got err %v, want ErrMigrated", err)
 	}
 	after, source, _ := db.WeekDoc(ctx, 4, "plan")
 	if string(before) != string(after) || source != "pasted" {
-		t.Errorf("the pasted week changed: %s -> %s (%s)", before, after, source)
+		t.Errorf("the pasted week changed: %s -> %s (%s), want it unchanged and source pasted", before, after, source)
 	}
 	if n, _ := historyOf(t, db, 4); n != 0 {
-		t.Errorf("a refused write archived the plan: %d rows", n)
+		t.Errorf("a refused write archived the plan: %d rows, want 0", n)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestAPastedPlanKeepsWhatTheStructDoesNotKnow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if note != "from the skill" || tag != "a" || cue != "slow" || kg != 22.5 {
-		t.Errorf("kept %q %q %q %v", note, tag, cue, kg)
+		t.Errorf("kept %q %q %q %v, want %q %q %q %v", note, tag, cue, kg, "from the skill", "a", "slow", 22.5)
 	}
 }
 
@@ -137,7 +137,7 @@ func TestAPastedPlanKeepsWhatTheStructDoesNotKnow(t *testing.T) {
 func TestTheFirstProfileIsAnInsert(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
 	if _, err := db.Person(ctx, "default"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Person with no row: %v, want ErrNotFound", err)
+		t.Fatalf("Person with no row: got err %v, want ErrNotFound", err)
 	}
 	first := `{"body":{"heightCm":180,"weightKg":80,"trainingAge":"two years"},"goals":["build strength"],"schedule":{"daysPerWeek":4,"split":["push","pull","legs","full","rest","rest","rest"],"sessionBudget":{"weekday":{"minutes":60},"saturday":{"minutes":90}}}}`
 	if err := db.PutPerson(ctx, "default", []byte(first)); err != nil {
