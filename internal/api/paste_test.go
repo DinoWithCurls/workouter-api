@@ -47,19 +47,21 @@ func TestAPastedPlanIsRefusedOnlyWhenItIsNotAPlan(t *testing.T) {
 		"a bare string":   `"week 8"`,
 		"a null document": `null`,
 	} {
-		c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan", "", body)
-		if c != 400 || out["error"] == nil {
-			t.Errorf("%s: %d %v, want 400 with an error", name, c, out)
-		}
+		t.Run(name, func(t *testing.T) {
+			c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan", "", body)
+			if c != 400 || out["error"] == nil {
+				t.Errorf("status %d %v, want 400 with an error", c, out)
+			}
+		})
 	}
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/0/plan", "", pasted); c != 400 {
-		t.Errorf("week 0: %d, want 400", c)
+		t.Errorf("week 0: status %d, want 400", c)
 	}
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/plan", "", strings.Repeat(" ", maxPlan+1)); c != 413 {
-		t.Errorf("an oversize body: %d, want 413", c)
+		t.Errorf("an oversize body: status %d, want 413", c)
 	}
 	if _, ok := m.docs[key(8, "plan")]; ok {
-		t.Fatal("a refused plan was stored")
+		t.Fatal("a refused plan was stored: got a stored plan, want none")
 	}
 }
 
@@ -68,21 +70,21 @@ func TestADryRunStoresNothingAndSaysWhatIsWrong(t *testing.T) {
 	m, srv := withCheck(t, &asked)
 	c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan?dryRun=true", "", pasted)
 	if c != 200 || out["stored"] != nil {
-		t.Fatalf("dry run: %d %v", c, out)
+		t.Fatalf("dry run: status %d %v, want 200 and no stored", c, out)
 	}
 	fs := out["findings"].([]any)
 	if len(fs) != 1 {
-		t.Fatalf("findings: %v", fs)
+		t.Fatalf("findings: got %v, want 1", fs)
 	}
 	f := fs[0].(map[string]any)
 	if f["severity"] != "error" || f["check"] != "rung" || f["where"] != "day 1 Pec Deck Fly" || f["message"] != "Pec Deck Fly at 27kg is not a rung" {
-		t.Errorf("finding: %v", f)
+		t.Errorf("finding: got %v, want severity error, check rung, where %q, message %q", f, "day 1 Pec Deck Fly", "Pec Deck Fly at 27kg is not a rung")
 	}
 	if asked.Week != 8 || len(asked.Days) != 2 {
-		t.Errorf("the check was given %+v", asked)
+		t.Errorf("the check was given %+v, want week 8 and 2 days", asked)
 	}
 	if _, ok := m.docs[key(8, "plan")]; ok {
-		t.Error("a dry run stored the plan")
+		t.Error("a dry run stored the plan: got a stored plan, want none")
 	}
 }
 
@@ -91,10 +93,10 @@ func TestAPlanWithFindingsIsStillStored(t *testing.T) {
 	m, srv := withCheck(t, &asked)
 	c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan", "", pasted)
 	if c != 200 || out["stored"] != true || len(out["findings"].([]any)) != 1 {
-		t.Fatalf("stored: %d %v", c, out)
+		t.Fatalf("stored: status %d %v, want 200, stored true and 1 finding", c, out)
 	}
 	if d := m.docs[key(8, "plan")]; d.source != "pasted" || d.raw != pasted {
-		t.Errorf("stored %q from %q", d.raw, d.source)
+		t.Errorf("stored %q from %q, want the pasted text from pasted", d.raw, d.source)
 	}
 }
 
@@ -114,11 +116,11 @@ func TestNothingIsPastedWhileAJobIsPlanning(t *testing.T) {
 		t.Errorf("%d %v, want 409 planning", c, out)
 	}
 	if _, ok := m.docs[key(8, "plan")]; ok {
-		t.Error("the plan was stored under an open job")
+		t.Error("the plan was stored under an open job: got a stored plan, want none")
 	}
 	// Nothing is stored by a dry run, so it has nothing to race.
 	if c, _, _ := call(t, srv, "PUT", "/v1/weeks/8/plan?dryRun=true", "", pasted); c != 200 {
-		t.Errorf("dry run under an open job: %d", c)
+		t.Errorf("dry run under an open job: status %d, want 200", c)
 	}
 }
 
@@ -126,7 +128,7 @@ func TestACoachDoesNotReplanAPastedWeek(t *testing.T) {
 	m, _, srv, _ := setup(t, "")
 	call(t, srv, "PUT", "/v1/weeks/8/plan", "", pasted)
 	if m.docs[key(8, "plan")].source != "pasted" {
-		t.Fatal("not stored")
+		t.Fatal("the paste was not stored: want source pasted")
 	}
 	if c, out, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":8,"days":[3]}`); c != 409 || out["code"] != "real_week" {
 		t.Errorf("planning a pasted week: %d %v, want 409 real_week", c, out)
@@ -146,12 +148,14 @@ func TestAPasteWithNoProfileSaysSo(t *testing.T) {
 		}
 	})
 	for _, path := range []string{"/v1/weeks/8/plan", "/v1/weeks/8/plan?dryRun=true"} {
-		if c, out, _ := call(t, srv, "PUT", path, "", pasted); c != 409 || out["code"] != "no_profile" {
-			t.Errorf("PUT %s: %d %v, want 409 no_profile", path, c, out)
-		}
+		t.Run(path, func(t *testing.T) {
+			if c, out, _ := call(t, srv, "PUT", path, "", pasted); c != 409 || out["code"] != "no_profile" {
+				t.Errorf("status %d %v, want 409 no_profile", c, out)
+			}
+		})
 	}
 	if _, ok := m.docs[key(8, "plan")]; ok {
-		t.Error("a paste with no profile was stored")
+		t.Error("a paste with no profile was stored: got a stored plan, want none")
 	}
 }
 
@@ -162,24 +166,26 @@ func TestAFirstRunHasNoProfileUntilOneIsPut(t *testing.T) {
 		"/v1/profile": 404, "/v1/profile/view": 404,
 		"/v1/weeks/1": 409, "/v1/weeks/1/days/1/movements": 409,
 	} {
-		if c, out, _ := call(t, srv, "GET", path, "", ""); c != want || out["code"] != "no_profile" {
-			t.Errorf("GET %s: %d %v, want %d no_profile", path, c, out, want)
-		}
+		t.Run(path, func(t *testing.T) {
+			if c, out, _ := call(t, srv, "GET", path, "", ""); c != want || out["code"] != "no_profile" {
+				t.Errorf("status %d %v, want %d no_profile", c, out, want)
+			}
+		})
 	}
 	if c, out, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":1}`); c != 409 || out["code"] != "no_profile" {
-		t.Errorf("POST /v1/jobs: %d %v, want 409 no_profile", c, out)
+		t.Errorf("POST /v1/jobs: status %d %v, want 409 no_profile", c, out)
 	}
 
 	first := `{"body":{"heightCm":180,"weightKg":80,"trainingAge":"two years"},"goals":["build strength"],"schedule":{"daysPerWeek":4,` +
 		`"split":["push","pull","legs","full","rest","rest","rest"],"sessionBudget":{"weekday":{"minutes":60},"saturday":{"minutes":90}}}}`
 	if c, out, _ := call(t, srv, "PUT", "/v1/profile", "", first); c != 200 {
-		t.Fatalf("the first profile: %d %v", c, out)
+		t.Fatalf("the first profile: status %d %v, want 200", c, out)
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/profile", "", ""); c != 200 {
-		t.Errorf("GET /v1/profile after the first: %d", c)
+		t.Errorf("GET /v1/profile after the first: status %d, want 200", c)
 	}
 	c, out, _ := call(t, srv, "GET", "/v1/weeks/1", "", "")
 	if days, _ := out["days"].([]any); c != 200 || len(days) != 7 {
-		t.Errorf("the week of a first-run profile: %d %v", c, out)
+		t.Errorf("the week of a first-run profile: status %d, %d days, want 200 and 7: %v", c, len(days), out)
 	}
 }

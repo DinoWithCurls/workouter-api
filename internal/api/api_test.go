@@ -332,15 +332,19 @@ func call(t *testing.T, srv *httptest.Server, method, path, token, body string) 
 func TestTheTokenGuardsV1AndNotHealth(t *testing.T) {
 	_, _, srv, _ := setup(t, "s3cret")
 	if c, _, _ := call(t, srv, "GET", "/healthz", "", ""); c != 200 {
-		t.Errorf("healthz without a token: %d", c)
+		t.Errorf("healthz without a token: status %d, want 200", c)
 	}
-	for _, tok := range []string{"", "wrong", "s3cre"} {
-		if c, _, _ := call(t, srv, "GET", "/v1/library", tok, ""); c != 401 {
-			t.Errorf("token %q: %d, want 401", tok, c)
-		}
+	for _, c := range []struct{ name, token string }{
+		{"no token", ""}, {"wrong token", "wrong"}, {"one character short", "s3cre"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if status, _, _ := call(t, srv, "GET", "/v1/library", c.token, ""); status != 401 {
+				t.Errorf("status %d, want 401", status)
+			}
+		})
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/library", "s3cret", ""); c != 200 {
-		t.Errorf("right token: %d", c)
+		t.Errorf("right token: status %d, want 200", c)
 	}
 }
 
@@ -356,21 +360,24 @@ func TestHealthSaysWhenTheDatabaseIsDown(t *testing.T) {
 	if c != 503 || out["error"] != "unavailable" || len(out) != 1 {
 		t.Errorf("database down: %d %v, want 503 and only \"unavailable\"", c, out)
 	}
-	if !strings.Contains(buf.String(), `"msg":"health","err":"dial tcp 10.0.0.7:5432: connection refused"`) {
-		t.Errorf("the cause is not logged: %s", buf.String())
+	const logged = `"msg":"health","err":"dial tcp 10.0.0.7:5432: connection refused"`
+	if !strings.Contains(buf.String(), logged) {
+		t.Errorf("the cause is not logged: want %q in:\n%s", logged, buf.String())
 	}
 	m.pingErr = nil
 	if c, out, _ := call(t, srv, "GET", "/healthz", "", ""); c != 200 || out["ok"] != true {
-		t.Errorf("database back: %d %v", c, out)
+		t.Errorf("database back: status %d, body %v, want 200 and ok true", c, out)
 	}
 }
 
 func TestAWeekNumberIsBounded(t *testing.T) {
 	_, _, srv, _ := setup(t, "")
 	for _, bad := range []string{"0", "-1", "x", "9999"} {
-		if c, _, _ := call(t, srv, "GET", "/v1/weeks/"+bad, "", ""); c != 400 {
-			t.Errorf("week %q: %d, want 400", bad, c)
-		}
+		t.Run("week "+bad, func(t *testing.T) {
+			if c, _, _ := call(t, srv, "GET", "/v1/weeks/"+bad, "", ""); c != 400 {
+				t.Errorf("status %d, want 400", c)
+			}
+		})
 	}
 }
 
@@ -382,33 +389,40 @@ func TestHisRealWeeksArePlannedOnlyAsBacktests(t *testing.T) {
 	}
 	c, body, h := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1],"backtest":true}`)
 	if c != 202 || body["backtest"] != true || h.Get("Location") == "" {
-		t.Fatalf("backtest: %d %v", c, body)
+		t.Fatalf("backtest: status %d, body %v, want 202, backtest true and a Location", c, body)
 	}
 	select {
 	case j := <-p.runs:
 		if !j.Backtest || j.Week != 5 || len(j.Days) != 1 {
-			t.Errorf("planner got %+v", j)
+			t.Errorf("planner got %+v, want a backtest of week 5 with 1 day", j)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("the job never ran")
+		t.Fatal("the job never ran: want it to run within 2s")
 	}
 }
 
 func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
-	for _, bad := range []string{
-		`{"kind":"plan","week":7,"days":[0]}`, `{"kind":"plan","week":7,"days":[8]}`,
-		`{"kind":"plan","week":7,"days":[1,1]}`, `{"kind":"plan","week":7,"days":"x"}`,
-		`{"kind":"plan","week":7,"days":[7]}`, // the rest day
-		`{"kind":"plan","week":0}`, `{"kind":"other","week":7}`, `{"week":7}`, `{"kind":"plan","week":7,"extra":1}`,
+	for _, c := range []struct{ name, body string }{
+		{"day zero", `{"kind":"plan","week":7,"days":[0]}`},
+		{"day eight", `{"kind":"plan","week":7,"days":[8]}`},
+		{"day twice", `{"kind":"plan","week":7,"days":[1,1]}`},
+		{"days not a list", `{"kind":"plan","week":7,"days":"x"}`},
+		{"the rest day", `{"kind":"plan","week":7,"days":[7]}`},
+		{"week zero", `{"kind":"plan","week":0}`},
+		{"unknown kind", `{"kind":"other","week":7}`},
+		{"no kind", `{"week":7}`},
+		{"extra field", `{"kind":"plan","week":7,"extra":1}`},
 	} {
-		if c, out, _ := call(t, srv, "POST", "/v1/jobs", "", bad); c != 400 || out["code"] != "invalid" {
-			t.Errorf("%s: %d %v, want 400 invalid", bad, c, out)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if status, out, _ := call(t, srv, "POST", "/v1/jobs", "", c.body); status != 400 || out["code"] != "invalid" {
+				t.Errorf("status %d, body %v, want 400 invalid", status, out)
+			}
+		})
 	}
 	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`)
 	if c != 202 || body["kind"] != "plan" {
-		t.Fatalf("a job with no days named: %d %v", c, body)
+		t.Fatalf("a job with no days named: status %d, body %v, want 202 and kind plan", c, body)
 	}
 	// No days named is every training day: the six of the split, not the rest day.
 	if days := body["days"].([]any); len(days) != 6 {
@@ -419,7 +433,7 @@ func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
 	waitFor(t, func() bool { return m.status(id) == "done" })
 	c, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", "")
 	if c != 200 || body["job"].(map[string]any)["spent"] != float64(1234) {
-		t.Errorf("job: %d %v", c, body)
+		t.Errorf("job: status %d, body %v, want 200 and spent 1234", c, body)
 	}
 
 	p.err = errors.New("groq: 503")
@@ -430,13 +444,13 @@ func TestAJobRunsAndReportsItsOutcome(t *testing.T) {
 	_, body, _ = call(t, srv, "GET", "/v1/jobs/"+id, "", "")
 	job := body["job"].(map[string]any)
 	if job["error"] != "groq: 503" {
-		t.Errorf("failed job does not keep the error: %v", body)
+		t.Errorf("failed job does not keep the error: got %v, want %q", job["error"], "groq: 503")
 	}
 	if r, _ := job["reason"].(map[string]any); r == nil || r["code"] != "internal" || r["text"] == "" {
-		t.Errorf("failed job does not say why in words: %v", job["reason"])
+		t.Errorf("failed job does not say why in words: got %v, want code internal and some text", job["reason"])
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/jobs/nope", "", ""); c != 404 {
-		t.Errorf("unknown job: %d", c)
+		t.Errorf("unknown job: status %d, want 404", c)
 	}
 }
 
@@ -457,17 +471,17 @@ func TestARestartResumesUnfinishedJobs(t *testing.T) {
 	select {
 	case j := <-p.runs:
 		if j.ID != "j1" {
-			t.Errorf("resumed %s", j.ID)
+			t.Errorf("resumed %s, want j1", j.ID)
 		}
 		if done := <-p.done; !done[1] || done[4] {
 			t.Errorf("days treated as done: %v, want only day 1", done)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("the interrupted job was not resumed")
+		t.Fatal("the interrupted job was not resumed: want it to run within 2s")
 	}
 	select {
 	case j := <-p.runs:
-		t.Errorf("a finished job ran again: %s", j.ID)
+		t.Errorf("a finished job ran again: %s, want no run", j.ID)
 	case <-time.After(100 * time.Millisecond):
 	}
 }
@@ -480,25 +494,30 @@ func waitFor(t *testing.T, ok func() bool) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("timed out")
+	t.Fatal("timed out: want the condition true within 2s")
 }
 
 func TestAProfileMustReadTheWayTheAgentReadsIt(t *testing.T) {
 	m, _, srv, _ := setup(t, "")
-	for _, bad := range []string{`not json`, `{"surpriseKey":1}`} {
-		if c, _, _ := call(t, srv, "PUT", "/v1/profile", "", bad); c != 400 {
-			t.Errorf("%s: %d, want 400", bad, c)
-		}
+	for _, c := range []struct{ name, body string }{
+		{"not json", `not json`},
+		{"an unknown key", `{"surpriseKey":1}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if status, _, _ := call(t, srv, "PUT", "/v1/profile", "", c.body); status != 400 {
+				t.Errorf("status %d, want 400", status)
+			}
+		})
 	}
 	if _, ok := m.docs["person"]; ok {
-		t.Fatal("a refused profile was stored")
+		t.Fatal("a refused profile was stored: got a stored profile, want none")
 	}
 	good := `{"body":{"weightKg":90},"openIssues":[{"id":"x","text":"t","week":5,"observedOn":["leg_press"],"clearsWhen":"no pain for 2 weeks"}]}`
 	if c, body, _ := call(t, srv, "PUT", "/v1/profile", "", good); c != 200 {
-		t.Fatalf("a valid profile: %d %v", c, body)
+		t.Fatalf("a valid profile: status %d, body %v, want 200", c, body)
 	}
-	if m.docs["person"].raw != good {
-		t.Error("the profile was not stored verbatim")
+	if got := m.docs["person"].raw; got != good {
+		t.Errorf("the profile was not stored verbatim: got %q, want %q", got, good)
 	}
 }
 
@@ -509,7 +528,7 @@ func TestOnlyOneJobIsOpenAtATime(t *testing.T) {
 	p.done = make(chan map[int]bool) // Run blocks until the test reads
 	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`)
 	if c != 202 {
-		t.Fatalf("first: %d %v", c, body)
+		t.Fatalf("first: status %d, body %v, want 202", c, body)
 	}
 	id := body["id"].(string)
 	<-p.runs
@@ -523,7 +542,7 @@ func TestOnlyOneJobIsOpenAtATime(t *testing.T) {
 	waitFor(t, func() bool { return m.status(id) == "done" })
 	p.done = nil
 	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 202 {
-		t.Errorf("after the job finished: %d", c)
+		t.Errorf("after the job finished: status %d, want 202", c)
 	}
 }
 
@@ -532,7 +551,7 @@ func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
 	m.spent = DailyBudget - firstTurn + 1
 	c, body, h := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1]}`)
 	if c != 429 || h.Get("Retry-After") == "" || body["resetsAt"] == nil {
-		t.Errorf("budget used: %d %v retry-after %q", c, body, h.Get("Retry-After"))
+		t.Errorf("budget used: status %d, body %v, Retry-After %q, want 429 with a Retry-After and resetsAt", c, body, h.Get("Retry-After"))
 	}
 	m.spent = 0
 	m.attempts[key(7, itoa(1))] = Regenerates
@@ -541,7 +560,7 @@ func TestTodaysBudgetAndRegenerateLimitAreEnforced(t *testing.T) {
 	}
 	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
 	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"backtest":true}`); c != 202 {
-		t.Errorf("a backtest is not a regeneration: %d", c)
+		t.Errorf("a backtest is not a regeneration: status %d, want 202", c)
 	}
 }
 
@@ -550,29 +569,29 @@ func TestProfileViewNamesMovementsAndKeepsReferences(t *testing.T) {
 	m.profile = `{"body":{"weightKg":82.5},"excludedMovements":[{"patternId":"pec_deck_fly","reason":"no leg_press_single either"}],"extra":{"deep":[{"n":1,"ok":true,"none":null}]}}`
 	c, body, _ := call(t, srv, "GET", "/v1/profile/view", "s3cret", "")
 	if c != 200 {
-		t.Fatalf("view: %d %v", c, body)
+		t.Fatalf("view: status %d, body %v, want 200", c, body)
 	}
 	profile := body["profile"].(map[string]any)
 	ex := profile["excludedMovements"].([]any)[0].(map[string]any)
 	if ex["patternId"] != "pec_deck_fly" {
-		t.Errorf("an id reference was changed: %v", ex["patternId"])
+		t.Errorf("an id reference was changed: got %v, want pec_deck_fly", ex["patternId"])
 	}
 	if ex["reason"] != "no Single-Leg Press either" {
-		t.Errorf("prose: %v", ex["reason"])
+		t.Errorf("prose: got %v, want %q", ex["reason"], "no Single-Leg Press either")
 	}
 	deep := profile["extra"].(map[string]any)["deep"].([]any)[0].(map[string]any)
 	if deep["n"] != float64(1) || deep["ok"] != true || deep["none"] != nil {
-		t.Errorf("an unknown nested key was not kept: %v", deep)
+		t.Errorf("an unknown nested key was not kept: got %v, want n 1, ok true, none null", deep)
 	}
 	if profile["body"].(map[string]any)["weightKg"] != 82.5 {
-		t.Errorf("a number changed: %v", profile["body"])
+		t.Errorf("a number changed: got %v, want weightKg 82.5", profile["body"])
 	}
 	names := body["names"].(map[string]any)
 	if len(names) != 2 || names["pec_deck_fly"] != "Pec Deck Fly" || names["leg_press_single"] != "Single-Leg Press" {
-		t.Errorf("names: %v", names)
+		t.Errorf("names: got %v, want only pec_deck_fly and leg_press_single, named", names)
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/profile/view", "", ""); c != 401 {
-		t.Errorf("view without a token: %d, want 401", c)
+		t.Errorf("view without a token: status %d, want 401", c)
 	}
 }
 
@@ -581,10 +600,10 @@ func TestProfileViewWithNoProfileAnswersAsTheProfileDoes(t *testing.T) {
 	m.noProfile = true
 	want, _, _ := call(t, srv, "GET", "/v1/profile", "", "")
 	if want == 200 {
-		t.Fatal("the profile read succeeded with no profile")
+		t.Fatalf("the profile read succeeded with no profile: status %d, want an error", want)
 	}
 	if c, _, _ := call(t, srv, "GET", "/v1/profile/view", "", ""); c != want {
-		t.Errorf("view with no profile: %d, the profile answers %d", c, want)
+		t.Errorf("view with no profile: status %d, want %d as the profile answers", c, want)
 	}
 }
 
@@ -606,6 +625,6 @@ func TestAProfileTooBigToPlanWithIsRefused(t *testing.T) {
 		t.Errorf("%d %v, want 422 with the reason", c, body)
 	}
 	if _, ok := m.docs["person"]; ok {
-		t.Error("a refused profile was stored")
+		t.Error("a refused profile was stored: got a stored profile, want none")
 	}
 }

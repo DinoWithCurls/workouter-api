@@ -22,7 +22,7 @@ func TestARetriedRequestGetsTheJobItStarted(t *testing.T) {
 	k := map[string]string{"Idempotency-Key": "app-7f3a"}
 	c, body, _ := callH(t, srv, "POST", "/v1/jobs", req, k)
 	if c != 202 {
-		t.Fatalf("first: %d %v", c, body)
+		t.Fatalf("first: status %d %v, want 202", c, body)
 	}
 	id := body["id"].(string)
 	<-p.runs
@@ -32,13 +32,13 @@ func TestARetriedRequestGetsTheJobItStarted(t *testing.T) {
 	// gets the same job: it is the answer to a request already made.
 	m.spent = DailyBudget
 	if c, body, h := callH(t, srv, "POST", "/v1/jobs", req, k); c != 200 || body["id"] != id || h.Get("Location") != "/v1/jobs/"+id {
-		t.Errorf("retry: %d %v", c, body)
+		t.Errorf("retry: status %d %v location %q, want 200, id %s, location /v1/jobs/%s", c, body, h.Get("Location"), id, id)
 	}
 	if c, body, _ := callH(t, srv, "POST", "/v1/jobs", `{"kind":"plan","week":7,"days":[2]}`, k); c != 422 || body["code"] != "idempotency_mismatch" {
-		t.Errorf("the key with another request: %d %v", c, body)
+		t.Errorf("the key with another request: status %d %v, want 422 idempotency_mismatch", c, body)
 	}
 	if c, _, _ := callH(t, srv, "POST", "/v1/jobs", req, map[string]string{"Idempotency-Key": "has space"}); c != 400 {
-		t.Errorf("a key with a space: %d, want 400", c)
+		t.Errorf("a key with a space: status %d, want 400", c)
 	}
 	if n := len(m.jobs); n != 1 {
 		t.Errorf("%d jobs, want 1", n)
@@ -49,23 +49,28 @@ func TestADayWithLoggedSetsIsNotPlannedAgain(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
 	m.docs[key(7, "log")] = doc{`{"week":7,"days":[{"dayNumber":1,"exercises":[{"patternId":"leg_press","setsLogged":[{"weightKg":100,"reps":10}]}]},{"dayNumber":2,"exercises":[{"patternId":"leg_press","setsLogged":[]}]}]}`, "app"}
 	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[{"dayNumber":3,"exercises":[{"slotId":"a","patternId":"leg_press"}]}]}`, "generated"}
-	for _, req := range []string{`{"kind":"plan","week":7,"days":[1]}`, `{"kind":"plan","week":7,"days":[2,1]}`} {
-		if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", req); c != 409 || body["code"] != "day_has_logs" {
-			t.Errorf("%s: %d %v", req, c, body)
-		}
+	for _, c := range []struct{ name, req string }{
+		{"the logged day", `{"kind":"plan","week":7,"days":[1]}`},
+		{"the logged day among others", `{"kind":"plan","week":7,"days":[2,1]}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if code, body, _ := call(t, srv, "POST", "/v1/jobs", "", c.req); code != 409 || body["code"] != "day_has_logs" {
+				t.Errorf("%s: status %d %v, want 409 day_has_logs", c.req, code, body)
+			}
+		})
 	}
 	// No days named leaves out day 1 (logged) and day 3 (planned). Day 2 has
 	// an entry with no sets, which is not a logged set.
 	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`)
 	if c != 202 || fmt.Sprint(body["days"]) != "[2 4 5 6]" {
-		t.Fatalf("resolved: %d %v", c, body["days"])
+		t.Fatalf("resolved: status %d, days %v, want 202 and [2 4 5 6]", c, body["days"])
 	}
 	<-p.runs
 	waitFor(t, func() bool { return m.status(body["id"].(string)) == "done" })
 	// A backtest never writes, so logs do not stop it.
 	m.docs[key(7, "plan")] = doc{`{"week":7,"days":[]}`, "migrated"}
 	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"backtest":true}`); c != 202 {
-		t.Errorf("backtest of a logged day: %d", c)
+		t.Errorf("backtest of a logged day: status %d, want 202", c)
 	}
 }
 
@@ -75,11 +80,11 @@ func TestAWeekWithNothingLeftToPlan(t *testing.T) {
 		`{"dayNumber":1,"exercises":[{"patternId":"a"}]},{"dayNumber":2,"exercises":[{"patternId":"a"}]},{"dayNumber":3,"exercises":[{"patternId":"a"}]},` +
 		`{"dayNumber":4,"exercises":[{"patternId":"a"}]},{"dayNumber":5,"exercises":[{"patternId":"a"}]},{"dayNumber":6,"exercises":[{"patternId":"a"}]}]}`, "generated"}
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7}`); c != 409 || body["code"] != "nothing_to_plan" {
-		t.Errorf("%d %v", c, body)
+		t.Errorf("status %d %v, want 409 nothing_to_plan", c, body)
 	}
 	// A planned day without logs can still be planned again by name.
 	if c, _, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[3]}`); c != 202 {
-		t.Errorf("re-planning day 3: %d", c)
+		t.Errorf("re-planning day 3: status %d, want 202", c)
 	}
 }
 
@@ -90,10 +95,10 @@ func TestAskingForDaysAnOpenJobHasGetsThatJob(t *testing.T) {
 	id := body["id"].(string)
 	<-p.runs
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`); c != 200 || body["id"] != id {
-		t.Errorf("a day the open job has: %d %v", c, body)
+		t.Errorf("a day the open job has: status %d %v, want 200 and id %s", c, body, id)
 	}
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[3]}`); c != 409 || body["code"] != "job_open" {
-		t.Errorf("a day it does not: %d %v", c, body)
+		t.Errorf("a day it does not: status %d %v, want 409 job_open", c, body)
 	}
 	<-p.done
 }
@@ -142,17 +147,19 @@ func TestReasonsAreWords(t *testing.T) {
 		{fmt.Errorf("groq: %w", &groq.APIError{Status: 500}), "model_error", nil},
 		{errors.New("something else"), "internal", nil},
 	} {
-		r := reasonFor(c.err, now)
-		if r == nil || r.Code != c.code || r.Text == "" {
-			t.Errorf("%v: %+v, want code %s", c.err, r, c.code)
-			continue
-		}
-		if (r.RetryAt == nil) != (c.retry == nil) || r.RetryAt != nil && !r.RetryAt.Equal(*c.retry) {
-			t.Errorf("%v: retryAt %v, want %v", c.err, r.RetryAt, c.retry)
-		}
+		t.Run(c.code, func(t *testing.T) {
+			r := reasonFor(c.err, now)
+			if r == nil || r.Code != c.code || r.Text == "" {
+				t.Errorf("%v: got %+v, want code %s and some text", c.err, r, c.code)
+				return
+			}
+			if (r.RetryAt == nil) != (c.retry == nil) || r.RetryAt != nil && !r.RetryAt.Equal(*c.retry) {
+				t.Errorf("%v: retryAt %v, want %v", c.err, r.RetryAt, c.retry)
+			}
+		})
 	}
 	if reasonFor(nil, now) != nil {
-		t.Error("no error, a reason")
+		t.Error("no error, a reason: got a reason, want nil")
 	}
 }
 
@@ -171,11 +178,11 @@ func TestAJobShowsItsStepsAndNoStepsIsAnEmptyList(t *testing.T) {
 	_, body, _ := call(t, srv, "GET", "/v1/jobs/j", "", "")
 	steps, _ := body["steps"].([]any)
 	if len(steps) != 2 {
-		t.Fatalf("steps: %v", body["steps"])
+		t.Fatalf("steps: got %v, want 2 steps", body["steps"])
 	}
 	second := steps[1].(map[string]any)
 	if second["day"] != float64(1) || second["n"] != float64(2) || second["text"] != "Day 1 accepted: 2 exercises" || second["at"] != "2026-10-05T12:01:00Z" {
-		t.Errorf("second step: %v", second)
+		t.Errorf("second step: got %v, want day 1, n 2, text %q, at %q", second, "Day 1 accepted: 2 exercises", "2026-10-05T12:01:00Z")
 	}
 	_, body, _ = call(t, srv, "GET", "/v1/jobs/quiet", "", "")
 	if steps, ok := body["steps"].([]any); !ok || len(steps) != 0 {
@@ -186,14 +193,16 @@ func TestAJobShowsItsStepsAndNoStepsIsAnEmptyList(t *testing.T) {
 func TestAWeekIsStartedAsNormalOrLighter(t *testing.T) {
 	m, p, srv, _ := setup(t, "")
 	for _, bad := range []string{`"deload"`, `"Ease"`} {
-		c, out, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"phase":`+bad+`}`)
-		if c != 400 || out["code"] != "invalid" || !strings.Contains(fmt.Sprint(out["error"]), `"build" and "ease"`) {
-			t.Errorf("phase %s: %d %v, want 400 invalid naming both phases", bad, c, out)
-		}
+		t.Run(bad, func(t *testing.T) {
+			c, out, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"phase":`+bad+`}`)
+			if c != 400 || out["code"] != "invalid" || !strings.Contains(fmt.Sprint(out["error"]), `"build" and "ease"`) {
+				t.Errorf("status %d %v, want 400 invalid naming both phases", c, out)
+			}
+		})
 	}
 	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[1],"phase":"ease"}`)
 	if c != 202 || body["phase"] != "ease" {
-		t.Fatalf("ease: %d %v", c, body)
+		t.Fatalf("ease: status %d %v, want 202 and phase ease", c, body)
 	}
 	id := body["id"].(string)
 	if j := <-p.runs; j.Phase != "ease" {
@@ -207,7 +216,7 @@ func TestAWeekIsStartedAsNormalOrLighter(t *testing.T) {
 	// Not choosing is allowed, and the job does not claim a phase.
 	_, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`)
 	if _, ok := body["phase"]; ok {
-		t.Errorf("a job started without a phase says %v", body["phase"])
+		t.Errorf("a job started without a phase says %v, want no phase", body["phase"])
 	}
 }
 
@@ -216,22 +225,22 @@ func TestAWeekThatHasStartedKeepsItsKind(t *testing.T) {
 	m.docs[key(7, "plan")] = doc{`{"week":7,"phase":"build","days":[{"dayNumber":1,"exercises":[{"slotId":"a","patternId":"leg_press"}]}]}`, "generated"}
 	c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2],"phase":"ease"}`)
 	if c != 409 || body["code"] != "week_started" {
-		t.Errorf("a kind for a week with a plan: %d %v, want 409 week_started", c, body)
+		t.Errorf("a kind for a week with a plan: status %d %v, want 409 week_started", c, body)
 	}
 	if len(m.jobs) != 0 {
-		t.Errorf("%d jobs were created by a refused request", len(m.jobs))
+		t.Errorf("%d jobs were created by a refused request, want 0", len(m.jobs))
 	}
 	// Planning more of the week without naming a kind is the usual case.
 	c, body, _ = call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":7,"days":[2]}`)
 	if c != 202 {
-		t.Errorf("more days, no kind: %d, want 202", c)
+		t.Errorf("more days, no kind: status %d, want 202", c)
 	}
 	<-p.runs
 	waitFor(t, func() bool { return m.status(body["id"].(string)) == "done" })
 	// A backtest writes nothing, so it may name a kind even for a real week.
 	m.docs[key(5, "plan")] = doc{`{"week":5,"phase":"build","days":[]}`, "migrated"}
 	if c, body, _ := call(t, srv, "POST", "/v1/jobs", "", `{"kind":"plan","week":5,"days":[1],"backtest":true,"phase":"ease"}`); c != 202 || body["phase"] != "ease" {
-		t.Errorf("a backtest with a kind: %d %v", c, body)
+		t.Errorf("a backtest with a kind: status %d %v, want 202 and phase ease", c, body)
 	}
 }
 
@@ -244,6 +253,6 @@ func TestARequestWithoutAPhaseHashesAsItAlwaysDid(t *testing.T) {
 		t.Errorf("request marshals as %s, want %s", raw, want)
 	}
 	if q.hash() == (jobReq{Kind: "plan", Week: 7, Days: []int{1}, Phase: "ease"}).hash() {
-		t.Error("a request with a phase hashes like one without")
+		t.Error("a request with a phase hashes like one without: want different hashes")
 	}
 }

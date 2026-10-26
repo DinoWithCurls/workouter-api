@@ -17,14 +17,14 @@ func TestJobsKeepTheirKeyAndReasons(t *testing.T) {
 	}
 	got, ok, err := db.JobByKey(ctx, "default", "k1")
 	if err != nil || !ok || got.ID != "j1" || got.Kind != "plan" || got.RequestHash != "h1" || got.Status != "queued" {
-		t.Fatalf("by key: %+v %v %v", got, ok, err)
+		t.Fatalf("by key: got %+v ok=%v err=%v, want id j1, kind plan, hash h1, status queued, ok=true, err nil", got, ok, err)
 	}
 	if _, ok, _ := db.JobByKey(ctx, "default", "k2"); ok {
-		t.Error("an unknown key found a job")
+		t.Error("an unknown key found a job: got ok=true, want false")
 	}
 	// A key names one job per person.
 	if err := db.CreateJob(ctx, Job{ID: "j2", Week: 8, Days: []int{3}, IdempotencyKey: "k1"}); err == nil {
-		t.Error("a second job with the same key was stored")
+		t.Error("a second job with the same key was stored: got err nil, want an error")
 	}
 	// Jobs without a key do not collide.
 	for _, id := range []string{"j3", "j4"} {
@@ -49,10 +49,10 @@ func TestJobsKeepTheirKeyAndReasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Reason == nil || got.Reason.Code != "daily_budget" || got.Reason.RetryAt == nil || !got.Reason.RetryAt.Equal(at) {
-		t.Errorf("job reason: %+v", got.Reason)
+		t.Errorf("job reason: got %+v, want code daily_budget and retry at %v", got.Reason, at)
 	}
 	if len(days) != 2 || days[0].Reason == nil || days[0].Reason.Code != "checks" {
-		t.Errorf("days: %+v", days)
+		t.Errorf("days: got %+v, want 2 days and day 1 with reason code checks", days)
 	}
 
 	// A day left alone for its logs is not an attempt to plan it.
@@ -67,10 +67,10 @@ func TestJobsKeepTheirKeyAndReasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ok, tried := last[1]; !tried || ok {
-		t.Errorf("day 1 last attempt: %v", last)
+		t.Errorf("day 1 last attempt: got %v, want tried and failed", last)
 	}
 	if _, tried := last[2]; tried {
-		t.Errorf("day 2 counted as tried: %v", last)
+		t.Errorf("day 2 counted as tried: got %v, want no entry for day 2", last)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestJobStepsCountPerJobAndDayAndReadInOrder(t *testing.T) {
 	for _, s := range got {
 		lines = append(lines, fmt.Sprintf("%d.%d %s", s.Day, s.N, s.Text))
 		if s.At.IsZero() {
-			t.Errorf("step %d.%d has no time", s.Day, s.N)
+			t.Errorf("step %d.%d has no time: got zero, want a time", s.Day, s.N)
 		}
 	}
 	want := "1.1 a1-1|1.2 a1-2|1.3 a1-3|2.1 a2-1|2.2 a2-2"
@@ -107,10 +107,10 @@ func TestJobStepsCountPerJobAndDayAndReadInOrder(t *testing.T) {
 	}
 	other, _ := db.JobSteps(ctx, "b")
 	if len(other) != 1 || other[0].N != 1 || other[0].Text != "b1-1" {
-		t.Errorf("job b steps %+v", other)
+		t.Errorf("job b steps %+v, want one step 1 %q", other, "b1-1")
 	}
 	if none, err := db.JobSteps(ctx, "nobody"); err != nil || len(none) != 0 {
-		t.Errorf("a job with no steps: %v %v", none, err)
+		t.Errorf("a job with no steps: got %v, err %v, want no steps, err nil", none, err)
 	}
 }
 
@@ -140,11 +140,11 @@ func TestJobStepsWrittenAtOnceAreNotLost(t *testing.T) {
 	}
 	got, _ := db.JobSteps(ctx, "a")
 	if len(got) != n {
-		t.Fatalf("%d steps stored of %d written", len(got), n)
+		t.Fatalf("%d steps stored, want %d", len(got), n)
 	}
 	for i, s := range got {
 		if s.N != i+1 {
-			t.Errorf("step %d is numbered %d", i, s.N)
+			t.Errorf("step %d is numbered %d, want %d", i, s.N, i+1)
 		}
 	}
 }
@@ -152,14 +152,16 @@ func TestJobStepsWrittenAtOnceAreNotLost(t *testing.T) {
 func TestAJobKeepsTheKindOfWeekHeChose(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
 	for id, phase := range map[string]string{"build": "build", "ease": "ease", "none": ""} {
-		if err := db.CreateJob(ctx, Job{ID: id, Week: 8, Days: []int{1}, Phase: phase}); err != nil {
-			t.Fatal(err)
-		}
-		if got, _, err := db.Job(ctx, id); err != nil || got.Phase != phase {
-			t.Errorf("job started as %q reads back %q (%v)", phase, got.Phase, err)
-		}
+		t.Run(id, func(t *testing.T) {
+			if err := db.CreateJob(ctx, Job{ID: id, Week: 8, Days: []int{1}, Phase: phase}); err != nil {
+				t.Fatal(err)
+			}
+			if got, _, err := db.Job(ctx, id); err != nil || got.Phase != phase {
+				t.Errorf("job started as %q reads back %q (err %v), want %q and err nil", phase, got.Phase, err, phase)
+			}
+		})
 	}
 	if err := db.CreateJob(ctx, Job{ID: "bad", Week: 8, Days: []int{1}, Phase: "deload"}); err == nil {
-		t.Error("a job with an unknown phase was stored")
+		t.Error("a job with an unknown phase was stored: got err nil, want an error")
 	}
 }
