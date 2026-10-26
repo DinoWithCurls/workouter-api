@@ -29,15 +29,17 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 		{"assisted_pullup", 15, "assist_stack", false}, // backwards, and hard may go lower
 		{"leg_press", 0, "plate_loaded", true},         // rule 4 holds it: no step
 	} {
-		lc, ok := NextLoad(c.id, 6, f)
-		if !ok || lc.Up != c.up || lc.Implement != c.implement || lc.Floor != c.floor {
-			t.Errorf("%s: got %+v ok=%v, want up %v on %s floor %v", c.id, lc, ok, c.up, c.implement, c.floor)
-		}
-		if lc.Up > 0 {
-			if _, on := rungOK(lc.Up, model.PlanExercise{PatternID: c.id, Implement: lc.Implement}, f); !on {
-				t.Errorf("%s: %v is off the ladder", c.id, lc.Up)
+		t.Run(c.id, func(t *testing.T) {
+			lc, ok := NextLoad(c.id, 6, f)
+			if !ok || lc.Up != c.up || lc.Implement != c.implement || lc.Floor != c.floor {
+				t.Errorf("got %+v ok=%v, want up %v on %s floor %v", lc, ok, c.up, c.implement, c.floor)
 			}
-		}
+			if lc.Up > 0 {
+				if _, on := rungOK(lc.Up, model.PlanExercise{PatternID: c.id, Implement: lc.Implement}, f); !on {
+					t.Errorf("%v is off the ladder: want %s on a rung of %s", lc.Up, c.id, lc.Implement)
+				}
+			}
+		})
 	}
 
 	f.Constraints = []Constraint{{ID: "knee", Level: LevelLight, Movements: map[string]bool{"lat_pulldown": true}}}
@@ -46,10 +48,10 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	}
 	f.Constraints[0].Level = LevelBlock
 	if _, ok := NextLoad("lat_pulldown", 6, f); ok {
-		t.Error("a blocked movement has load choices")
+		t.Error("a blocked movement has load choices: got ok=true, want false")
 	}
 	if _, ok := NextLoad("never_done", 6, f); ok {
-		t.Error("a movement with no history has load choices")
+		t.Error("a movement with no history has load choices: got ok=true, want false")
 	}
 }
 
@@ -73,26 +75,31 @@ func TestNextLoadUnderAHoldOffersTheHeavierEarlierWeek(t *testing.T) {
 		{"assisted_pullup", 15, true}, // less assist is the heavier load
 		{"hip_abduction", 30, true},   // three rungs back: one step toward it
 	} {
-		lc, ok := NextLoad(c.id, 7, f)
-		if !ok || lc.Up != c.up || lc.HoldBack != c.holdBack {
-			t.Errorf("%s: got %+v ok=%v, want up %v holdBack %v", c.id, lc, ok, c.up, c.holdBack)
-		}
+		t.Run(c.id, func(t *testing.T) {
+			lc, ok := NextLoad(c.id, 7, f)
+			if !ok || lc.Up != c.up || lc.HoldBack != c.holdBack {
+				t.Errorf("got %+v ok=%v, want up %v holdBack %v", lc, ok, c.up, c.holdBack)
+			}
+		})
 	}
 
-	f.Constraints = []Constraint{{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7}}
-	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
-		t.Errorf("light: %+v, want no step", lc)
-	}
-	f.Constraints = []Constraint{
-		{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7},
-		{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7},
-	}
-	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
-		t.Errorf("hold and light: %+v, want no step", lc)
-	}
-	f.Constraints = []Constraint{{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}}
-	f.HeldAt = map[string]Hold{"rear_delt_fly": {LoadKg: 20, SinceWeek: 5}}
-	if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
-		t.Errorf("rule 4's ceiling: %+v, want no step", lc)
+	holdAll := Constraint{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}
+	light := Constraint{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7}
+	for _, c := range []struct {
+		name   string
+		cs     []Constraint
+		heldAt map[string]Hold
+	}{
+		{"light", []Constraint{light}, nil},
+		{"hold and light", []Constraint{holdAll, light}, nil},
+		{"rule 4's ceiling", []Constraint{holdAll}, map[string]Hold{"rear_delt_fly": {LoadKg: 20, SinceWeek: 5}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f.Constraints = c.cs
+			f.HeldAt = c.heldAt
+			if lc, _ := NextLoad("rear_delt_fly", 7, f); lc.Up != 0 || lc.HoldBack {
+				t.Errorf("got %+v, want no step", lc)
+			}
+		})
 	}
 }

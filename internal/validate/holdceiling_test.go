@@ -39,12 +39,14 @@ func TestAHoldsCeilingIsTheHeavierOfTheLastTwoWeeks(t *testing.T) {
 		// A row built without HoldKg holds at the last load.
 		{"no HoldKg is the last load", Carried{LoadKg: 20}, 25, 1},
 	} {
-		f := holdFacts(map[string]Carried{"rear_delt_fly": c.last})
-		p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
-		fs := Plan(p, 7, f)
-		if got := count(fs, "constraint"); got != c.want {
-			t.Errorf("%s: %d constraint findings, want %d: %v", c.name, got, c.want, fs)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			f := holdFacts(map[string]Carried{"rear_delt_fly": c.last})
+			p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
+			fs := Plan(p, 7, f)
+			if got := count(fs, "constraint"); got != c.want {
+				t.Errorf("%d constraint findings, want %d: %v", got, c.want, fs)
+			}
+		})
 	}
 }
 
@@ -57,25 +59,28 @@ func TestTheHoldMessageNamesTheCeiling(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("no finding %q in %v", want, Plan(p, 7, f))
+	t.Errorf("want a constraint finding %q in %v", want, Plan(p, 7, f))
 }
 
 // On an assist stack the heavier load is the smaller number, so the ceiling is
 // the smaller assist of the two weeks.
 func TestAHoldsCeilingOnAnAssistStackIsTheSmallerNumber(t *testing.T) {
 	for _, c := range []struct {
+		name   string
 		assist float64
 		want   int
 	}{
-		{15, 0}, // the ceiling: less assist than last week's 20
-		{20, 0},
-		{10, 1}, // less assist than the ceiling is a heavier load
+		{"the ceiling: less assist than last week's 20", 15, 0},
+		{"last week's assist", 20, 0},
+		{"less assist than the ceiling is a heavier load", 10, 1},
 	} {
-		f := holdFacts(map[string]Carried{"assisted_pullup": {LoadKg: 20, HoldKg: 15, Implement: "assist_stack"}})
-		p := slot(7, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
-		if got := count(Plan(p, 7, f), "constraint"); got != c.want {
-			t.Errorf("assist %v: %d findings, want %d", c.assist, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			f := holdFacts(map[string]Carried{"assisted_pullup": {LoadKg: 20, HoldKg: 15, Implement: "assist_stack"}})
+			p := slot(7, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
+			if got := count(Plan(p, 7, f), "constraint"); got != c.want {
+				t.Errorf("assist %v: %d findings, want %d", c.assist, got, c.want)
+			}
+		})
 	}
 }
 
@@ -85,18 +90,25 @@ func TestOnlyAHoldReadsTheEarlierWeek(t *testing.T) {
 	f := holdFacts(map[string]Carried{"rear_delt_fly": {LoadKg: 20, HoldKg: 25}})
 	f.Constraints = []Constraint{{ID: "shoulder", Level: LevelLight, Movements: map[string]bool{"rear_delt_fly": true}, FromWeek: 7}}
 	for _, c := range []struct {
+		name string
 		load float64
 		want int
-	}{{15, 0}, {20, 1}, {25, 1}} {
-		p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
-		if got := count(Plan(p, 7, f), "constraint"); got != c.want {
-			t.Errorf("light at %v: %d findings, want %d", c.load, got, c.want)
-		}
+	}{
+		{"lighter than the last load", 15, 0},
+		{"the last load", 20, 1},
+		{"the earlier week's load", 25, 1},
+	} {
+		t.Run("light, "+c.name, func(t *testing.T) {
+			p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
+			if got := count(Plan(p, 7, f), "constraint"); got != c.want {
+				t.Errorf("light at %v: %d findings, want %d", c.load, got, c.want)
+			}
+		})
 	}
 	f.Constraints = nil
 	f.HeldAt = map[string]Hold{"rear_delt_fly": {LoadKg: 20, SinceWeek: 5}}
 	p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(25), Implement: "pin_stack"})
 	if got := count(Plan(p, 7, f), "pain-override"); got != 1 {
-		t.Errorf("rule 4's ceiling: %d findings, want 1", got)
+		t.Errorf("rule 4's ceiling: %d pain-override findings, want 1", got)
 	}
 }
