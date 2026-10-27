@@ -7,7 +7,7 @@
 # runs:
 #   docker run --rm --entrypoint /app/dbmigrate -e DATABASE_URL=... workouter-api
 # and budget, which a deploy runs against the database before it rolls: a day
-# whose first request would not fit the gate stops the deploy, not his plan.
+# whose first request would not fit the gate stops the deploy, not the person's plan.
 #   docker run --rm --entrypoint /app/budget -e DATABASE_URL=... workouter-api -rules /app/RULES_OF_CREATION.md
 # and token, which mints a device's bearer token, shown once; the server stores only its hash:
 #   docker run --rm --entrypoint /app/token -e DATABASE_URL=... workouter-api -new phone

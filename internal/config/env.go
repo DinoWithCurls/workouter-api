@@ -55,7 +55,6 @@ func LoadEnvFile(path string) error {
 	return sc.Err()
 }
 
-// APIKey returns the Groq key, or an error naming both places it was not.
 func APIKey() (string, error) {
 	key := strings.TrimSpace(os.Getenv(KeyName))
 	if key == "" {

@@ -1,8 +1,6 @@
-# Local Postgres for workouter-api.
-#
-# Local Postgres, one service. The API is not in here: running it in a container
-# during development costs a rebuild on every edit, and the database is what
-# needs to be reproducible.
+# Local Postgres for workouter-api, one service. The API is not in here: running
+# it in a container during development costs a rebuild on every edit, and the
+# database is what needs to be reproducible.
 #
 #   docker compose up -d          start it
 #   docker compose down           stop it, keep the data

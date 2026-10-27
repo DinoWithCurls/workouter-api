@@ -44,7 +44,6 @@ type Sample struct {
 	Tokens int
 }
 
-// Clean is a week that came back whole with no validator errors.
 func (s Sample) Clean() bool { return s.Complete && s.Errors == 0 }
 
 // DaySpread is how alike one day is across samples.
@@ -81,7 +80,6 @@ type Repeatability struct {
 // LoadAgreement is SameLoad over SharedSlots, or NaN when nothing was shared.
 func (r Repeatability) LoadAgreement() float64 { return ratio(r.SameLoad, r.SharedSlots) }
 
-// Repeat compares every sample with every other.
 func Repeat(samples []Sample) Repeatability {
 	r := Repeatability{Samples: len(samples)}
 	for _, s := range samples {

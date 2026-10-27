@@ -13,8 +13,8 @@ import (
 
 const okReply = `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{}}`
 
-// always is a status the server never recovers from.
-const always = 1 << 30
+// failsEveryCall is a fails count no test reaches: every call gets the status.
+const failsEveryCall = 1 << 30
 
 func TestRetrying(t *testing.T) {
 	for _, c := range []struct {
@@ -25,7 +25,7 @@ func TestRetrying(t *testing.T) {
 		wantCalls int
 	}{
 		{"a 429 is waited out", http.StatusTooManyRequests, 1, false, 2},
-		{"a 413 is returned", http.StatusRequestEntityTooLarge, always, true, 1},
+		{"a 413 is returned", http.StatusRequestEntityTooLarge, failsEveryCall, true, 1},
 		// A 503 "over capacity" is retried, not returned.
 		{"a 503 is backed off", http.StatusServiceUnavailable, 2, false, 3},
 	} {

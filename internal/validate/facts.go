@@ -2,6 +2,8 @@ package validate
 
 import "workouter-api/internal/model"
 
+// Facts is everything the checks query, assembled from the store and the person
+// by the caller, so this package has no database and no filesystem.
 type Facts struct {
 	// Movements is every legal patternId.
 	Movements map[string]bool
@@ -114,7 +116,6 @@ type Carried struct {
 	HoldKg float64
 }
 
-// heldAt is the load a hold stops a load rising above.
 func (c Carried) heldAt() float64 {
 	if c.HoldKg == 0 {
 		return c.LoadKg
@@ -171,7 +172,6 @@ const (
 	LevelHold  = "hold"
 )
 
-// Applies says whether the constraint covers a movement.
 func (c Constraint) Applies(patternID string) bool {
 	return c.All || c.Movements[patternID]
 }

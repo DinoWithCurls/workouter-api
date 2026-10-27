@@ -367,7 +367,6 @@ func failedGeneration(body string) string {
 	return e.Error.FailedGeneration
 }
 
-// warnings is the findings that do not refuse.
 func warnings(fs []validate.Finding) []validate.Finding {
 	var out []validate.Finding
 	for _, f := range fs {

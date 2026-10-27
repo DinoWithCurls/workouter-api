@@ -67,7 +67,7 @@ const firstWeekLine = "FIRST WEEK: nothing trained yet, so every load is a findi
 // firstWeekSlots is what each day type covers, one movement per job, in the
 // order a short day keeps them. With history the week carries over and the
 // slots come from last week; a first week has none, and without this a leg
-// day came out as four squats.
+// day comes out as four squats.
 var firstWeekSlots = map[string]string{
 	"push": "chest press; shoulder press or lateral raise; triceps; incline press; fly; rear delts (face_pull, rear_delt_fly)",
 	"pull": "pulldown or assisted pull-up; row; curl; second row (chest_supported_row, single_arm_row); straight_arm_pulldown; rear delts (face_pull, rear_delt_fly). Triceps and dip are push work",
@@ -136,8 +136,9 @@ func HistoryWeeks(weeks int) int {
 // MovementName is a movement's display name, "" for an id not in the library.
 func (c *Context) MovementName(id string) string { return c.lib.ByID()[id].Name }
 
-// MovementHistory is get_history: one movement's last `weeks` exposures before
-// the target week, for when the three in the day context are not enough.
+// MovementHistory is get_history: the last `weeks` weeks one movement was
+// trained in before the target week, for when the three in the day context are
+// not enough.
 func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (string, error) {
 	if _, ok := c.lib.ByID()[id]; !ok {
 		return "", fmt.Errorf("no movement %q", id)
@@ -370,10 +371,10 @@ func (c *Context) lastWeekIDs(day int) []string {
 	return nil
 }
 
-// lastWeek is the movement ids of the previous week's plan for this day number,
-// in plan order, for the rule that the week carries over, and how many swaps
-// the week's decided days have already spent. Ids only: loads and reps are in
-// the history lines, and every token here is paid on every turn.
+// lastWeek is the LAST WEEK line, for the rule that the week carries over: the
+// ids from lastWeekIDs, and how many swaps the week's decided days have already
+// spent. Ids only: loads and reps are in the history lines, and every token
+// here is paid on every turn.
 // "" for week 1, or when that week has no plan or no such day.
 func (c *Context) lastWeek(day int, decided []model.PlanDay) string {
 	ids := c.lastWeekIDs(day)

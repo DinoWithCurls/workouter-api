@@ -3,7 +3,7 @@
 //	go run ./cmd/validate -all -pins f.txt        every stored plan against the reviewed errors in f.txt
 //	go run ./cmd/validate -all -pins f.txt -pin   rewrite f.txt from what -all finds now
 //	go run ./cmd/validate -week 4                 one stored plan
-//	go run ./cmd/validate -file p.json -week 7    a plan file, or a runs/*.json reply, asked for week 7
+//	go run ./cmd/validate -file p.json -week 7    a plan file, asked for week 7
 //
 // **Run -all before trusting a single finding.** Stored weeks that were really
 // trained are not always clean, so -all does not ask for zero errors. It asks
@@ -13,9 +13,9 @@
 // the week, and only then -pin. The pins are data about the stored weeks, so
 // they live outside the repo.
 //
-// With -file, -week is the week the reply was asked for, and the reply is judged
+// With -file, -week is the week the plan was asked for, and the plan is judged
 // against it rather than against the week it claims. Leave -week off and the
-// claimed week is used; a reply that claims none is judged as though every open
+// claimed week is used; a plan that claims none is judged as though every open
 // issue applies.
 //
 // Exit code 1 if anything is an error (with -all: anything unpinned); warnings

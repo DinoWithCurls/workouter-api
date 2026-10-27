@@ -11,8 +11,8 @@ import (
 //
 // A movement already covered by rule 4's own ceiling (`HeldAt`, from an issue's
 // `observedOn`) is not checked again at `hold`: the two would fire on the same
-// slot for the same reason and say it twice, and the older message names the
-// movement it was actually reported on.
+// slot for the same reason and say it twice, and the pain-override message
+// names the movement it was actually reported on.
 func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
@@ -42,9 +42,9 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					// carrying a constrained pattern would pass silently.
 					//
 					// A constraint that lets in anything it has no history for is
-					// not a constraint. While a joint is being held or eased, a
-					// movement that loads it and has never been tried is the one
-					// thing there is no evidence for at any weight.
+					// not a constraint. While a joint is being eased, a movement that
+					// loads it and has never been tried is the one thing there is no
+					// evidence for at any weight.
 					//
 					// Only `light` and `block` refuse a new movement. Refusing one
 					// under `hold` would pull against heldNotDropped, which exists

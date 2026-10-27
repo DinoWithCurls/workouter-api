@@ -36,9 +36,6 @@ func (f Finding) String() string {
 	return fmt.Sprintf("%-5s %-16s %-22s %s", f.Severity, f.Check, f.Where, f.Message)
 }
 
-// Facts is everything the checks query. Assembled from the store and the
-// person by the caller, so this package has no database and no filesystem and
-
 func adder(out *[]Finding) func(s Severity, check, where, msg string, args ...any) {
 	return func(s Severity, check, where, msg string, args ...any) {
 		*out = append(*out, Finding{Severity: s, Check: check, Where: where, Message: fmt.Sprintf(msg, args...)})
@@ -51,7 +48,6 @@ func sortFindings(out []Finding) {
 	})
 }
 
-// Errors counts the findings that mean the week cannot be trained.
 func Errors(fs []Finding) int {
 	n := 0
 	for _, f := range fs {

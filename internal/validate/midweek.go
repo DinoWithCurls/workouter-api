@@ -14,9 +14,9 @@ import (
 // load both times. A load goes up between weeks, on evidence, not inside one,
 // so a rise decided before the first session has been lifted is an error.
 //
-// Checked on whatever days it is given, which is a pair during generation and
-// the whole week at the end, so the rise is caught where it can still be
-// repaired.
+// Checked on whatever days it is given: the days decided so far plus the one
+// being submitted during generation, the whole week at the end. So the rise is
+// caught where it can still be repaired.
 func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)

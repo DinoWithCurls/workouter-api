@@ -231,9 +231,8 @@ func intArray(xs []int) string {
 // which come from RULES_OF_CREATION.md.
 
 // Library is every movement, in the projected shape the agent needs.
-// `cues`, `spot_it` and `youtube` are stored but are not selected: they are
-// ~8.7k tokens the model cannot act on, and the app renders them from the
-// library it fetches.
+// `cues`, `spot_it` and `youtube` are stored but are not selected: the model
+// cannot act on them, and the app renders them from the library it fetches.
 func (d *DB) Library(ctx context.Context) (model.Library, error) {
 	var lib model.Library
 	rows, err := d.Conn.Query(ctx, `SELECT id, muscle, name FROM movements ORDER BY id`)

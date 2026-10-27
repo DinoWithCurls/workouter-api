@@ -166,7 +166,6 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 	return c, nil
 }
 
-// Target is the week being decided.
 func (c *Context) Target() int { return c.target }
 
 // Label is what a day is called: its day type, capitalised.
@@ -662,7 +661,6 @@ func (c *Context) Phase() string {
 // DayContext, which read it.
 func (c *Context) SetPhase(p string) { c.phase = p }
 
-// Ease is whether the week is a lighter one.
 func (c *Context) Ease() bool { return c.Phase() == "ease" }
 
 // Rest is how long to rest between sets of a movement: what the latest stored

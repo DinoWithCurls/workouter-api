@@ -48,10 +48,11 @@ type Movement struct {
 }
 
 // Build walks plans and logs together. The plan supplies the target, the log
-// supplies what happened; an exercise that was planned and never logged is
-// carried as skipped rather than dropped, because a movement that keeps being
-// skipped is information the agent should act on. Whatever was logged is
-// history, planned or not, on a day with a plan or without one.
+// supplies what happened; an exercise that was planned and not logged, in a
+// week that has a log, is carried as skipped rather than dropped, because a
+// movement that keeps being skipped is information the agent should act on.
+// Whatever was logged is history, planned or not, on a day with a plan or
+// without one.
 func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Movement {
 	byID := map[string]*Movement{}
 	add := func(id string, e Exposure) {
@@ -120,7 +121,6 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 				}
 				add(pe.PatternID, ex)
 			}
-			// Anything logged that no slot took is kept, not dropped.
 			for i, le := range entries {
 				if !used[i] && le.Outcome != "skipped" && len(le.SetsLogged) > 0 {
 					ex := exposure(w, d, le)
@@ -140,8 +140,8 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 }
 
 // match is the entry that filled a plan slot, or -1: the entry carrying the
-// slot's id, else, for logs from before slots, the last unclaimed entry of the
-// same movement without an id.
+// slot's id, else, for logs that carry no slot id, the last unclaimed entry of
+// the same movement without one.
 func match(pe model.PlanExercise, entries []model.LogExercise, used []bool) int {
 	if pe.SlotID != "" {
 		for i, le := range entries {

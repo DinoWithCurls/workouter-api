@@ -20,7 +20,8 @@ import (
 // jobReq starts a job. Days empty is every training day the week has neither
 // a plan nor logged sets for (a backtest: every training day). Phase is the
 // kind of week the person chose as they started it: "build" (normal) or "ease" (lighter).
-// It is omitted when empty so a request without one hashes as it always did.
+// It is omitted when empty so the hash of a request without one stays what is
+// already stored.
 type jobReq struct {
 	Kind     string `json:"kind"`
 	Week     int    `json:"week"`

@@ -137,7 +137,7 @@ func TestADayLogIsChecked(t *testing.T) {
 }
 
 func TestADayLoggedBeforeSlotsReadsInTheNewShape(t *testing.T) {
-	// The shape the app exported in weeks 1-6.
+	// Entries with a completed flag and no slot id or outcome.
 	old := model.LogDay{DayNumber: 1, Exercises: []model.LogExercise{
 		{PatternID: "leg_press", SetsLogged: sets100(10, 10), Completed: true},
 		{PatternID: "leg_press", SetsLogged: sets100(8), Completed: true, Difficulty: "couldn't complete"},

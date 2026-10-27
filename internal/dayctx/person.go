@@ -140,7 +140,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 
 	// What the user has ASKED for, above the issues, because it outranks them: an
 	// issue is evidence the model weighs, a hold is an instruction it follows.
-	// One line each -- the resolved movements go in the task block, filtered to
+	// One line each -- the resolved movements go in the day's facts, filtered to
 	// the day type, where they cost a fraction of what they cost here.
 	holds := p.Holds[:0]
 	for _, h := range p.Holds {
