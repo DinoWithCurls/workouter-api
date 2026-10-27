@@ -7,7 +7,7 @@ package model
 
 // Pattern is one movement in the library. Cues, SpotIt and Youtube are read
 // because the file has them, and dropped by the projection: the app renders
-// those, so sending them to the model is ~8.7k tokens of nothing.
+// those, and sending them to the model would be tokens it never uses.
 type Pattern struct {
 	ID      string   `json:"id"`
 	Muscle  string   `json:"muscle"`
@@ -99,8 +99,8 @@ type PlanExercise struct {
 	// Implement says what the number means; without it a rung check cannot be
 	// run on the row.
 	Implement string `json:"implement,omitempty"`
-	// KneeCaution is legacy: the field is read only so migrating a week that
-	// still carries it is lossless.
+	// KneeCaution is set by no code here; it is kept so a stored week that
+	// carries it round-trips without loss.
 	KneeCaution bool `json:"kneeCaution,omitempty"`
 }
 
@@ -135,7 +135,7 @@ func (d LogDay) Trained() bool {
 
 type LogExercise struct {
 	// SlotID is the plan slot this entry filled. Empty on an off-plan entry,
-	// and on logs from before slots, which are matched to the plan by movement.
+	// and on logs written without slots, which are matched to the plan by movement.
 	SlotID         string      `json:"slotId,omitempty"`
 	PatternID      string      `json:"patternId"`
 	SetsLogged     []LoggedSet `json:"setsLogged"`
@@ -160,7 +160,7 @@ type LogExercise struct {
 	// the planned exercise was swapped out (a machine was busy). That slot was
 	// not skipped.
 	InsteadOf string `json:"insteadOf,omitempty"`
-	// Outcome is completed, incomplete or skipped. Logs from before it carry
+	// Outcome is completed, incomplete or skipped. Logs written without it carry
 	// "couldn't complete" in Difficulty instead.
 	Outcome string `json:"outcome,omitempty"`
 }

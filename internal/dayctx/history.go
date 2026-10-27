@@ -112,7 +112,8 @@ func History(byMovement map[string][]store.Digest, names map[string]model.Patter
 			if g.Incomplete {
 				b.WriteString(" couldn't complete")
 			}
-			// Plain words, so the legend (sent on every request) needs no entry.
+			// Off-plan is plain words, so the legend (sent on every request) needs no
+			// entry for it.
 			if g.OffPlan {
 				b.WriteString(" off-plan")
 			}
@@ -183,7 +184,7 @@ func OutForPain(hist map[string][]store.Digest, plans map[int]model.Plan, target
 	return out
 }
 
-// OutForPainText renders the list for a task, or "" when nothing is out.
+// OutForPainText renders the list, or "" when nothing is out.
 func OutForPainText(parked []Parked) string {
 	if len(parked) == 0 {
 		return ""

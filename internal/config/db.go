@@ -12,13 +12,10 @@ import (
 
 const DatabaseURLName = "DATABASE_URL"
 
-// DatabaseURL returns the connection string, or an error naming where it was
-// not found.
-//
-// One variable, no components: a URL is one string that a managed provider
-// hands you ready to paste. It is never a flag, for the same reason the API key
-// is never a flag: it contains a password, and flags land in shell history and
-// in ps output.
+// DatabaseURL is one variable, no components: a URL is one string that a
+// managed provider hands you ready to paste. It is never a flag, for the same
+// reason the API key is never a flag: it contains a password, and flags land in
+// shell history and in ps output.
 func DatabaseURL() (string, error) {
 	url := strings.TrimSpace(os.Getenv(DatabaseURLName))
 	if url == "" {

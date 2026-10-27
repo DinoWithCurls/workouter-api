@@ -47,8 +47,9 @@ const (
 	maxWeightKg = 1000
 )
 
-// check is what is wrong with a day sent for week w's day d, in words for the
-// app, or "". slots is the day's plan by slot id; known is the library.
+// check is what is wrong with a log sent for the given day, in words for the
+// app, or "". slots is the day's plan by slot id; known is the library's
+// movement ids.
 func (l DayLog) check(day int, slots map[string]model.PlanExercise, known map[string]bool) string {
 	if l.Day != day {
 		return fmt.Sprintf("day: the body says %d and the path says %d", l.Day, day)
@@ -126,7 +127,7 @@ func (l DayLog) stored() model.LogDay {
 		x := model.LogExercise{
 			PatternID: e.PatternID, InsteadOf: e.InsteadOf, Implement: e.Implement, SetsLogged: e.Sets,
 			Outcome: e.Outcome, Difficulty: e.Difficulty, Notes: e.Notes, PerformedOrder: e.PerformedOrder,
-			// The two fields readers of the older shape go by.
+			// Derived from the outcome, for readers that go by these two.
 			Completed:            e.Outcome == "completed",
 			CompletedWithoutSets: e.Outcome == "completed" && len(e.Sets) == 0,
 			Unplanned:            e.SlotID == nil,
@@ -142,9 +143,9 @@ func (l DayLog) stored() model.LogDay {
 	return d
 }
 
-// dayLogFrom is a stored day as the app reads it. A day logged before slots
-// and outcomes existed gets them here: each entry takes the first free slot of
-// its movement, and the outcome is read from the fields it had instead. So does
+// dayLogFrom is a stored day as the app reads it. A day stored without slots
+// or outcomes gets them here: each entry takes the first free slot of its
+// movement, and the outcome is read from the fields it has instead. So does
 // an entry whose slot the plan no longer has (a pasted plan replaced the week):
 // the stored log keeps the id it was written with, and the entry is read as
 // filling its movement's slot, or as off-plan when the plan has none.

@@ -105,7 +105,6 @@ func Weeks(p Paths) (map[int]model.Plan, map[int]model.Log, error) {
 	return plans, logs, nil
 }
 
-// SortedWeeks returns the week numbers present in m, ascending.
 func SortedWeeks[T any](m map[int]T) []int {
 	ws := make([]int, 0, len(m))
 	for w := range m {

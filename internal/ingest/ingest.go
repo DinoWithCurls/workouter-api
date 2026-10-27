@@ -73,7 +73,6 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 	return c, nil
 }
 
-// source is what a rebuild reads from the store.
 type source struct {
 	plans map[int]model.Plan
 	logs  map[int]model.Log
@@ -206,8 +205,8 @@ func weekRow(id string, w int, exs []digest.Exposure, f weekFlags, src source, c
 		// 6: and whether it came later in the session.
 		DigestVersion: 6,
 		// Marked when the exposure whose load the row carries was
-		// off-plan. Off-plan work is history like any other: in week 2
-		// an unplanned lateral raise carried the shoulder-pain note.
+		// off-plan. Off-plan work is history like any other: an unplanned
+		// lateral raise can carry the shoulder-pain note.
 		OffPlan: last.OffPlan,
 	}
 }

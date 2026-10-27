@@ -130,8 +130,8 @@ func (s *Server) dailyBudget() int {
 	return DailyBudget
 }
 
-// today is the start of the UTC day budgets count from, and tomorrow is when
-// they reset.
+// today is the start of the UTC day budgets count from, and the moment they
+// reset.
 func today(now time.Time) (start, reset time.Time) {
 	start = now.UTC().Truncate(24 * time.Hour)
 	return start, start.Add(24 * time.Hour)

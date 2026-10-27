@@ -17,8 +17,8 @@ import (
 // A reduction is legitimate for four reasons and they are all visible here: a
 // constraint covering the movement (`light` asks for lighter, and that is the
 // whole point of it), pain on the last exposure, a last exposure logged as
-// hard, or a lighter week, which lowers loads by definition. Anything else is
-// the ratchet.
+// hard or not completed, or a lighter week, which lowers loads by definition.
+// Anything else is the ratchet.
 //
 // A lighter SECOND slot is not a reduction when another slot of the same
 // movement in the week still carries the load: that is a heavy day and a light

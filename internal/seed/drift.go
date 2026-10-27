@@ -14,9 +14,9 @@ import (
 )
 
 // reportDrift compares what the files say against what the store already holds,
-// for what is append-only (every `implements` column, and `movements.muscle`
-// and `movements.implements`), and fails if they disagree. A movement's display
-// text is not drift: syncDisplayText updates it.
+// for what is append-only (an implement's rungs, beyond_step and inverted, and
+// `movements.muscle` and `movements.implements`), and fails if they disagree.
+// A movement's display text is not drift: syncDisplayText updates it.
 //
 // A new row is not drift -- that is the additive case these tables are built
 // for, and the inserts handle it. Drift is a row that exists and differs.

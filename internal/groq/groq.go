@@ -2,7 +2,7 @@
 //
 // No SDK. The whole surface needed is one POST to /chat/completions.
 //
-// Two decisions worth knowing:
+// Two things worth knowing:
 //
 // The error body is returned verbatim. A 413 or a 429 from this endpoint is
 // not a failure to be wrapped and hidden -- it carries the real token count
@@ -81,8 +81,9 @@ type ToolCall struct {
 	} `json:"function"`
 }
 
-// Chat is a request. Anything left at its zero value is omitted, so the
-// provider default applies rather than a default invented here.
+// Chat is a request. An optional field left at its zero value is omitted, so
+// the provider default applies rather than a default invented here. Only Model
+// has one: empty is DefaultModel.
 type Chat struct {
 	Model       string    `json:"model"`
 	Messages    []Message `json:"messages"`

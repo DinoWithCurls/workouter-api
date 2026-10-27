@@ -11,7 +11,7 @@ import (
 	"workouter-api/internal/store"
 )
 
-// errDailyBudget stops a job at the person's daily token budget; retryAt is
+// errDailyBudget stops a job at the person's daily token budget; resets is
 // when the budget resets.
 type errDailyBudget struct{ resets time.Time }
 

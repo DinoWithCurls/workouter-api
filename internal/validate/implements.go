@@ -36,7 +36,7 @@ func comparable(e model.PlanExercise, last Carried, f Facts) bool {
 // 30 -> 20, which is a 16% jump in real load. `light` would demand LESS
 // assistance under a pain issue, which is the movement getting harder.
 //
-// Converting here rather than branching inside four checks is the whole point:
+// Converting here rather than branching inside every check is the whole point:
 // there is one place that knows the stack is a counterweight, and every check
 // downstream compares two numbers that mean the same thing.
 //

@@ -405,8 +405,8 @@ func swapsSoFar(n int) string {
 	return fmt.Sprintf("; this day may swap at most %d of them (the week has used %d of 2; pain or a hold does not count)\n", MaxSwapsPerWeek-n, n)
 }
 
-// swapFixture is week 5 with a week-4 plan of two push days, a pull day and a
-// legs day, and day 4 the one being planned.
+// swapFixture is week 5 with a week-4 plan of two push days and a pull day, and
+// day 4 the one being planned.
 func swapFixture() *Context {
 	c := agentFixture()
 	ex := func(n int, ids ...string) model.PlanDay {

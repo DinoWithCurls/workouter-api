@@ -203,7 +203,7 @@ func TestRepsAreAShapeTheAppReadsTheWayTheyWereMeant(t *testing.T) {
 		{"seconds", "45s", 0},
 		{"each side", "10 each side", 0},
 		{"empty", "", 1},
-		// A generated week wrote per-set schemes; the app would prefill 8 on every set.
+		// A per-set scheme: the app would prefill 8 on every set.
 		{"a scheme of three sets", "12-10-8", 1},
 		{"a scheme of two sets", "10-8", 1},
 		{"to failure", "to failure", 1},
@@ -251,7 +251,7 @@ func knee(level string) Constraint {
 }
 
 func TestAHoldAppliesInTheWeekItWasSet(t *testing.T) {
-	// The bug: FromWeek was compared the way rule 4's ceilings are, which are
+	// FromWeek must not be compared the way rule 4's ceilings are, which are
 	// deliberately exclusive because a plan predates the pain it is judged by.
 	// A hold is the opposite -- it is said ABOUT the week being written -- so an
 	// exclusive comparison would switch it off in the only week it was for.
@@ -717,8 +717,8 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 		t.Errorf("two steps above the week's top: %d step-size findings, want 1", got)
 	}
 
-	// A Smith squat logged on an implement the library has since taken away
-	// from it: the number's basis is unknown, so nothing is compared.
+	// A Smith squat logged on an implement the library no longer allows for
+	// it: the number's basis is unknown, so nothing is compared.
 	f.Movements["smith_machine_squat"] = true
 	f.MovementImplements["smith_machine_squat"] = []string{"smith_bar"}
 	f.Implements["smith_bar"] = model.Implement{Rungs: []float64{0, 5}, BeyondStep: 5}

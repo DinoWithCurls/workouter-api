@@ -189,7 +189,7 @@ func (p *AgentPlanner) budget(ctx context.Context, personID string) (jobBudget, 
 	return jobBudget{cap: jobCap, daily: budgetCap, resets: reset}, nil
 }
 
-// loggedDays is the days of a week's log with sets on them.
+// loggedDays is the trained days of a week's stored log.
 func (p *AgentPlanner) loggedDays(ctx context.Context, week int) (map[int]bool, error) {
 	l, err := p.weekLog(ctx, week)
 	if err != nil {
