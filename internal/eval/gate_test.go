@@ -29,6 +29,7 @@ func TestParseFloorsNamesTheBadLine(t *testing.T) {
 		{"unknown metric", "w5 recall -0.1", "line 1"},
 		{"no week", "load -0.1 x", "line 1"},
 		{"week not a number", "wx load -0.1", `"wx" is not a week`},
+		{"week zero", "w0 load -0.1", `"w0" is not a week`},
 		{"floor not a number", "# c\nw5 load low", `line 2: "low" is not a number`},
 		{"too few fields", "w5 load", "line 1"},
 	} {
