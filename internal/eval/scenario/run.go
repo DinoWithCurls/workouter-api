@@ -3,6 +3,8 @@ package scenario
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -14,10 +16,12 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// maxOut and maxTurns are what the production planner gives a day.
+// What the production planner gives a day: reasoning effort, reply room per
+// turn, and turns before giving up.
 const (
-	maxOut   = 2500
-	maxTurns = 6
+	Effort   = "low"
+	MaxOut   = 2500
+	MaxTurns = 6
 )
 
 // Result is one run of a scenario: what the model did and how it was graded.
@@ -33,6 +37,9 @@ type Result struct {
 	Expect []ExpectResult
 	Tokens int
 	Turns  int
+	// Conversation is the day as the agent kept it: every turn with the
+	// model's reasoning, so a failure can be read turn by turn.
+	Conversation agent.Day
 	// Err is why the conversation stopped without an accepted day, if it did.
 	Err error
 }
@@ -66,6 +73,48 @@ func (r Result) Failure() string {
 	return "not-accepted"
 }
 
+// Detail is what a failed run did, in words: the checks that refused it and the
+// expectations it missed. A run that passed says so.
+func (r Result) Detail() string {
+	var parts []string
+	for _, c := range r.checks() {
+		parts = append(parts, fmt.Sprintf("refused by %s x%d", c, r.Refused[c]))
+	}
+	// A day that was never accepted fails every expectation alike, which says
+	// nothing the refusals and the error do not.
+	for _, e := range r.Expect {
+		if !e.Pass && r.Accepted {
+			parts = append(parts, e.Msg)
+		}
+	}
+	if len(parts) == 0 && !r.Accepted {
+		parts = append(parts, "no day accepted")
+		if r.Err != nil {
+			parts[0] = r.Err.Error()
+		}
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "accepted and every expectation passed")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// Infrastructure says the conversation stopped for a reason that is not the
+// model's: the store could not be read, or the API failed. A cap reached, no
+// room for a reply, or a model that would not change its day are what the
+// model did, and are measurements.
+func (r Result) Infrastructure() bool {
+	if r.Err == nil || r.Accepted {
+		return false
+	}
+	for _, e := range []error{agent.ErrCap, agent.ErrNoRoom, agent.ErrNotConverged} {
+		if errors.Is(r.Err, e) {
+			return false
+		}
+	}
+	return true
+}
+
 func (r Result) checks() []string {
 	var out []string
 	for c := range r.Refused {
@@ -89,10 +138,10 @@ func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, llm agent
 	}
 	c.SetPhase(sc.Phase)
 	facts := c.Facts()
-	a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: "low", MaxOut: maxOut, MaxTurns: maxTurns, Cap: cap}
+	a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: Effort, MaxOut: MaxOut, MaxTurns: MaxTurns, Cap: cap}
 	day, err := a.Plan(ctx, 1, nil)
 
-	res.Accepted, res.Day, res.Err = day.Accepted, day.Day, err
+	res.Accepted, res.Day, res.Err, res.Conversation = day.Accepted, day.Day, err, day
 	res.Tokens, res.Turns = day.Tokens(), len(day.Turns)
 	res.Refused, res.Warned = map[string]int{}, map[string]int{}
 	for _, t := range day.Turns {

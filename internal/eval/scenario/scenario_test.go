@@ -91,7 +91,7 @@ func TestScenarios(t *testing.T) {
 
 			golden := try(t, sc, db, rules, sc.Golden)
 			if golden.Failure() != "" {
-				add("golden", golden.Failure(), failureDetail(golden))
+				add("golden", golden.Failure(), golden.Detail())
 			} else if len(golden.Warned) > 0 || golden.Turns != 1 {
 				// A reference day that needs a second look from the gate is not
 				// the day the rules plainly want.
@@ -101,7 +101,7 @@ func TestScenarios(t *testing.T) {
 			for _, v := range sc.AlsoRight {
 				res := try(t, sc, db, rules, v.Day)
 				if res.Failure() != "" {
-					add("alsoRight:"+v.Name, res.Failure(), failureDetail(res))
+					add("alsoRight:"+v.Name, res.Failure(), res.Detail())
 				}
 				line += fmt.Sprintf(" | also %s: %s", v.Name, status(res))
 			}
@@ -114,13 +114,13 @@ func TestScenarios(t *testing.T) {
 					caught = "gate (" + strings.Join(res.checks(), ",") + ")"
 				case res.Passed():
 					caught = "NOT CAUGHT"
-					add("wrong:"+v.Name, "accepted", failureDetail(res))
+					add("wrong:"+v.Name, "accepted", res.Detail())
 				case flagged:
 					caught = "gate warns (" + v.Flag + ")"
 				}
 				if v.Flag != "" && !flagged && res.Accepted && !res.Passed() {
 					// The grader has it, but the rule is one the gate could state.
-					add("wrong:"+v.Name, "gate-silent", "accepted with no "+v.Flag+" finding; "+failureDetail(res))
+					add("wrong:"+v.Name, "gate-silent", "accepted with no "+v.Flag+" finding; "+res.Detail())
 				}
 				line += fmt.Sprintf(" | %s: %s", v.Name, caught)
 			}
@@ -173,24 +173,6 @@ func status(res Result) string {
 	default:
 		return "REFUSED (" + strings.Join(res.checks(), ",") + ")"
 	}
-}
-
-// failureDetail is what a failing day did, for the message of a new failure.
-func failureDetail(res Result) string {
-	var parts []string
-	for c, n := range res.Refused {
-		parts = append(parts, fmt.Sprintf("refused by %s x%d", c, n))
-	}
-	sort.Strings(parts)
-	for _, e := range res.Expect {
-		if !e.Pass {
-			parts = append(parts, e.Msg)
-		}
-	}
-	if len(parts) == 0 {
-		parts = append(parts, "accepted and every expectation passed")
-	}
-	return strings.Join(parts, "; ")
 }
 
 type pin struct{ sig, waits string }

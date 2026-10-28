@@ -58,6 +58,10 @@ var ErrCap = errors.New("token cap reached")
 // ErrNotConverged is a day whose submits kept failing the checks.
 var ErrNotConverged = errors.New("no submit passed the checks")
 
+// ErrNoRoom is a turn not sent because the conversation so far leaves too
+// little of the minute's tokens for the model to reply.
+var ErrNoRoom = errors.New("no room left for a reply")
+
 // ErrNoCandidates is a day no movement can fill.
 var ErrNoCandidates = errors.New("no candidate movements")
 
@@ -151,7 +155,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		}
 		if t.MaxTokens < 800 {
 			out.Messages = msgs
-			return out, fmt.Errorf("day %d turn %d: %d tokens sent leaves %d for the reply; stopping before a refusal", day, n, t.Estimate, t.MaxTokens)
+			return out, fmt.Errorf("day %d turn %d: %d tokens sent leaves %d for the reply; stopping before a refusal: %w", day, n, t.Estimate, t.MaxTokens, ErrNoRoom)
 		}
 		comp, _, err := a.LLM.Complete(ctx, groq.Chat{
 			Messages: msgs, Tools: tools, ToolChoice: "required",

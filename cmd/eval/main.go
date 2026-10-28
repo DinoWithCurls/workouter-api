@@ -7,6 +7,15 @@
 //	go run ./cmd/eval -week 7 -n 3                     generate 3 weeks, then score them
 //	go run ./cmd/eval -week 5 -n 3                     a backtest: week 5 from weeks 1-4, beside the real week 5
 //	go run ./cmd/eval -week 5 -gate floors.txt runs/x  exit 1 when a sample falls below the yardstick by more than a floor allows
+//	go run ./cmd/eval -scenarios -dry                  which golden scenarios would run, and what that would cost; spends nothing
+//	go run ./cmd/eval -scenarios -tag pain -n 3        the real model on each scenario with the tag, 3 trials each
+//
+// Scenarios (internal/eval/scenario) are one-day cases with a reference answer.
+// Each trial plans the day in a scratch database made for it and dropped after,
+// is graded by code, and is kept in runs/ with its conversation. A scenario
+// whose reference day the gate refuses is skipped: the model cannot pass it.
+// Exit 1 means an error (database, key, the API); a model that fails a scenario
+// is a measurement.
 //
 // Generating runs the agent (internal/agent) on every day of the week, one
 // conversation a day: roughly 33-66k tokens a week, against a 200k daily
@@ -33,6 +42,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"workouter-api/internal/agent"
@@ -102,17 +112,54 @@ type classed struct {
 
 func main() {
 	var (
-		s   settings
-		dry = flag.Bool("dry", false, "print what generating would cost and stop")
+		s         settings
+		dry       = flag.Bool("dry", false, "print what generating would cost and stop")
+		scenarios = flag.Bool("scenarios", false, "play the golden scenarios with the real model, instead of generating a week")
+		tag       = flag.String("tag", "", "with -scenarios: only the scenarios with this tag")
+		only      = flag.String("only", "", "with -scenarios: only these ids, comma-separated (S1,S9)")
 	)
 	flag.IntVar(&s.Week, "week", 0, "the week to evaluate (required)")
-	flag.IntVar(&s.N, "n", 0, "weeks to generate; 0 scores the files given as arguments instead")
+	flag.IntVar(&s.N, "n", 0, "weeks to generate; 0 scores the files given as arguments instead. With -scenarios, trials a scenario (default 1)")
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
-	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens")
+	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens. With -scenarios, a trial (default 12000)")
 	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document")
 	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the yardstick is below its floor")
 	flag.Parse()
 	s.Files = flag.Args()
+	given := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
+
+	if *scenarios {
+		if s.Week != 0 || s.Gate != "" || len(s.Files) > 0 || given["effort"] {
+			fmt.Fprintln(os.Stderr, "eval: -scenarios plays scenarios at production's effort; it takes no -week, -effort, -gate or files")
+			os.Exit(2)
+		}
+		sc := scenarioSettings{Tag: *tag, N: s.N, Cap: s.Cap}
+		for id := range strings.SplitSeq(*only, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				sc.Only = append(sc.Only, id)
+			}
+		}
+		if sc.N == 0 {
+			sc.N = 1
+		}
+		if !given["cap"] {
+			sc.Cap = 12000
+		}
+		if sc.N < 0 || sc.Cap < 0 {
+			fmt.Fprintln(os.Stderr, "eval: -n and -cap must not be negative")
+			os.Exit(2)
+		}
+		if err := scenariosCommand(sc, s.Rules, *dry); err != nil {
+			fmt.Fprintln(os.Stderr, "eval:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *tag != "" || *only != "" {
+		fmt.Fprintln(os.Stderr, "eval: -tag and -only choose scenarios; they need -scenarios")
+		os.Exit(2)
+	}
 
 	if s.Week <= 0 || (s.N == 0) == (len(s.Files) == 0) {
 		fmt.Fprintln(os.Stderr, "eval: give -week, and either -n or plan files to score (not both)")
