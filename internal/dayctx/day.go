@@ -84,6 +84,15 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 		return "", fmt.Errorf("day %d is not in the schedule (days 1-%d)", day, len(c.split)-1)
 	}
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
+	// An excluded movement is never due back and has no history worth sending.
+	// hist may be c.hist itself, so it is copied, not edited.
+	kept := map[string][]store.Digest{}
+	for id, rows := range hist {
+		if !c.excluded[id] {
+			kept[id] = rows
+		}
+	}
+	hist = kept
 	var b strings.Builder
 	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
 	if c.FirstWeek() {
@@ -390,40 +399,104 @@ func (c *Context) muscleSets() string {
 	for _, m := range []string{"chest", "shoulders", "back", "arms", "forearms", "legs", "core", "cardio"} {
 		parts = append(parts, fmt.Sprintf("%s %d", m, sets[m]))
 	}
-	return fmt.Sprintf("SETS PER MUSCLE, weeks %d-%d: %s\n", c.target-2, c.target-1, strings.Join(parts, ", "))
+	return fmt.Sprintf("SETS PER MUSCLE, weeks %d-%d (a record, not a quota to divide): %s\n", c.target-2, c.target-1, strings.Join(parts, ", "))
 }
 
 // MaxSwapsPerWeek is the rules' allowance for swapping carried-over movements
 // across the whole week, beyond what pain or a hold forces.
 const MaxSwapsPerWeek = 2
 
-// lastWeekIDs is the movement ids of the previous week's plan for a day number,
-// in plan order. nil for week 1, or when that week has no plan or no such day.
-func (c *Context) lastWeekIDs(day int) []string {
+// lastWeekExercises is the previous week's plan for a day number, in plan
+// order. nil for week 1, or when that week has no plan or no such day.
+func (c *Context) lastWeekExercises(day int) []model.PlanExercise {
 	for _, d := range c.plans[c.target-1].Days {
-		if d.DayNumber != day || len(d.Exercises) == 0 {
-			continue
+		if d.DayNumber == day && len(d.Exercises) > 0 {
+			return d.Exercises
 		}
-		ids := make([]string, len(d.Exercises))
-		for i, e := range d.Exercises {
-			ids[i] = e.PatternID
-		}
-		return ids
 	}
 	return nil
 }
 
+// lastWeekIDs is the movement ids of the previous week's plan for a day number,
+// in plan order. nil for week 1, or when that week has no plan or no such day.
+func (c *Context) lastWeekIDs(day int) []string {
+	var ids []string
+	for _, e := range c.lastWeekExercises(day) {
+		ids = append(ids, e.PatternID)
+	}
+	return ids
+}
+
+// carriedSets is the sets that carry over, by movement, for last week's day
+// number: those of the latest plan before the target week that is not a lighter
+// week and whose same-numbered day holds the movement. A lighter week sets its
+// own sets on purpose, so the build week after it goes back to the build week
+// before. A movement no such plan holds has no entry.
+func (c *Context) carriedSets(day int) map[string]int {
+	out := map[string]int{}
+	for _, last := range c.lastWeekExercises(day) {
+		for w := c.target - 1; w >= 1; w-- {
+			p, ok := c.plans[w]
+			if !ok || p.Phase == "ease" {
+				continue
+			}
+			if sets := setsOf(p, day, last.PatternID); sets > 0 {
+				out[last.PatternID] = sets
+				break
+			}
+		}
+	}
+	return out
+}
+
+// setsOf is the sets a plan's day number prescribes a movement, 0 where it
+// does not hold it.
+func setsOf(p model.Plan, day int, id string) int {
+	for _, d := range p.Days {
+		if d.DayNumber != day {
+			continue
+		}
+		for _, e := range d.Exercises {
+			if e.PatternID == id {
+				return e.TargetSets
+			}
+		}
+	}
+	return 0
+}
+
 // lastWeek is the LAST WEEK line, for the rule that the week carries over: the
-// ids from lastWeekIDs, and how many swaps the week's decided days have already
-// spent. Ids only: loads and reps are in the history lines, and every token
-// here is paid on every turn.
+// movements of lastWeekIDs with their carriedSets (a lighter week of its own
+// sets none), the excluded ones apart, and how many swaps the week's decided
+// days have already spent. Loads and reps are in the history lines, and every
+// token here is paid on every turn.
 // "" for week 1, or when that week has no plan or no such day.
 func (c *Context) lastWeek(day int, decided []model.PlanDay) string {
-	ids := c.lastWeekIDs(day)
-	if ids == nil {
+	var carried, gone []string
+	sets := c.carriedSets(day)
+	withSets := false
+	for _, e := range c.lastWeekExercises(day) {
+		n, ok := sets[e.PatternID]
+		switch {
+		case c.excluded[e.PatternID]:
+			gone = append(gone, e.PatternID)
+		case c.Ease() || !ok:
+			carried = append(carried, e.PatternID)
+		default:
+			carried = append(carried, fmt.Sprintf("%s x%d", e.PatternID, n))
+			withSets = true
+		}
+	}
+	if carried == nil && gone == nil {
 		return ""
 	}
-	s := fmt.Sprintf("LAST WEEK, day %d: %s", day, strings.Join(ids, ", "))
+	s := fmt.Sprintf("LAST WEEK, day %d: %s", day, strings.Join(carried, ", "))
+	if withSets {
+		s += "; sets carry over with the movement"
+	}
+	if len(gone) > 0 {
+		s += "; excluded now, drop them (not a swap): " + strings.Join(gone, ", ")
+	}
 	if free := c.freeDrops(day, c.forcedOut()); free > 0 {
 		s += fmt.Sprintf("; this day holds %d, so %d of them may go without counting", c.budget[day], free)
 	}

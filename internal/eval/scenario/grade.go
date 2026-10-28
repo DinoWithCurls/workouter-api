@@ -21,6 +21,7 @@ import (
 //	{movement, reps_top_ge}   the top of the rep range is at least N
 //	{movement, reps_eq}       the rep range is exactly this
 //	{movement, on}            the slot names this implement
+//	{movement, sets}          the slot has exactly this many sets
 //	{movement, note_has}      the slot's note holds this text (notes are code's)
 //	{any: [...]}              one of them holds
 //	{all: [...]}              every one holds
@@ -33,6 +34,7 @@ type Expect struct {
 	RepsTopGE   int      `json:"reps_top_ge,omitempty"`
 	RepsEq      string   `json:"reps_eq,omitempty"`
 	On          string   `json:"on,omitempty"`
+	Sets        int      `json:"sets,omitempty"`
 	NoteHas     string   `json:"note_has,omitempty"`
 	Any         []Expect `json:"any,omitempty"`
 	All         []Expect `json:"all,omitempty"`
@@ -74,7 +76,7 @@ func (e Expect) validate(inLibrary func(string) error) error {
 		return nil
 	}
 	switch {
-	case e.RepsTopLE > 0 || e.RepsTopGE > 0 || e.RepsEq != "" || e.On != "" || e.NoteHas != "":
+	case e.RepsTopLE > 0 || e.RepsTopGE > 0 || e.RepsEq != "" || e.On != "" || e.Sets > 0 || e.NoteHas != "":
 		if e.Is != "" {
 			return fmt.Errorf("expectation %q: is beside another condition", e.text())
 		}
@@ -105,6 +107,8 @@ func (e Expect) text() string {
 		return fmt.Sprintf("%s reps %s", e.Movement, e.RepsEq)
 	case e.On != "":
 		return fmt.Sprintf("%s on %s", e.Movement, e.On)
+	case e.Sets > 0:
+		return fmt.Sprintf("%s sets %d", e.Movement, e.Sets)
 	case e.NoteHas != "":
 		return fmt.Sprintf("%s note has %q", e.Movement, e.NoteHas)
 	case e.Kg != nil:
@@ -198,6 +202,8 @@ func (e Expect) check(day model.PlanDay, f validate.Facts) (bool, string) {
 		return strings.TrimSpace(ex.TargetReps) == e.RepsEq, fmt.Sprintf("%s: want reps %s, submitted %s", e.Movement, e.RepsEq, ex.TargetReps)
 	case e.On != "":
 		return ex.Implement == e.On, fmt.Sprintf("%s: want it on %s, submitted %s", e.Movement, e.On, submitted(day, i, ok))
+	case e.Sets > 0:
+		return ex.TargetSets == e.Sets, fmt.Sprintf("%s: want %d sets, submitted %s", e.Movement, e.Sets, submitted(day, i, ok))
 	case e.NoteHas != "":
 		return strings.Contains(ex.Notes, e.NoteHas), fmt.Sprintf("%s: want a note with %q, it has %q", e.Movement, e.NoteHas, ex.Notes)
 	case e.Kg != nil:

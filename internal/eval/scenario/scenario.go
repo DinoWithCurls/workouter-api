@@ -157,6 +157,8 @@ type Row struct {
 	Kg    float64 `json:"kg"`
 	Asked float64 `json:"asked,omitempty"`
 	Reps  []int   `json:"reps,omitempty"`
+	// Sets is what the plan asked when the log has fewer; else the sets logged.
+	Sets int `json:"sets,omitempty"`
 	// Target is the rep range the plan asked.
 	Target     string `json:"target"`
 	Difficulty string `json:"difficulty,omitempty"`

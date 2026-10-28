@@ -463,6 +463,7 @@ func (c *Context) Facts() validate.Facts {
 	}
 	f.Constraints = c.Constraints()
 	f.LastCarried = c.lastCarried()
+	f.LastSets = c.lastSets()
 	f.MaxSteps = MaxSteps
 	f.BodyweightKg = c.bodyweight
 	f.Anchors = c.anchors()
@@ -576,6 +577,18 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 				out[id] = c
 				break
 			}
+		}
+	}
+	return out
+}
+
+// lastSets is the sets that carry over, by day number and movement: see
+// carriedSets.
+func (c *Context) lastSets() map[int]map[string]int {
+	out := map[int]map[string]int{}
+	for day := 1; day < len(c.split); day++ {
+		if sets := c.carriedSets(day); len(sets) > 0 {
+			out[day] = sets
 		}
 	}
 	return out

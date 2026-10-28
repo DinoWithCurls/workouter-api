@@ -18,7 +18,7 @@ func agentFixture() *Context {
 	day := func(n int, ids ...string) model.PlanDay {
 		pd := model.PlanDay{DayNumber: n}
 		for _, id := range ids {
-			pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: id})
+			pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: id, TargetSets: 3})
 		}
 		return pd
 	}
@@ -85,7 +85,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		"dumbbell_fly | chest | dumbbell | NEW\n",
 		"NEW movements: this day may use at most 2 (the week has used 1 of 3)\n",
 		// Weeks 3-4 only: week 2's chest sets and week 1's leg press are out.
-		"SETS PER MUSCLE, weeks 3-4: chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
+		"SETS PER MUSCLE, weeks 3-4 (a record, not a quota to divide): chest 6, shoulders 3, back 4, arms 0, forearms 0, legs 0, core 0, cardio 0\n",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("want %q in:\n%s", want, s)
@@ -343,15 +343,15 @@ func TestLastWeekIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
 	c.plans[4] = model.Plan{Days: []model.PlanDay{
 		{DayNumber: 2, Exercises: []model.PlanExercise{{PatternID: "lat_pulldown"}}},
 		{DayNumber: 1, Exercises: []model.PlanExercise{
-			{PatternID: "seated_chest_press", TargetSets: 3, TargetReps: "8-12"}, {PatternID: "dumbbell_fly"}, {PatternID: "lateral_raise"},
+			{PatternID: "seated_chest_press", TargetSets: 3, TargetReps: "8-12"}, {PatternID: "dumbbell_fly", TargetSets: 2}, {PatternID: "lateral_raise", TargetSets: 4},
 		}},
 	}}
 	s, err := c.DayContext(1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Plan order, not alphabetical and not the candidates' order; no loads or reps.
-	if want := "LAST WEEK, day 1: seated_chest_press, dumbbell_fly, lateral_raise" + swapsSoFar(0); !strings.Contains(s, want) {
+	// Plan order, not alphabetical and not the candidates' order; sets, no loads or reps.
+	if want := "LAST WEEK, day 1: seated_chest_press x3, dumbbell_fly x2, lateral_raise x4" + setsCarry + swapsSoFar(0); !strings.Contains(s, want) {
 		t.Errorf("want %q in:\n%s", want, s)
 	}
 	// Only this day number's own movements, from the previous week only.
@@ -365,8 +365,8 @@ func TestLastWeekIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
 
 func TestNoLastWeekLineWithoutAPreviousDay(t *testing.T) {
 	c := agentFixture()
-	if got := c.lastWeek(4, nil); got != "LAST WEEK, day 4: lateral_raise"+swapsSoFar(0) {
-		t.Fatalf("fixture day 4: got %q, want %q", got, "LAST WEEK, day 4: lateral_raise"+swapsSoFar(0))
+	if got, want := c.lastWeek(4, nil), "LAST WEEK, day 4: lateral_raise x3"+setsCarry+swapsSoFar(0); got != want {
+		t.Fatalf("fixture day 4: got %q, want %q", got, want)
 	}
 	for _, tc := range []struct {
 		name  string
@@ -398,6 +398,8 @@ func TestNoLastWeekLineWithoutAPreviousDay(t *testing.T) {
 	}
 }
 
+const setsCarry = "; sets carry over with the movement"
+
 func swapsSoFar(n int) string {
 	if n >= MaxSwapsPerWeek {
 		return "; this day may swap none of them (the week has used both; pain or a hold does not count)\n"
@@ -412,7 +414,7 @@ func swapFixture() *Context {
 	ex := func(n int, ids ...string) model.PlanDay {
 		d := model.PlanDay{DayNumber: n}
 		for _, id := range ids {
-			d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id})
+			d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id, TargetSets: 3})
 		}
 		return d
 	}
@@ -433,7 +435,7 @@ func TestLastWeekCountsTheSwapsTheDecidedDaysMade(t *testing.T) {
 		return d
 	}
 	c := swapFixture()
-	const head = "LAST WEEK, day 4: seated_chest_press, lateral_raise"
+	const head = "LAST WEEK, day 4: seated_chest_press x3, lateral_raise x3" + setsCarry
 	for _, tc := range []struct {
 		name    string
 		decided []model.PlanDay
@@ -516,10 +518,10 @@ func TestLastWeekDoesNotCountWhatWasForcedOut(t *testing.T) {
 			c := swapFixture()
 			c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
 				{PatternID: "seated_chest_press"}, {PatternID: tc.dropped},
-			}}, {DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press"}}}}}
+			}}, {DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press", TargetSets: 3}}}}}
 			tc.force(c)
 			got := c.lastWeek(4, day1("seated_chest_press"))
-			if want := "LAST WEEK, day 4: seated_chest_press" + swapsSoFar(tc.want); got != want {
+			if want := "LAST WEEK, day 4: seated_chest_press x3" + setsCarry + swapsSoFar(tc.want); got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		})
@@ -581,7 +583,7 @@ func shrunkFixture() (*Context, []string) {
 	ids := []string{"seated_chest_press", "dumbbell_fly", "lateral_raise", "lat_pulldown", "leg_press", "chin_up"}
 	d := model.PlanDay{DayNumber: 4}
 	for _, id := range ids {
-		d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id})
+		d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id, TargetSets: 3})
 	}
 	c.plans[4] = model.Plan{Days: []model.PlanDay{d}}
 	return c, ids
@@ -648,7 +650,7 @@ func TestAForcedDropAndASmallerDayAreNotCreditedTwice(t *testing.T) {
 
 func TestLastWeekSaysHowManyDropsAreFree(t *testing.T) {
 	c, ids := shrunkFixture()
-	head := "LAST WEEK, day 4: " + strings.Join(ids, ", ")
+	head := "LAST WEEK, day 4: " + strings.Join(ids, " x3, ") + " x3" + setsCarry
 	free := "; this day holds 5, so 1 of them may go without counting"
 	if got, want := c.lastWeek(4, nil), head+free+swapsSoFar(0); got != want {
 		t.Errorf("shrunk day:\n got %q\nwant %q", got, want)
@@ -680,5 +682,100 @@ func TestKeepIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
 	}
 	if got, free := c.Keep(2); got != nil || free != 0 {
 		t.Errorf("Keep for a day last week did not have = %v, %d; want nil, 0", got, free)
+	}
+}
+
+// An excluded movement last week's day held is named once, as a drop that is
+// not a swap, and nowhere else: not in its history, OUT FOR PAIN or the table.
+func TestAnExcludedMovementIsNamedOnlyWhereItIsToBeDropped(t *testing.T) {
+	c := agentFixture()
+	note := "Elbow flared up"
+	c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		{PatternID: "seated_chest_press", TargetSets: 3}, {PatternID: "cable_crossover", TargetSets: 3}, {PatternID: "lateral_raise", TargetSets: 2},
+	}}}}
+	c.hist["cable_crossover"] = []store.Digest{{Week: 4, MovementID: "cable_crossover", Reps: []int{10, 10, 10}, Exposures: 1, PainFlag: true, Note: &note}}
+	kept := []model.PlanDay{keep(1, "seated_chest_press", "lateral_raise")}
+	// A day type with no muscle filter is handed the shared history itself.
+	c.split[1] = "full"
+
+	s, err := c.DayContext(1, kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "LAST WEEK, day 1: seated_chest_press x3, lateral_raise x2" + setsCarry +
+		"; excluded now, drop them (not a swap): cable_crossover" +
+		"; this day may swap at most 2 of them (the week has used 0 of 2; pain or a hold does not count)\n"
+	if !strings.Contains(s, want) {
+		t.Errorf("want %q in:\n%s", want, s)
+	}
+	// The line above is the only mention, and dropping it spent no swap.
+	if n := strings.Count(s, "cable_crossover"); n != 1 {
+		t.Errorf("cable_crossover appears %d times, want 1 (the drop clause) in:\n%s", n, s)
+	}
+	if len(c.hist["cable_crossover"]) != 1 {
+		t.Errorf("the shared history lost the excluded movement: %v", c.hist["cable_crossover"])
+	}
+
+	// A lighter week sets its own sets, but still names what to drop.
+	c.SetPhase("ease")
+	if got, want := c.lastWeek(1, kept), "LAST WEEK, day 1: seated_chest_press, lateral_raise; excluded now, drop them (not a swap): cable_crossover"; !strings.HasPrefix(got, want) {
+		t.Errorf("lighter week: got %q, want it to start %q", got, want)
+	}
+}
+
+func TestFactsCarryLastWeeksSetsByDayAndMovement(t *testing.T) {
+	c := agentFixture()
+	c.plans[4] = model.Plan{Days: []model.PlanDay{
+		{DayNumber: 1, Exercises: []model.PlanExercise{{PatternID: "seated_chest_press", TargetSets: 3}, {PatternID: "lateral_raise", TargetSets: 2}}},
+		{DayNumber: 2},
+	}}
+	want := map[int]map[string]int{1: {"seated_chest_press": 3, "lateral_raise": 2}}
+	if got := c.Facts().LastSets; !reflect.DeepEqual(got, want) {
+		t.Errorf("LastSets = %v, want %v (an empty day is no day)", got, want)
+	}
+	c.target = 1
+	if got := c.Facts().LastSets; len(got) != 0 {
+		t.Errorf("week 1 LastSets = %v, want none", got)
+	}
+}
+
+// A lighter week sets its own sets on purpose, so the week after it carries the
+// sets of the build week before, and a movement only the lighter week held has
+// none to carry.
+func TestSetsCarryOverFromTheLatestBuildWeekAfterALighterWeek(t *testing.T) {
+	c := agentFixture()
+	ex := func(id string, sets int) model.PlanExercise {
+		return model.PlanExercise{PatternID: id, TargetSets: sets}
+	}
+	c.plans[3] = model.Plan{Phase: "build", Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{ex("seated_chest_press", 4), ex("lateral_raise", 3)}}}}
+	c.plans[4] = model.Plan{Phase: "ease", Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		ex("seated_chest_press", 2), ex("lateral_raise", 2), ex("dumbbell_fly", 2),
+	}}}}
+
+	got := c.lastWeek(1, nil)
+	const want = "LAST WEEK, day 1: seated_chest_press x4, lateral_raise x3, dumbbell_fly" + setsCarry
+	if !strings.HasPrefix(got, want) {
+		t.Errorf("got %q, want it to start %q", got, want)
+	}
+	wantSets := map[int]map[string]int{1: {"seated_chest_press": 4, "lateral_raise": 3}}
+	if sets := c.Facts().LastSets; !reflect.DeepEqual(sets, wantSets) {
+		t.Errorf("LastSets = %v, want %v (dumbbell_fly was new in the lighter week)", sets, wantSets)
+	}
+
+	// Nothing from a build week to carry: no sets, and no clause saying so.
+	c.plans[3] = model.Plan{Phase: "build", Days: []model.PlanDay{{DayNumber: 2, Exercises: []model.PlanExercise{ex("lat_pulldown", 3)}}}}
+	c.plans[2] = model.Plan{}
+	got = c.lastWeek(1, nil)
+	if want := "LAST WEEK, day 1: seated_chest_press, lateral_raise, dumbbell_fly; "; !strings.HasPrefix(got, want) || strings.Contains(got, "sets carry over") {
+		t.Errorf("got %q, want it to start %q with no sets clause", got, want)
+	}
+	if sets := c.Facts().LastSets[1]; len(sets) != 0 {
+		t.Errorf("LastSets day 1 = %v, want none", sets)
+	}
+
+	// A lighter week planning itself still carries none.
+	c.plans[5] = model.Plan{Phase: "ease"}
+	if got := c.lastWeek(1, nil); strings.Contains(got, " x") || strings.Contains(got, "sets carry over") {
+		t.Errorf("lighter target week: got %q, want no sets", got)
 	}
 }

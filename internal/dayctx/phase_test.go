@@ -56,9 +56,11 @@ func TestALighterWeekIsSaidOnceUnderTheHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, rest, _ := strings.Cut(withoutLoads(build), "\n")
+	// A lighter week sets its own sets, so LAST WEEK does not carry last week's.
+	rest = strings.Replace(rest, " x3"+setsCarry, "", 1)
 	want := header + "\n" + "LIGHTER WEEK (his choice): each load a rung below its last where there is one, 2-3 sets, 12-15+ reps, effort about 5-6 of 10.\n" + rest
 	if withoutLoads(ease) != want {
-		t.Errorf("a lighter week differs from a normal one by more than the line and LOADS: got\n%s\nwant\n%s", withoutLoads(ease), want)
+		t.Errorf("a lighter week differs from a normal one by more than the line, LOADS and the sets on LAST WEEK: got\n%s\nwant\n%s", withoutLoads(ease), want)
 	}
 }
 

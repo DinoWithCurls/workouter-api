@@ -63,6 +63,8 @@ func TestEveryExpectationCanPassAndFail(t *testing.T) {
 		{"on fails on another implement", Expect{Movement: "pulldown", On: "dumbbell"}, false},
 		{"note has", Expect{Movement: "pulldown", NoteHas: "working load"}, true},
 		{"note has fails on no note", Expect{Movement: "curl", NoteHas: "working load"}, false},
+		{"sets", Expect{Movement: "pulldown", Sets: 3}, true},
+		{"sets fails off", Expect{Movement: "pulldown", Sets: 2}, false},
 		{"reps eq", Expect{Movement: "pulldown", RepsEq: "10-12"}, true},
 		{"reps eq fails off", Expect{Movement: "pulldown", RepsEq: "8-10"}, false},
 		{"any", Expect{Any: []Expect{{Movement: "pulldown", Is: "down"}, {Movement: "curl", Is: "present"}}}, true},
