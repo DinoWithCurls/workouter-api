@@ -39,9 +39,15 @@ type Sample struct {
 	Complete bool
 	// Errors is validator errors on the days that did come back.
 	Errors int
-	// Tokens is what the run spent against the daily budget; 0 when the sample
-	// was read from a file.
+	// Tokens is what the run spent against the daily budget, on every turn of
+	// every day it tried; 0 for a sample that is not a run (a plan file).
 	Tokens int
+	// Turns is the requests the run sent; Attempted is the days it tried, of
+	// which Days were accepted.
+	Turns     int
+	Attempted int
+	// Provenance says where the run came from, or that it carries none.
+	Provenance string
 }
 
 func (s Sample) Clean() bool { return s.Complete && s.Errors == 0 }
@@ -199,8 +205,12 @@ type Backtest struct {
 	Week        int
 	Days        []DayMatch
 	WeekOverlap Ratio
-	// RealSlots is the real week's (day, movement) pairs; Recalled is how many
-	// of them the generated week also put on that day.
+	// NotReached is the real week's days the generated week has no day for. A
+	// run that stopped after Push is not scored on Legs: they count in none of
+	// RealSlots, Recalled and WeekOverlap.
+	NotReached []int
+	// RealSlots is the real week's (day, movement) pairs on the days reached;
+	// Recalled is how many of them the generated week also put on that day.
 	RealSlots int
 	Recalled  int
 	Rows      []Row
@@ -219,6 +229,11 @@ func (b Backtest) Recall() float64 { return ratio(b.Recalled, b.RealSlots) }
 // LoadMatch is SameLoad over Rows.
 func (b Backtest) LoadMatch() float64 { return ratio(b.SameLoad, len(b.Rows)) }
 
+// SameLoadOfReal is SameLoad over RealSlots: a movement of his the generated
+// day did not keep counts as a miss, so keeping fewer of them cannot score
+// higher than keeping them at the wrong load.
+func (b Backtest) SameLoadOfReal() float64 { return ratio(b.SameLoad, b.RealSlots) }
+
 // MoveMatch is SameMove over MoveCompared.
 func (b Backtest) MoveMatch() float64 { return ratio(b.SameMove, b.MoveCompared) }
 
@@ -228,7 +243,11 @@ func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 	b := Backtest{Week: week}
 	realSet, genSet := map[string]bool{}, map[string]bool{}
 	for _, rd := range real {
-		gd, _ := findDay(gen, rd.DayNumber)
+		gd, reached := findDay(gen, rd.DayNumber)
+		if !reached {
+			b.NotReached = append(b.NotReached, rd.DayNumber)
+			continue
+		}
 		rm, gm := movements(rd), movements(gd)
 		b.Days = append(b.Days, DayMatch{Day: rd.DayNumber, Real: sortedKeys(rm), Gen: sortedKeys(gm), Overlap: Ratio(jaccard(rm, gm))})
 		for id := range rm {

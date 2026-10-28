@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -39,6 +40,16 @@ func Connect(ctx context.Context) (*pgx.Conn, error) {
 		return nil, fmt.Errorf("connecting to %s: %w\n\nis the database up? `docker compose up -d`", RedactURL(url), err)
 	}
 	return conn, nil
+}
+
+// DatabaseName is the database a URL names, without host, user or password:
+// what a run file may record about where it ran. "" when the URL has none.
+func DatabaseName(url string) string {
+	u, err := neturl.Parse(url)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(u.Path, "/")
 }
 
 var passwordInURL = regexp.MustCompile(`://([^:/@]+):([^@]*)@`)

@@ -3,6 +3,7 @@ package eval
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"testing"
 
 	"workouter-api/internal/model"
@@ -130,18 +131,45 @@ func TestCompareDirections(t *testing.T) {
 	}
 }
 
-func TestCompareRecallAndMissingDays(t *testing.T) {
+// A day the sample never reached is listed, and scored in none of the numbers.
+func TestCompareLeavesOutTheDaysTheSampleDidNotReach(t *testing.T) {
 	real := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 10, "")), day(2, ex("c", 10, ""))}
 	gen := []model.PlanDay{day(1, ex("a", 10, ""), ex("x", 10, ""))}
 	b := Compare(5, gen, real, validate.Facts{})
-	if b.RealSlots != 3 || b.Recalled != 1 {
-		t.Errorf("real %d recalled %d, want 3 and 1", b.RealSlots, b.Recalled)
+	if b.RealSlots != 2 || b.Recalled != 1 || !reflect.DeepEqual(b.NotReached, []int{2}) {
+		t.Errorf("real %d recalled %d not reached %v, want 2, 1 and [2]", b.RealSlots, b.Recalled, b.NotReached)
 	}
-	// {a,b,c} vs {a,x}: 1 of 4.
-	if !near(float64(b.WeekOverlap), 0.25) {
-		t.Errorf("week overlap %v, want 0.25", b.WeekOverlap)
+	// {a,b} vs {a,x}: 1 of 3.
+	if !near(float64(b.WeekOverlap), 1.0/3) {
+		t.Errorf("week overlap %v, want 1/3", b.WeekOverlap)
 	}
-	if len(b.Days) != 2 || b.Days[1].Overlap != 0 {
-		t.Errorf("days %+v, want 2 days, the second with overlap 0", b.Days)
+	if len(b.Days) != 1 || b.Days[0].Day != 1 {
+		t.Errorf("days %+v, want day 1 only", b.Days)
+	}
+}
+
+// Keeping fewer of his movements cannot score higher: a movement not kept is a
+// miss in SameLoadOfReal, though it leaves SameLoad's denominator.
+func TestSameLoadOfRealCountsAMovementNotKeptAsAMiss(t *testing.T) {
+	real := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}
+	for _, c := range []struct {
+		name     string
+		gen      []model.PlanDay
+		load, of float64
+	}{
+		{"all kept, one load wrong", []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 45, ""))}, 0.75, 0.75},
+		{"one kept at his load, the rest dropped", []model.PlanDay{day(1, ex("a", 10, ""))}, 1, 0.25},
+		{"nothing of his kept", []model.PlanDay{day(1, ex("x", 10, ""))}, math.NaN(), 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := Compare(5, c.gen, real, validate.Facts{})
+			got := b.SameLoadOfReal()
+			if !near(got, c.of) {
+				t.Errorf("SameLoadOfReal = %v, want %v", got, c.of)
+			}
+			if lm := b.LoadMatch(); !(math.IsNaN(lm) && math.IsNaN(c.load)) && !near(lm, c.load) {
+				t.Errorf("LoadMatch = %v, want %v", lm, c.load)
+			}
+		})
 	}
 }

@@ -96,6 +96,10 @@ func TestLoadsLineOffersTheHeavierEarlierWeekUnderAHold(t *testing.T) {
 	if strings.Contains(line, "20 or 25 earned") {
 		t.Errorf("the return to the earlier load is marked earned: want no %q in:\n%s", "20 or 25 earned", line)
 	}
+	// Read to the letter, an allowed step is not taken: the yardstick holds.
+	if h, _ := c.Hint("seated_chest_press"); h.Earned || h.Literal() != 20 {
+		t.Errorf("Hint(seated_chest_press) = earned %v literal %v, want false and 20", h.Earned, h.Literal())
+	}
 	const floor = "At a load held or lower, a rep range's top is at least the fewest reps done last time."
 	if !strings.Contains(line, floor) {
 		t.Errorf("LOADS line does not state the rep floor: want %q in:\n%s", floor, line)
