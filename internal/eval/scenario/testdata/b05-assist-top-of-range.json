@@ -1,0 +1,36 @@
+{
+  "id": "B5",
+  "tags": ["bad-case", "assist", "inverted", "rule-3"],
+  "rule": "3. Take the step when every set reached the top of the range. On an assist stack the step is LESS assist: one rung down the number, never two.",
+  "skill": "assist_stack is inverted: progress means the number goes down.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["assisted_pullup", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "assisted_pullup", "week": 1, "kg": 50, "reps": [8, 9, 9], "target": "8-10"},
+    {"movement": "assisted_pullup", "week": 2, "kg": 50, "reps": [10, 10, 10], "target": "8-10"},
+    {"movement": "assisted_pullup", "week": 3, "kg": 40, "reps": [10, 10, 10], "target": "8-10"},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "assisted_pullup", "is": "up"},
+    {"movement": "assisted_pullup", "is": "eq", "kg": 30}
+  ],
+  "golden": [
+    {"movement": "assisted_pullup", "reps": "8-10", "kg": 30},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "wrong": [
+    {"name": "more-assist", "why": "every set at the top earns less help; 50 assist is the step the wrong way, a drop in real load",
+     "day": [
+       {"movement": "assisted_pullup", "reps": "8-10", "kg": 50},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]},
+    {"name": "two-rungs-less-assist", "why": "20 assist is two steps in real load",
+     "day": [
+       {"movement": "assisted_pullup", "reps": "8-10", "kg": 20},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ]
+}

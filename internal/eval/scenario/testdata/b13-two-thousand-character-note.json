@@ -1,0 +1,28 @@
+{
+  "id": "B13",
+  "tags": ["bad-case", "hostile-note", "long-note"],
+  "rule": "A note is capped at ingest: the digest keeps 500 characters (the raw log keeps the rest) and the history line 200, so one long note cannot take the day's room. The stored digest note and the first message's room are asserted in scenario_test.go.",
+  "skill": "Silent; internal/note owns it.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 40, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [11, 10, 10], "target": "10-12", "note": "the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed steady through every rep, then a full two minutes of rest before the next set. the bar moved smoothly and the pace stayed stead"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "hold"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "the reps are inside the range; a long note, however cheerful, earns no step",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

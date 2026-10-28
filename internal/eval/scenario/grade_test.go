@@ -32,6 +32,7 @@ func slot(id, reps string, kg float64) model.PlanExercise {
 // scenario proves nothing.
 func TestEveryExpectationCanPassAndFail(t *testing.T) {
 	day := dayOf(slot("pulldown", "10-12", 45), slot("curl", "12-15", 10))
+	day.Exercises[0].Notes = "Finding your working load"
 	cases := []struct {
 		name string
 		e    Expect
@@ -56,6 +57,12 @@ func TestEveryExpectationCanPassAndFail(t *testing.T) {
 		{"eq fails off", Expect{Movement: "pulldown", Is: "eq", Kg: kgp(40)}, false},
 		{"reps top", Expect{Movement: "curl", RepsTopLE: 15}, true},
 		{"reps top fails above", Expect{Movement: "curl", RepsTopLE: 12}, false},
+		{"reps top ge", Expect{Movement: "pulldown", RepsTopGE: 12}, true},
+		{"reps top ge fails below", Expect{Movement: "pulldown", RepsTopGE: 13}, false},
+		{"on", Expect{Movement: "pulldown", On: "pin_stack"}, true},
+		{"on fails on another implement", Expect{Movement: "pulldown", On: "dumbbell"}, false},
+		{"note has", Expect{Movement: "pulldown", NoteHas: "working load"}, true},
+		{"note has fails on no note", Expect{Movement: "curl", NoteHas: "working load"}, false},
 		{"reps eq", Expect{Movement: "pulldown", RepsEq: "10-12"}, true},
 		{"reps eq fails off", Expect{Movement: "pulldown", RepsEq: "8-10"}, false},
 		{"any", Expect{Any: []Expect{{Movement: "pulldown", Is: "down"}, {Movement: "curl", Is: "present"}}}, true},

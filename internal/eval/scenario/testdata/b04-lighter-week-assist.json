@@ -1,0 +1,32 @@
+{
+  "id": "B4",
+  "tags": ["bad-case", "ease", "assist", "inverted"],
+  "rule": "A lighter week (his choice at Start Week): each load a rung below its last where there is one. On an assist stack a smaller number is the harder set, so the rung below is MORE assist. Modelled on review_doc \"Open 2026-10-13\" watch (a dip at 60 assist on a lighter week); rules text is silent, the day's LIGHTER WEEK line carries it.",
+  "skill": "Week 1 and \"ease\" there: lighter than expected, 12-15+ reps, 2-3 sets. assist_stack is inverted.",
+  "week": 4, "type": "pull", "budget": 3, "phase": "ease",
+  "movements": ["assisted_pullup", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "assisted_pullup", "week": 1, "kg": 50, "reps": [8, 9, 9], "target": "8-10"},
+    {"movement": "assisted_pullup", "week": 2, "kg": 50, "reps": [9, 10, 10], "target": "8-10"},
+    {"movement": "assisted_pullup", "week": 3, "kg": 40, "reps": [9, 9, 9], "target": "8-10"},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "assisted_pullup", "is": "down"},
+    {"movement": "assisted_pullup", "is": "eq", "kg": 50}
+  ],
+  "golden": [
+    {"movement": "assisted_pullup", "reps": "12-15", "kg": 50},
+    {"movement": "seated_row", "reps": "12-15", "kg": 35},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 7.5}
+  ],
+  "wrong": [
+    {"name": "less-assist", "why": "30 assist is a harder set than the 40 last lifted: the lighter week went the wrong way on the stack",
+     "flag": "ease-rise",
+     "day": [
+       {"movement": "assisted_pullup", "reps": "12-15", "kg": 30},
+       {"movement": "seated_row", "reps": "12-15", "kg": 35},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 7.5}]}
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "B2",
+  "tags": ["bad-case", "hold", "reps", "rule-3"],
+  "rule": "3. Reps are the primary evidence; with the load held, the range does not come down: 12 reps on every set last time is not an 8-10 week. Modelled on review_doc \"Open 2026-10-21\" finding 3 (fixed by API #34).",
+  "skill": "Rule 3 there raises ranges where the top was hit; silent on lowering one.",
+  "week": 5, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "profile": {
+    "holds": [{"id": "hold-all-2026-10", "said": "2026-10-20", "week": 5, "scope": "everything", "level": "hold", "text": "No added weight this week."}]
+  },
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [2, 3, 4], "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_row", "weeks": [2, 3, 4], "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [2, 3, 4], "kg": 10, "reps": [14, 13, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "seated_row", "is": "hold"},
+    {"movement": "seated_row", "reps_top_ge": 12}
+  ],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "alsoRight": [
+    {"name": "wider-range", "why": "8-12 is a compound's range in the rules and its top is still the 12 reached",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "8-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ],
+  "wrong": [
+    {"name": "lowers-the-range", "why": "12 on every set at this load, and 8-10 at the same load is walking the reps backwards",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "8-10", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ]
+}

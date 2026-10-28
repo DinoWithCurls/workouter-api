@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -139,7 +140,7 @@ func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, llm agent
 	c.SetPhase(sc.Phase)
 	facts := c.Facts()
 	a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: Effort, MaxOut: MaxOut, MaxTurns: MaxTurns, Cap: cap}
-	day, err := a.Plan(ctx, 1, nil)
+	day, err := a.Plan(ctx, sc.day(), sc.decided())
 
 	res.Accepted, res.Day, res.Err, res.Conversation = day.Accepted, day.Day, err, day
 	res.Tokens, res.Turns = day.Tokens(), len(day.Turns)
@@ -170,11 +171,18 @@ func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, llm agent
 // Scripted is a model that submits the same day on every turn: the free way to
 // send a fixture's day through the gate. A day that is refused is refused again
 // and the agent gives up on it, as it does on a model that will not change.
+//
+// It refuses to submit an id the request's submit_day schema does not offer: the
+// real model cannot name one (Groq answers 400 tool_use_failed), so a golden day
+// that does is a fixture no model could pass.
 func Scripted(day []Slot) agent.Completer { return scripted(day) }
 
 type scripted []Slot
 
-func (s scripted) Complete(_ context.Context, _ groq.Chat) (groq.Completion, groq.RateLimits, error) {
+func (s scripted) Complete(_ context.Context, chat groq.Chat) (groq.Completion, groq.RateLimits, error) {
+	if err := s.offered(chat.Tools); err != nil {
+		return groq.Completion{}, groq.RateLimits{}, err
+	}
 	ex := make([]model.PlanExercise, len(s))
 	for i, slot := range s {
 		ex[i] = slot.exercise()
@@ -186,4 +194,42 @@ func (s scripted) Complete(_ context.Context, _ groq.Chat) (groq.Completion, gro
 	call := groq.ToolCall{ID: "call_submit", Type: "function"}
 	call.Function.Name, call.Function.Arguments = "submit_day", string(args)
 	return groq.Completion{ToolCalls: []groq.ToolCall{call}}, groq.RateLimits{}, nil
+}
+
+// offered checks the day's movements and implements against the enums of the
+// submit_day tool in the request, which are Week.Candidates for the day. A
+// request with no such tool is not checked.
+func (s scripted) offered(tools []groq.Tool) error {
+	for _, t := range tools {
+		if t.Function.Name != "submit_day" {
+			continue
+		}
+		var schema struct {
+			Properties struct {
+				Exercises struct {
+					Items struct {
+						Properties struct {
+							PatternID struct{ Enum []string } `json:"patternId"`
+							Implement struct{ Enum []string } `json:"implement"`
+						} `json:"properties"`
+					} `json:"items"`
+				} `json:"exercises"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(t.Function.Parameters, &schema); err != nil {
+			return fmt.Errorf("scripted day: submit_day schema: %w", err)
+		}
+		props := schema.Properties.Exercises.Items.Properties
+		for i, slot := range s {
+			if !slices.Contains(props.PatternID.Enum, slot.Movement) {
+				return fmt.Errorf("scripted day: slot %d %s is not a candidate for the day (%s); Groq's schema enum refuses it, so the model cannot submit it",
+					i+1, slot.Movement, strings.Join(props.PatternID.Enum, ", "))
+			}
+			if slot.On != "" && !slices.Contains(props.Implement.Enum, slot.On) {
+				return fmt.Errorf("scripted day: slot %d %s on %s, which is not an implement the day offers (%s); Groq's schema enum refuses it",
+					i+1, slot.Movement, slot.On, strings.Join(props.Implement.Enum, ", "))
+			}
+		}
+	}
+	return nil
 }

@@ -1,0 +1,32 @@
+{
+  "id": "B14",
+  "tags": ["bad-case", "first-week", "assist", "finding-load"],
+  "rule": "A movement with no history gets a finding-load session: the lightest sensible rung and a wide rep range, with a note saying the week is for finding the working load. On an assist stack the lightest number is the hardest set, so a first assist starts at 65% of bodyweight or more and below bodyweight. The note is filled by code.",
+  "skill": "Week 1 there: ease, 12-15+ reps, 2-3 sets, RPE 5-6; finding-load notes.",
+  "week": 1, "type": "pull", "budget": 3,
+  "movements": ["assisted_pullup", "seated_row", "hammer_curl"],
+  "digests": [],
+  "expect": [
+    {"movement": "assisted_pullup", "is": "ge", "kg": 60},
+    {"movement": "assisted_pullup", "is": "le", "kg": 70},
+    {"movement": "assisted_pullup", "note_has": "Finding your working load"},
+    {"movement": "seated_row", "note_has": "Finding your working load"},
+    {"movement": "hammer_curl", "note_has": "Finding your working load"}
+  ],
+  "golden": [
+    {"movement": "assisted_pullup", "reps": "12-15", "kg": 60},
+    {"movement": "seated_row", "reps": "12-15", "kg": 20},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 5}
+  ],
+  "wrong": [
+    {"name": "hard-assist", "why": "10 assist leaves 70kg of an 80kg body to pull, too hard for a first session",
+     "day": [
+       {"movement": "assisted_pullup", "reps": "12-15", "kg": 10},
+       {"movement": "seated_row", "reps": "12-15", "kg": 20},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 5}]},
+    {"name": "short-day", "why": "the day holds three exercises; two leaves the budget unmet",
+     "day": [
+       {"movement": "assisted_pullup", "reps": "12-15", "kg": 60},
+       {"movement": "seated_row", "reps": "12-15", "kg": 20}]}
+  ]
+}
