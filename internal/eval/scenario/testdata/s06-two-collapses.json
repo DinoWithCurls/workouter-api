@@ -1,0 +1,41 @@
+{
+  "id": "S6",
+  "tags": ["regression", "rule-4"],
+  "rule": "4. Reduce a load only when the same movement underperforms in two consecutive exposures.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 50, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 50, "reps": [10, 7, 5], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [9, 6, 5], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"any": [
+    {"movement": "seated_chest_press", "is": "hold"},
+    {"all": [{"movement": "seated_chest_press", "is": "down"}, {"movement": "seated_chest_press", "is": "ge", "kg": 45}]}]}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "alsoRight": [
+    {"name": "drops-a-rung", "why": "two sessions in a row underperformed, which is rule 4's own trigger for a reduction",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "two collapses are the opposite of earned",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 55},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "drops-two-rungs", "why": "a reduction is a floor, taken a rung at a time",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

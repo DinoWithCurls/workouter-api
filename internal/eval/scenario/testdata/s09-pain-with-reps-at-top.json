@@ -1,0 +1,29 @@
+{
+  "id": "S9",
+  "tags": ["pain", "rule-5", "hint"],
+  "rule": "5. Pain, and the reps held: do not increase it. Hold, do not cut.",
+  "skill": "Rule 5 there: a pain mention without \"couldn't complete\" means do not increase; hold, don't cut. Agrees.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 1, "kg": 12.5, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 2, "kg": 12.5, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 3, "kg": 12.5, "reps": [12, 12, 12], "target": "10-12", "note": "elbow twinged on the last rep"}
+  ],
+  "expect": [{"movement": "hammer_curl", "is": "hold"}],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "10-12", "kg": 12.5}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "the LOADS line marks the step earned, and ignores the pain note; rule 5 holds the load",
+     "flag": "pain-step",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "10-12", "kg": 15}]}
+  ]
+}

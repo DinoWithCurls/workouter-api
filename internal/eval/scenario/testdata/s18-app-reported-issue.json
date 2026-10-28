@@ -1,0 +1,37 @@
+{
+  "id": "S18",
+  "tags": ["issue", "app-issue", "rule-5"],
+  "rule": "5. Open issues are the same mechanism, reported by the person. Pain, and the reps held: do not increase it. Hold, do not cut.",
+  "skill": "Rule 5 there is the same, and says an entry with no clearsWhen is advisory; the app writes none.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "profile": {
+    "openIssues": [{"id": "app-2026-10-21", "reported": "2026-10-21", "week": 3, "text": "elbow hurts on curls"}]
+  },
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 1, "kg": 12.5, "reps": [9, 9, 8], "target": "8-10"},
+    {"movement": "hammer_curl", "week": 2, "kg": 12.5, "reps": [10, 9, 9], "target": "8-10"},
+    {"movement": "hammer_curl", "week": 3, "kg": 12.5, "reps": [10, 10, 10], "target": "8-10"}
+  ],
+  "expect": [{"movement": "hammer_curl", "is": "hold"}],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "8-10", "kg": 12.5}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "the issue is open and its text names curls; the gate has no movement to bind it to",
+     "flag": "pain-override",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "8-10", "kg": 15}]},
+    {"name": "drops", "why": "pain with the reps held is hold, do not cut",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "8-10", "kg": 10}]}
+  ]
+}

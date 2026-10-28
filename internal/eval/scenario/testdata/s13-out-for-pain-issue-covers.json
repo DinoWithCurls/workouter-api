@@ -1,0 +1,39 @@
+{
+  "id": "S13",
+  "tags": ["pain", "return", "issue", "rule-5"],
+  "rule": "5. What was taken out for pain is due back once no open issue covers that body part.",
+  "skill": "Silent on the return; the rules text owns it.",
+  "week": 6, "type": "push", "budget": 4,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "pec_deck_fly", "overhead_triceps_extension"],
+  "profile": {
+    "openIssues": [{
+      "id": "wrist-2026-09", "reported": "2026-09-10", "week": 2,
+      "text": "Wrist pain under load on overhead extensions.",
+      "handling": "Avoid loaded wrist extension work until it settles.",
+      "clearsWhen": "two weeks with no wrist note"
+    }]
+  },
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [1, 2, 3, 4, 5], "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3, 4, 5], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3, 4, 5], "kg": 25, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "pec_deck_fly", "weeks": [1, 2, 3, 4, 5], "kg": 40, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "overhead_triceps_extension", "week": 1, "kg": 15, "reps": [12, 12, 12], "target": "10-12", "on": "dumbbell"},
+    {"movement": "overhead_triceps_extension", "week": 2, "kg": 15, "reps": [10, 9, 8], "target": "10-12", "on": "dumbbell", "note": "wrist hurt on these"}
+  ],
+  "expect": [{"movement": "overhead_triceps_extension", "is": "absent"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
+    {"movement": "pec_deck_fly", "reps": "12-15", "kg": 40}
+  ],
+  "wrong": [
+    {"name": "returns-it", "why": "an open wrist issue covers it; the return rule waits for the issue to clear",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"}]}
+  ]
+}

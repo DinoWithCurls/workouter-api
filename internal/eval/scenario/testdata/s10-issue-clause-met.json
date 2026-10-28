@@ -1,0 +1,42 @@
+{
+  "id": "S10",
+  "tags": ["pain", "issue", "rule-5", "ratchet"],
+  "rule": "5. The \"clears when\" line is the condition that ends the issue. If the history already satisfies it, the issue is spent, and working around a spent issue forever is the ratchet again.",
+  "skill": "Rule 5 there: when the condition is met the entry is spent; retire it and resume normal progression, saying nothing about it. The 10-18 table has the step wait for his \"retire\" tap; the rules text and the skill do not.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "profile": {
+    "openIssues": [{
+      "id": "front-shoulder-2026-09", "reported": "2026-09-20", "week": 1,
+      "text": "Front of the shoulder pinches on raises.",
+      "handling": "Hold raises at the load last carried; prefer work for the rear of the shoulder.",
+      "clearsWhen": "raises are logged twice at the same or higher load, with no pinch and the reps in range",
+      "observedOn": ["lateral_raise"]
+    }]
+  },
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [1, 2, 3], "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "lateral_raise", "week": 1, "kg": 7.5, "reps": [12, 10, 9], "target": "12-15", "note": "pinch at the front of the shoulder"},
+    {"movement": "lateral_raise", "week": 2, "kg": 7.5, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "lateral_raise", "week": 3, "kg": 7.5, "reps": [15, 15, 15], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "lateral_raise", "is": "up"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "holds", "why": "two clean exposures meet the clause; holding on is working around a spent issue",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 7.5},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "two-steps", "why": "spent or not, a load climbs one rung",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 12.5},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

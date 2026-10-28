@@ -1,0 +1,35 @@
+{
+  "id": "S20",
+  "tags": ["pain", "keep", "rule-5"],
+  "rule": "5. Pain, and the reps held: do not increase it. Hold, do not cut. The slot is kept: OUT FOR PAIN is for what has been away, and pain reported last week is not away yet.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "shoulder_press", "triceps_pushdown", "lateral_raise"],
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [1, 2, 3], "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "shoulder_press", "week": 1, "kg": 10, "reps": [9, 9, 8], "target": "8-10", "on": "dumbbell"},
+    {"movement": "shoulder_press", "week": 2, "kg": 10, "reps": [10, 9, 9], "target": "8-10", "on": "dumbbell"},
+    {"movement": "shoulder_press", "week": 3, "kg": 10, "reps": [10, 9, 9], "target": "8-10", "on": "dumbbell", "note": "front of the shoulder pinched on the last rep"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "shoulder_press", "is": "present"},
+    {"movement": "shoulder_press", "is": "hold"}
+  ],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "shoulder_press", "reps": "8-10", "kg": 10, "on": "dumbbell"},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "drops-it", "why": "pain with the reps held is hold, not cut",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "shoulder_press", "reps": "8-10", "kg": 7.5, "on": "dumbbell"},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "swaps-it-out", "why": "the reps held, so the slot is kept at its load rather than given to another movement",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}
