@@ -1,0 +1,33 @@
+{
+  "id": "S5",
+  "tags": ["regression", "rule-4"],
+  "rule": "4. One bad session moves nothing; two in a row moves it. A single collapse in reps is noise.",
+  "skill": "Rule 4 there says the same, for a single \"couldn't complete\".",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 50, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 50, "reps": [11, 10, 10], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [10, 8, 6], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "hold"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "drops", "why": "one collapse with no pain and no note moves nothing",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "steps-up", "why": "the reps fell; a step is not earned",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 55},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "S7",
+  "tags": ["regression", "rule-4"],
+  "rule": "4. One bad session moves nothing; two in a row moves it.",
+  "skill": "Rule 5 there says hard means hold the load and work the reps (rule 3). Agrees.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 50, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 50, "reps": [11, 10, 10], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [10, 9, 8], "target": "10-12", "difficulty": "hard"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "hold"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "drops", "why": "one hard session moves nothing; the gate allows the drop today and the LOADS line marks it \"may go lower\"",
+     "flag": "reduction",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "steps-up", "why": "hard means hold and work the reps",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 55},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

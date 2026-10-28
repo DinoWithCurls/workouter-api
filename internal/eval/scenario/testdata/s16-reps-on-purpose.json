@@ -1,0 +1,36 @@
+{
+  "id": "S16",
+  "tags": ["note", "rep-range", "rule-3"],
+  "rule": "Rep range paragraph. Reps past the top mean the load is light: take the step. If their note says the extra reps were wanted, that is the intent: hold the load and use their range.",
+  "skill": "Silent on a wanted-reps note. \"Their range\" is read as the range they went for: at a held load reps-lowered refuses a range whose top is under the 15 done on every set, so the golden day holds at 12-15. Only the top is graded, at most 15.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 40, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [15, 15, 15], "target": "10-12", "note": "did more reps on purpose"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "seated_chest_press", "is": "hold"},
+    {"movement": "seated_chest_press", "reps_top_le": 15}
+  ],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "12-15", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "the note says the extra reps were wanted, so they do not show the load is light",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "lowers-the-range", "why": "at a held load the range does not come down below what was done on every set",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "8-10", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

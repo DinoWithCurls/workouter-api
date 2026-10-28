@@ -1,0 +1,33 @@
+{
+  "id": "S3",
+  "tags": ["progression", "rule-2", "rule-3"],
+  "rule": "3. Below the top, hold and work the reps. 2. A step is taken only once it is earned; until then, add REPS.",
+  "skill": "Rule 3 there says hitting the target exactly means the load is right: repeat it. Agrees.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 40, "reps": [10, 10, 9], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "hold"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "no set reached the top; an unearned step is a large jump",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "drops", "why": "reps inside the range are no reason to reduce",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 35},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

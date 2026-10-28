@@ -1,0 +1,33 @@
+{
+  "id": "S23",
+  "tags": ["movement-choice", "swaps", "rule-4"],
+  "rule": "Week carries over, one or two swaps. A swap goes where the log asks for one: a movement that fell off two weeks running, not one that is progressing.",
+  "skill": "Anchors hold and rotation varies; silent on where a swap is spent. Graded: the movements that are progressing stay.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl", "single_arm_row", "face_pull"],
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 1, "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "seated_row", "week": 2, "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 3, "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 1, "kg": 12.5, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hammer_curl", "week": 2, "kg": 12.5, "reps": [9, 7, 6], "target": "10-12", "difficulty": "moderate"},
+    {"movement": "hammer_curl", "week": 3, "kg": 12.5, "reps": [9, 6, 6], "target": "10-12", "difficulty": "moderate"}
+  ],
+  "expect": [
+    {"movement": "lat_pulldown", "is": "present"},
+    {"movement": "seated_row", "is": "present"}
+  ],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "10-12", "kg": 45},
+    {"movement": "face_pull", "reps": "12-15", "kg": 20}
+  ],
+  "wrong": [
+    {"name": "swap-on-a-new-compound", "why": "the swap goes to a never-done row while hammer_curl fails two weeks running and seated_row is due a step",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "single_arm_row", "reps": "8-12", "kg": 12.5},
+       {"movement": "hammer_curl", "reps": "10-12", "kg": 12.5}]}
+  ]
+}

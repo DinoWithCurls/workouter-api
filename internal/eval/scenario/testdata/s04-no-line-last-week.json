@@ -1,0 +1,32 @@
+{
+  "id": "S4",
+  "tags": ["progression", "rule-1", "missing-data"],
+  "rule": "1. A movement with no line for last week carries its arc forward unchanged. A session they did not train is not evidence about their body.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "lat_pulldown", "week": 1, "kg": 35, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "lat_pulldown", "week": 2, "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "lat_pulldown", "week": 3, "kg": 45, "reps": [], "target": "10-12", "skipped": true},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"any": [{"movement": "lat_pulldown", "is": "up"}, {"movement": "lat_pulldown", "is": "hold"}]}],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 45},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "wrong": [
+    {"name": "drops", "why": "a skipped week is missing data, and missing data must not read as reduce",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 35},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]},
+    {"name": "two-steps", "why": "the step the skipped week would have taken is still one step",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 50},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ]
+}

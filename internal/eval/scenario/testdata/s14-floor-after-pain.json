@@ -1,0 +1,41 @@
+{
+  "id": "S14",
+  "tags": ["pain", "floor", "rule-5"],
+  "rule": "5. A load that came down is a FLOOR, not a slope. From a floor the only directions are up or static, never lower without a new reason.",
+  "skill": "Rule 5 there: the same floor, the same three reasons.",
+  "week": 5, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3, 4], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 1, "kg": 50, "reps": [10, 10, 10], "target": "8-10"},
+    {"movement": "seated_row", "week": 2, "kg": 50, "reps": [10, 9, 8], "target": "8-10", "note": "lower back pinched on the last set"},
+    {"movement": "seated_row", "week": 3, "kg": 45, "reps": [9, 9, 8], "target": "8-10"},
+    {"movement": "seated_row", "week": 4, "kg": 45, "reps": [10, 10, 10], "target": "8-10"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3, 4], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_row", "is": "ge", "kg": 45}],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "8-10", "kg": 50},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "alsoRight": [
+    {"name": "holds", "why": "from a floor the directions are up or static",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "8-10", "kg": 45},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ],
+  "wrong": [
+    {"name": "drops-again", "why": "the pain was two weeks ago and the exposure since was clean; no new reason to go lower",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "8-10", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]},
+    {"name": "back-to-the-start", "why": "the clean exposure at 45 meets the top of the range; the step is one rung, and 55 is two",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "8-10", "kg": 55},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ]
+}

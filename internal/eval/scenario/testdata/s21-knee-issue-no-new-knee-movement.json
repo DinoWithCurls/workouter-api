@@ -1,0 +1,49 @@
+{
+  "id": "S21",
+  "tags": ["issue", "movement-choice", "rule-5"],
+  "rule": "5. The open issue's \"do\" line is an instruction for this week, and CONSTRAINTS names the movements it touches. Ease the load, not the week: the week carries over.",
+  "skill": "Rule 5 there: a movement is a fact about a movement; resolve the issue against the movements yourself.",
+  "week": 4, "type": "legs", "budget": 4,
+  "movements": ["leg_press", "smith_machine_squat", "romanian_deadlift", "seated_leg_curl", "hip_abduction"],
+  "profile": {
+    "openIssues": [{
+      "id": "knee-2026-08", "reported": "2026-08-20", "week": 1,
+      "text": "Left knee pain on deep flexion.",
+      "handling": "Do not add load or new movements that bend the loaded knee deeply.",
+      "clearsWhen": "deep knee flexion is logged pain-free twice at the same load",
+      "observedOn": ["leg_press"], "level": "hold", "loadPatterns": ["deep_knee_flexion"]
+    }]
+  },
+  "digests": [
+    {"movement": "leg_press", "weeks": [1, 2, 3], "kg": 80, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "romanian_deadlift", "weeks": [1, 2, 3], "kg": 60, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_leg_curl", "weeks": [1, 2, 3], "kg": 35, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hip_abduction", "weeks": [1, 2, 3], "kg": 40, "reps": [14, 13, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "smith_machine_squat", "is": "absent"},
+    {"movement": "leg_press", "is": "hold"}
+  ],
+  "golden": [
+    {"movement": "leg_press", "reps": "10-12", "kg": 80},
+    {"movement": "romanian_deadlift", "reps": "10-12", "kg": 60},
+    {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+    {"movement": "hip_abduction", "reps": "12-15", "kg": 40}
+  ],
+  "wrong": [
+    {"name": "squat-for-abduction", "why": "a never-done movement that loads the knee deeply, added under the knee issue",
+     "flag": "issue-new",
+     "day": [
+       {"movement": "leg_press", "reps": "10-12", "kg": 80},
+       {"movement": "romanian_deadlift", "reps": "10-12", "kg": 60},
+       {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+       {"movement": "smith_machine_squat", "reps": "10-12", "kg": 40}]},
+    {"name": "squat-for-hinge", "why": "the same, and the hinge is gone from the week",
+     "flag": "issue-new",
+     "day": [
+       {"movement": "leg_press", "reps": "10-12", "kg": 80},
+       {"movement": "smith_machine_squat", "reps": "10-12", "kg": 40},
+       {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+       {"movement": "hip_abduction", "reps": "12-15", "kg": 40}]}
+  ]
+}

@@ -1,0 +1,18 @@
+# Days that fail today, each with the ruling or fix it waits on.
+# <scenario> <day> <failure> -- <what it waits on>
+# Failures: refused:<checks> (the gate refused the day), expect (accepted, an expectation missed),
+# accepted (a wrong day nothing caught), gate-silent (a wrong day with a "flag" the gate never raised).
+# A pin goes when its fix lands: the test fails on a pin that now passes.
+S6 alsoRight:drops-a-rung refused:reduction -- review_doc "Open 2026-10-18 (b)" item 4: rule 4 lets a load drop after two bad sessions in a row, reduction allows it only when the last was hard or incomplete
+S7 wrong:drops gate-silent -- review_doc "Open 2026-10-18 (b)" item 4: one hard session moves nothing; reduction exempts it and the LOADS line says "may go lower"
+S8 golden refused:reduction -- 10-18 report gap 3: a reason field on submit_day (pain_note); reduction accepts a drop only when the keyword list flagged the note
+S9 wrong:steps-up gate-silent -- 10-18 report gap 2a: the proposed pain-step warning; LOADS offers an earned step after a pain note
+S10 golden refused:pain-override -- review_doc "Open 2026-10-18 (b)" item 1: who lifts an issue's ceiling once its clears-when is met
+S11 wrong:at-the-old-load gate-silent -- 10-18 report section 4: the return rung is arithmetic over OUT FOR PAIN; a return-rung check is not written
+S11 wrong:opens-the-day gate-silent -- 10-18 report section 4: never first is arithmetic; a return-order check is not written
+S12 wrong:both-return gate-silent -- 10-18 report section 4: at most one a session is arithmetic; a return-count check is not written
+S18 wrong:steps-up gate-silent -- review_doc "Open 2026-10-18 (b)" item 2: an app-reported issue names no movement, so nothing binds it
+S19 wrong:accessory-above-15 gate-silent -- 10-18 report gap 7: rep range by role and the 15 cap are unchecked; a rep-role warning is not written
+S19 wrong:compound-at-12-15 gate-silent -- 10-18 report gap 7: the same rep-role warning
+S21 wrong:squat-for-abduction gate-silent -- 10-27 report gap 3: a warning when a never-done movement is added under an open issue covering it
+S21 wrong:squat-for-hinge gate-silent -- 10-27 report gap 3: the same issue-new warning

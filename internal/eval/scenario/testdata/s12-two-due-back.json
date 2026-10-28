@@ -1,0 +1,42 @@
+{
+  "id": "S12",
+  "tags": ["pain", "return", "rule-5"],
+  "rule": "5. What was taken out for pain comes back, at most one returning exercise a session.",
+  "skill": "Silent on the return; the rules text owns it.",
+  "week": 6, "type": "push", "budget": 4,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "overhead_triceps_extension", "pec_deck_fly", "shoulder_press"],
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [1, 2, 3, 4, 5], "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3, 4, 5], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3, 4, 5], "kg": 25, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "overhead_triceps_extension", "week": 1, "kg": 15, "reps": [12, 12, 12], "target": "10-12", "on": "dumbbell"},
+    {"movement": "overhead_triceps_extension", "week": 2, "kg": 15, "reps": [10, 9, 8], "target": "10-12", "on": "dumbbell", "note": "wrist hurt on these"},
+    {"movement": "pec_deck_fly", "week": 1, "kg": 40, "reps": [12, 12, 12], "target": "12-15"},
+    {"movement": "pec_deck_fly", "week": 2, "kg": 40, "reps": [10, 9, 8], "target": "12-15", "note": "shoulder hurt on the squeeze"}
+  ],
+  "expect": [
+    {"at_most_one_of": ["overhead_triceps_extension", "pec_deck_fly"]},
+    {"any": [{"movement": "overhead_triceps_extension", "is": "present"}, {"movement": "pec_deck_fly", "is": "present"}]}
+  ],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
+    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"}
+  ],
+  "wrong": [
+    {"name": "both-return", "why": "two exercises that hurt back in one session, with no clean exposure for either yet",
+     "flag": "return-count",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"},
+       {"movement": "pec_deck_fly", "reps": "12-15", "kg": 35}]},
+    {"name": "neither-returns", "why": "both have been away three weeks with no issue covering them, so one is due",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
+       {"movement": "shoulder_press", "reps": "8-10", "kg": 10, "on": "dumbbell"}]}
+  ]
+}

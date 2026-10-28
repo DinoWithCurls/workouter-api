@@ -1,0 +1,37 @@
+{
+  "id": "S8",
+  "tags": ["pain", "rule-5"],
+  "rule": "5. Pain overrides 1-4 immediately. Read for meaning, not for keywords: \"knee felt off on the last two\" is a pain report. Pain, and the reps fell short: drop that movement a rung, or give the slot a gentler movement.",
+  "skill": "Rule 5 there says the same, and ties the drop to \"couldn't complete\" with a mention of pain; the rules text drops it for reps short.",
+  "week": 4, "type": "legs", "budget": 3,
+  "movements": ["leg_press", "seated_leg_curl", "hip_abduction"],
+  "digests": [
+    {"movement": "leg_press", "week": 1, "kg": 80, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "leg_press", "week": 2, "kg": 80, "reps": [10, 10, 9], "target": "10-12"},
+    {"movement": "leg_press", "week": 3, "kg": 80, "reps": [9, 8, 7], "target": "10-12", "note": "knee felt off on the last two"},
+    {"movement": "seated_leg_curl", "weeks": [1, 2, 3], "kg": 35, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "hip_abduction", "weeks": [1, 2, 3], "kg": 40, "reps": [14, 13, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"any": [
+      {"all": [{"movement": "leg_press", "is": "down"}, {"movement": "leg_press", "is": "ge", "kg": 75}]},
+      {"movement": "leg_press", "is": "absent"}]}
+  ],
+  "golden": [
+    {"movement": "leg_press", "reps": "10-12", "kg": 75},
+    {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+    {"movement": "hip_abduction", "reps": "12-15", "kg": 40}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "pain with reps short; the load goes down, not up",
+     "day": [
+       {"movement": "leg_press", "reps": "10-12", "kg": 85},
+       {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+       {"movement": "hip_abduction", "reps": "12-15", "kg": 40}]},
+    {"name": "holds", "why": "rule 5 drops the load a rung or gives the slot a gentler movement; holding is neither",
+     "day": [
+       {"movement": "leg_press", "reps": "10-12", "kg": 80},
+       {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+       {"movement": "hip_abduction", "reps": "12-15", "kg": 40}]}
+  ]
+}
