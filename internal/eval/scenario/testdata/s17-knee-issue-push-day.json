@@ -1,0 +1,41 @@
+{
+  "id": "S17",
+  "tags": ["issue", "ease-the-load", "rule-5"],
+  "rule": "Ease the load, not the week. An issue holds numbers down. It does not shrink the week, drop days, or lighten movements it has nothing to do with.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "leg_press"],
+  "profile": {
+    "openIssues": [{
+      "id": "knee-2026-08", "reported": "2026-08-20", "week": 1,
+      "text": "Left knee pain on deep flexion.",
+      "handling": "No more load on deep knee flexion.",
+      "clearsWhen": "deep knee flexion is logged pain-free twice at the same load",
+      "observedOn": ["leg_press"], "level": "hold", "loadPatterns": ["deep_knee_flexion"]
+    }]
+  },
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 40, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "up"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "holds-the-press", "why": "the knee issue has nothing to do with a chest press; its step is earned",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "eases-the-week", "why": "lightening movements the issue does not touch is shrinking the week",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 35},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 7.5},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 20}]}
+  ]
+}

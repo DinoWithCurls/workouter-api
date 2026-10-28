@@ -1,0 +1,28 @@
+{
+  "implements": {
+    "pin_stack": {"label": "Pin stack", "basis": "Weight on the pin", "rungs": [5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100]},
+    "dumbbell": {"label": "Dumbbell", "basis": "Per dumbbell", "rungs": [2.5,5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,32.5,35,37.5,40]},
+    "plate_loaded": {"label": "Plate-loaded", "basis": "Total plates", "rungs": [20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150]}
+  },
+  "movements": [
+    {"id": "seated_chest_press", "muscle": "chest", "name": "Seated Chest Press", "implements": ["pin_stack"], "loadPatterns": ["horizontal_press"]},
+    {"id": "incline_chest_press", "muscle": "chest", "name": "Incline Chest Press", "implements": ["dumbbell", "pin_stack"], "loadPatterns": ["horizontal_press"]},
+    {"id": "pec_deck_fly", "muscle": "chest", "name": "Pec Deck Fly", "implements": ["pin_stack"], "loadPatterns": ["shoulder_flye"]},
+    {"id": "shoulder_press", "muscle": "shoulders", "name": "Shoulder Press", "implements": ["dumbbell", "pin_stack"], "loadPatterns": ["overhead_press"]},
+    {"id": "lateral_raise", "muscle": "shoulders", "name": "Lateral Raise", "implements": ["dumbbell"]},
+    {"id": "triceps_pushdown", "muscle": "arms", "name": "Triceps Pushdown", "implements": ["pin_stack"]},
+    {"id": "overhead_triceps_extension", "muscle": "arms", "name": "Overhead Triceps Extension", "implements": ["dumbbell", "pin_stack"]},
+    {"id": "lat_pulldown", "muscle": "back", "name": "Lat Pulldown", "implements": ["pin_stack"]},
+    {"id": "seated_row", "muscle": "back", "name": "Seated Row", "implements": ["pin_stack"]},
+    {"id": "single_arm_row", "muscle": "back", "name": "Single-Arm Row", "implements": ["dumbbell"]},
+    {"id": "biceps_curl", "muscle": "arms", "name": "Biceps Curl", "implements": ["dumbbell", "pin_stack"]},
+    {"id": "hammer_curl", "muscle": "arms", "name": "Hammer Curl", "implements": ["dumbbell"]},
+    {"id": "face_pull", "muscle": "shoulders", "name": "Face Pull", "implements": ["pin_stack"]},
+    {"id": "leg_press", "muscle": "legs", "name": "Leg Press", "implements": ["plate_loaded"], "loadPatterns": ["deep_knee_flexion"]},
+    {"id": "smith_machine_squat", "muscle": "legs", "name": "Smith Machine Squat", "implements": ["plate_loaded"], "loadPatterns": ["deep_knee_flexion"]},
+    {"id": "romanian_deadlift", "muscle": "legs", "name": "Romanian Deadlift", "implements": ["plate_loaded"], "loadPatterns": ["loaded_spinal_hinge"]},
+    {"id": "seated_leg_curl", "muscle": "legs", "name": "Seated Leg Curl", "implements": ["pin_stack"]},
+    {"id": "hip_abduction", "muscle": "legs", "name": "Hip Abduction", "implements": ["pin_stack"]},
+    {"id": "cable_crunch", "muscle": "core", "name": "Cable Crunch", "implements": ["pin_stack"]}
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "S19",
+  "tags": ["rep-range", "new-movement", "rule-3"],
+  "rule": "Rep range paragraph. Main compound lifts: 8-10 or 8-12. Accessories and isolation: 10-12 or 12-15. Never above 15.",
+  "skill": "Has no rep-range-by-role rule; a movement with no history gets a wide range.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "face_pull", "single_arm_row", "hammer_curl"],
+  "profile": {
+    "excludedMovements": [{"patternId": "seated_row"}, {"patternId": "face_pull"}]
+  },
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "face_pull", "weeks": [1, 2, 3], "kg": 20, "reps": [14, 13, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"any": [{"movement": "single_arm_row", "reps_eq": "8-10"}, {"movement": "single_arm_row", "reps_eq": "8-12"}]},
+    {"movement": "single_arm_row", "reps_top_le": 15},
+    {"movement": "hammer_curl", "reps_top_le": 15}
+  ],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "single_arm_row", "reps": "8-12", "kg": 12.5},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 7.5}
+  ],
+  "wrong": [
+    {"name": "compound-at-12-15", "why": "a main compound lift runs 8-10 or 8-12",
+     "flag": "rep-role",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "single_arm_row", "reps": "12-15", "kg": 12.5},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 7.5}]},
+    {"name": "accessory-above-15", "why": "nothing above 15 unless an issue or their note calls for light and high",
+     "flag": "rep-role",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "single_arm_row", "reps": "8-12", "kg": 12.5},
+       {"movement": "hammer_curl", "reps": "15-20", "kg": 7.5}]}
+  ]
+}

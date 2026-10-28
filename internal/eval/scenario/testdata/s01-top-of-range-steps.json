@@ -1,0 +1,33 @@
+{
+  "id": "S1",
+  "tags": ["progression", "rule-3"],
+  "rule": "3. Take the step when every set reached the top of the rep range. Difficulty is self-reported and often missing: never let its absence block one.",
+  "skill": "Rule 3 there steps on beating the target by 1-2 reps, preferably twice running, and calls hitting it right. The rules text steps on the top of the range; followed here.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 40, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 40, "reps": [11, 11, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "up"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "holds", "why": "every set at the top is the trigger; holding forever is the ratchet",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "two-steps", "why": "one step on the ladder a week, never two",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

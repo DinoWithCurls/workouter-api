@@ -1,0 +1,35 @@
+{
+  "id": "S22",
+  "tags": ["movement-choice", "carry-over", "rule-3"],
+  "rule": "3. Rule 3 cannot mean anything without repeat exposures: a drop the budget forces falls on the movement with no logged exposures, not on one that is progressing.",
+  "skill": "Rotation there prefers a movement not done in 2-3 weeks, which would favour the unlogged one; the rules text is silent on a forced drop. Graded: the movements with logged evidence stay.",
+  "week": 4, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl", "face_pull"],
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2, 3], "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 1, "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 2, "kg": 40, "reps": [12, 12, 11], "target": "10-12"},
+    {"movement": "seated_row", "week": 3, "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3], "kg": 10, "reps": [14, 13, 13], "target": "12-15"},
+    {"movement": "face_pull", "week": 1, "kg": 20, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "face_pull", "week": 2, "kg": 20, "reps": [], "target": "12-15", "skipped": true},
+    {"movement": "face_pull", "week": 3, "kg": 20, "reps": [], "target": "12-15", "skipped": true}
+  ],
+  "expect": [
+    {"movement": "lat_pulldown", "is": "present"},
+    {"movement": "seated_row", "is": "present"},
+    {"movement": "hammer_curl", "is": "present"}
+  ],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+    {"movement": "seated_row", "reps": "10-12", "kg": 45},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "wrong": [
+    {"name": "drops-the-progressing-one", "why": "seated_row topped its range and is due a step; face_pull has not been logged in two weeks",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10},
+       {"movement": "face_pull", "reps": "12-15", "kg": 20}]}
+  ]
+}
