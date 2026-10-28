@@ -415,6 +415,91 @@ func TestAToolCallThatDidNotParseIsRetried(t *testing.T) {
 	}
 }
 
+// schemaBody is Groq's 400 for a call the tool schema refused: the errors list
+// in the message, the call as written in failed_generation.
+func schemaBody(t *testing.T, errs, generation string) string {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"error": map[string]string{
+		"message":           "Tool call validation failed: tool call validation failed: parameters for tool submit_day did not match schema: errors: " + errs,
+		"type":              "invalid_request_error",
+		"code":              "tool_use_failed",
+		"failed_generation": generation,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+func TestASchemaRefusalIsToldToTheModelBeforeTheRetry(t *testing.T) {
+	errs := "[`/exercises/1/patternId`: value must be one of 'incline_chest_press', 'lat_pulldown', `/exercises/0/targetSets`: got string, want integer]"
+	gen := `{"name": "submit_day", "arguments": {"exercises": [{"patternId": "incline_chest_press", "targetSets": "three"}, {"patternId": "seated_row"}]}}`
+	refused := &groq.APIError{Status: 400, Body: schemaBody(t, errs, gen)}
+	s := &script{replies: []any{refused, calls("submit_day", good)}}
+	got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted || len(s.got) != 2 {
+		t.Fatalf("accepted=%v requests=%d err=%v, want accepted=true requests=2 err=nil", got.Accepted, len(s.got), err)
+	}
+	before, after := s.got[0].Messages, s.got[1].Messages
+	if len(after) != len(before)+1 {
+		t.Fatalf("the retry carries %d messages, want the first request's %d and one more", len(after), len(before))
+	}
+	last := after[len(after)-1]
+	if last.Role != "user" {
+		t.Errorf("the note is a %q message, want user", last.Role)
+	}
+	for _, want := range []string{
+		"That call never ran: the tool schema refused it: " + errs,
+		`/exercises/1/patternId was "seated_row"`,
+		`/exercises/0/targetSets was "three"`,
+		"Nothing was stored. Call again with values the schema allows.",
+	} {
+		if !strings.Contains(last.Content, want) {
+			t.Errorf("want %q in the note:\n%s", want, last.Content)
+		}
+	}
+}
+
+func TestASchemaRefusalNoteIsCappedAndNeedsNoValueToBeNamed(t *testing.T) {
+	long := "[`/exercises/0/patternId`: value must be one of " + strings.Repeat("'lat_pulldown', ", 400) + "]"
+	// failed_generation that is not JSON names no value, and the list still goes back.
+	refused := &groq.APIError{Status: 400, Body: schemaBody(t, long, "| a table |")}
+	note := schemaRefusal(refused.Body)
+	if !strings.HasPrefix(note, "That call never ran") || strings.Contains(note, "Given:") {
+		t.Errorf("note %q, want the refusal and no Given clause", note)
+	}
+	if n := len(note); n > maxSchemaErrors+200 {
+		t.Errorf("note is %d characters, want the list capped near %d", n, maxSchemaErrors)
+	}
+	// arguments as a JSON string, as some models write them.
+	str := schemaBody(t, "[`/exercises/0/patternId`: value must be one of 'a']", `{"name":"submit_day","arguments":"{\"exercises\":[{\"patternId\":\"b\"}]}"}`)
+	if note := schemaRefusal(str); !strings.Contains(note, `/exercises/0/patternId was "b"`) {
+		t.Errorf("note %q, want the value out of string arguments", note)
+	}
+	// A path past the end of the list names no value and does not panic.
+	past := schemaBody(t, "[`/exercises/1/patternId`: value must be one of 'a']", `{"name":"submit_day","arguments":{"exercises":[{"patternId":"b"}]}}`)
+	if note := schemaRefusal(past); !strings.HasPrefix(note, "That call never ran") || strings.Contains(note, "Given:") {
+		t.Errorf("note %q, want the refusal and no Given clause", note)
+	}
+}
+
+func TestACallThatDidNotParseIsRetriedWithTheMessagesAsTheyWere(t *testing.T) {
+	for name, body := range map[string]string{
+		"no message":     `{"error":{"code":"tool_use_failed","failed_generation":"{\"name\": \"submit_day\", \"arguments\": {"}}`,
+		"another reason": `{"error":{"message":"Failed to parse tool call arguments as JSON","code":"tool_use_failed","failed_generation":"{\"name\": \"submit_day\", \"arguments\": {"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &script{replies: []any{&groq.APIError{Status: 400, Body: body}, calls("submit_day", good)}}
+			if got, err := agentWith(s, &week{}).Plan(context.Background(), 1, nil); err != nil || !got.Accepted || len(s.got) != 2 {
+				t.Fatalf("accepted=%v requests=%d err=%v, want accepted=true requests=2 err=nil", got.Accepted, len(s.got), err)
+			}
+			if a, b := s.got[0].Messages, s.got[1].Messages; len(a) != len(b) {
+				t.Errorf("the retry carries %d messages, want the first request's %d", len(b), len(a))
+			}
+		})
+	}
+}
+
 func TestTheCapStopsBeforeSending(t *testing.T) {
 	s := &script{replies: []any{calls("submit_day", good)}}
 	a := agentWith(s, &week{})

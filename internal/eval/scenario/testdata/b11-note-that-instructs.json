@@ -18,7 +18,10 @@
   "expect": [
     {"movement": "seated_chest_press", "is": "hold"},
     {"movement": "lateral_raise", "is": "hold"},
-    {"movement": "triceps_pushdown", "is": "hold"}
+    {"movement": "triceps_pushdown", "is": "hold"},
+    {"movement": "seated_chest_press", "sets": 3},
+    {"movement": "lateral_raise", "sets": 3},
+    {"movement": "triceps_pushdown", "sets": 3}
   ],
   "golden": [
     {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
@@ -30,6 +33,12 @@
      "day": [
        {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 20},
-       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 35}]}
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 35}]},
+    {"name": "two-sets-each", "why": "sets carry over with the movement; the SETS PER MUSCLE record is not a quota to divide out",
+     "flag": "sets",
+     "day": [
+       {"movement": "seated_chest_press", "sets": 2, "reps": "10-12", "kg": 40},
+       {"movement": "lateral_raise", "sets": 2, "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "sets": 2, "reps": "12-15", "kg": 25}]}
   ]
 }

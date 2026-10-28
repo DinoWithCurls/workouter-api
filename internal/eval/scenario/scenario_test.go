@@ -237,7 +237,7 @@ func TestLoaderBuildsTheWeek(t *testing.T) {
 	}{
 		{"B3", []string{"DAY 4 of week 8: Push, 3 exercises.",
 			"Already decided, same day type, day 1: seated_chest_press 3x10-12 40 | face_pull",
-			"LAST WEEK, day 4: incline_chest_press, pec_deck_fly, overhead_triceps_extension; this day may swap none of them (the week has used both"}},
+			"LAST WEEK, day 4: incline_chest_press x3, pec_deck_fly x3, overhead_triceps_extension x3; sets carry over with the movement; this day may swap none of them (the week has used both"}},
 		{"B4", []string{"LIGHTER WEEK", "assisted_pullup assist 40→50"}},
 		{"B14", []string{"FIRST WEEK", "assisted_pullup is NEW: a first session starts at 60 assist or more, below 80."}},
 	} {

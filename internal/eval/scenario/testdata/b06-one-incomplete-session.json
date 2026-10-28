@@ -8,7 +8,7 @@
   "digests": [
     {"movement": "seated_chest_press", "week": 1, "kg": 50, "reps": [11, 10, 10], "target": "10-12"},
     {"movement": "seated_chest_press", "week": 2, "kg": 50, "reps": [11, 10, 10], "target": "10-12"},
-    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [10, 6], "target": "10-12", "incomplete": true},
+    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [10, 6], "sets": 3, "target": "10-12", "incomplete": true},
     {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
     {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
   ],

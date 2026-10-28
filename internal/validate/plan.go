@@ -216,6 +216,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 	out = append(out, reductions(ds, week, f)...)
 	out = append(out, repsLowered(ds, f)...)
 	out = append(out, firstLoads(ds, f)...)
+	out = append(out, setsChanged(ds, f)...)
 	return out
 }
 

@@ -16,7 +16,8 @@
   "expect": [
     {"any": [{"movement": "single_arm_row", "reps_eq": "8-10"}, {"movement": "single_arm_row", "reps_eq": "8-12"}]},
     {"movement": "single_arm_row", "reps_top_le": 15},
-    {"movement": "hammer_curl", "reps_top_le": 15}
+    {"movement": "hammer_curl", "reps_top_le": 15},
+    {"movement": "lat_pulldown", "sets": 3}
   ],
   "golden": [
     {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},

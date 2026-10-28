@@ -144,6 +144,9 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 		day := max(r.Day, 1)
 		pd := planDay(r.Week, day)
 		sets, kg := len(r.Reps), r.Kg
+		if r.Sets > 0 {
+			sets = r.Sets
+		}
 		if sets == 0 {
 			sets = DefaultSets
 		}

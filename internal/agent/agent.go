@@ -19,6 +19,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"workouter-api/internal/dayctx"
@@ -176,6 +178,11 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 				a.Spent += t.Usage.TotalTokens
 				out.Turns = append(out.Turns, t)
 				a.log(day, t)
+				// A call the schema refused is sampled the same way again unless
+				// the model is told which value it refused.
+				if note := schemaRefusal(api.Body); note != "" {
+					msgs = append(msgs, groq.Message{Role: "user", Content: note})
+				}
 				continue
 			}
 			out.Messages = msgs
@@ -369,6 +376,77 @@ func failedGeneration(body string) string {
 	}
 	json.Unmarshal([]byte(body), &e)
 	return e.Error.FailedGeneration
+}
+
+// maxSchemaErrors caps the errors list quoted back, which Groq fills with the
+// day's candidate ids.
+const maxSchemaErrors = 1500
+
+var errorPath = regexp.MustCompile("`(/[^`]*)`")
+
+// schemaRefusal is what to tell the model after a 400 whose message says the
+// tool schema refused its call: Groq's list of errors, and the value it gave
+// at each path that resolves in its arguments. "" for any other 400.
+func schemaRefusal(body string) string {
+	var e struct {
+		Error struct {
+			Message          string `json:"message"`
+			FailedGeneration string `json:"failed_generation"`
+		} `json:"error"`
+	}
+	json.Unmarshal([]byte(body), &e)
+	_, errs, ok := strings.Cut(e.Error.Message, "did not match schema: errors: ")
+	if !ok {
+		return ""
+	}
+	if len(errs) > maxSchemaErrors {
+		errs = errs[:maxSchemaErrors]
+	}
+	var given []string
+	var gen struct {
+		Arguments any `json:"arguments"`
+	}
+	json.Unmarshal([]byte(e.Error.FailedGeneration), &gen)
+	if s, ok := gen.Arguments.(string); ok {
+		json.Unmarshal([]byte(s), &gen.Arguments)
+	}
+	seen := map[string]bool{}
+	for _, m := range errorPath.FindAllStringSubmatch(errs, -1) {
+		if v, ok := scalarAt(gen.Arguments, m[1]); ok && !seen[m[1]] {
+			seen[m[1]] = true
+			given = append(given, fmt.Sprintf("%s was %s", m[1], v))
+		}
+	}
+	note := "That call never ran: the tool schema refused it: " + errs
+	if len(given) > 0 {
+		note += ". Given: " + strings.Join(given, "; ")
+	}
+	return note + ". Nothing was stored. Call again with values the schema allows."
+}
+
+// scalarAt is the string, number or bool at a JSON pointer such as /exercises/2/patternId,
+// as JSON.
+func scalarAt(v any, path string) (string, bool) {
+	for _, key := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+		switch x := v.(type) {
+		case map[string]any:
+			v = x[key]
+		case []any:
+			i, err := strconv.Atoi(key)
+			if err != nil || i < 0 || i >= len(x) {
+				return "", false
+			}
+			v = x[i]
+		default:
+			return "", false
+		}
+	}
+	switch v.(type) {
+	case string, float64, bool:
+		raw, err := json.Marshal(v)
+		return string(raw), err == nil
+	}
+	return "", false
 }
 
 func warnings(fs []validate.Finding) []validate.Finding {

@@ -41,6 +41,9 @@ type Facts struct {
 	// history, so there is no number to check against -- a first prescription is
 	// not a progression.
 	LastCarried map[string]Carried
+	// LastSets is last week's planned sets by day number and movement, for the
+	// check that sets carry over. nil where there is no last week.
+	LastSets map[int]map[string]int
 	// BodyweightKg is the user's weight, and it exists here for one reason: an
 	// assist stack is a counterweight, so the real load on it is bodyweight
 	// MINUS the number on the pin. 0 leaves inverted implements uncompared
