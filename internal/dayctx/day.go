@@ -199,6 +199,49 @@ func (c *Context) dayLimits(day int, ids map[string]bool) string {
 	return b.String()
 }
 
+// Hint is what the LOADS line says about one movement: the loads the checks
+// pass without a reason, and whether the line marks the step earned. The line
+// and anything that reads it literally are both built from it, so the two
+// cannot drift apart.
+type Hint struct {
+	validate.LoadChoice
+	// Ease is a lighter week: no step is offered, and the rung below is the load.
+	Ease bool
+	// Earned marks Up as rule 3's step, met by the movement's rows. It is never
+	// set for a step that is only allowed (HoldBack), or on a lighter week.
+	Earned bool
+}
+
+// Literal is the load the line gives when read to the letter: on a lighter week
+// the rung below, else the last load; on any other week the step where it is
+// earned, else the last load. Difficulty, pain and notes, which the line leaves
+// to the agent, play no part.
+func (h Hint) Literal() float64 {
+	switch {
+	case h.Ease && h.Down > 0:
+		return h.Down
+	case h.Earned:
+		return h.Up
+	}
+	return h.Last
+}
+
+// Hint is the LOADS entry for a movement. ok is false where the line has none:
+// a movement that is excluded, has no comparable history or no load to step
+// from (an unloaded movement progresses by reps), or is blocked.
+func (c *Context) Hint(id string) (Hint, bool) { return c.hint(id, c.Facts()) }
+
+func (c *Context) hint(id string, f validate.Facts) (Hint, bool) {
+	if c.excluded[id] || len(c.hist[id]) == 0 {
+		return Hint{}, false
+	}
+	lc, ok := validate.NextLoad(id, c.target, f)
+	if !ok || lc.Last == 0 {
+		return Hint{}, false
+	}
+	return Hint{LoadChoice: lc, Ease: f.Ease, Earned: lc.Up > 0 && !f.Ease && !lc.HoldBack && earned(c.hist[id])}, true
+}
+
 // loadChoices states, for each candidate with history, the loads the checks
 // pass without a reason: the last one, and one step on its ladder. Left to read
 // them off the history, the model drops loads with nothing asking for it and
@@ -216,40 +259,39 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 	f := c.Facts()
 	var cands []string
 	for id := range c.hist {
-		if (ids == nil || ids[id]) && !fixed[id] && !c.excluded[id] {
+		if (ids == nil || ids[id]) && !fixed[id] {
 			cands = append(cands, id)
 		}
 	}
 	sort.Strings(cands)
 	var parts []string
 	for _, id := range cands {
-		// An unloaded movement has nothing below it, and progresses by reps.
-		lc, ok := validate.NextLoad(id, c.target, f)
-		if !ok || lc.Last == 0 {
+		h, ok := c.hint(id, f)
+		if !ok {
 			continue
 		}
 		s := id + " "
-		if lc.Inverted {
+		if h.Inverted {
 			s += "assist "
 		}
-		s += trimFloat(lc.Last)
+		s += trimFloat(h.Last)
 		// A lighter week has no step to offer and no floor to keep: it takes
 		// the rung below.
-		if f.Ease && lc.Down > 0 {
-			s += "→" + trimFloat(lc.Down)
+		if h.Ease && h.Down > 0 {
+			s += "→" + trimFloat(h.Down)
 		}
-		if lc.Up > 0 && !f.Ease {
-			s += " or " + trimFloat(lc.Up)
+		if h.Up > 0 && !h.Ease {
+			s += " or " + trimFloat(h.Up)
 		}
 		if len(f.MovementImplements[id]) > 1 {
-			s += "@" + lc.Implement
+			s += "@" + h.Implement
 		}
-		if lc.HoldBack && !f.Ease {
+		if h.HoldBack && !h.Ease {
 			s += " held"
-		} else if lc.Up > 0 && !f.Ease && earned(c.hist[id]) {
+		} else if h.Earned {
 			s += " earned"
 		}
-		if !lc.Floor && !f.Ease {
+		if !h.Floor && !h.Ease {
 			s += " (may go lower)"
 		}
 		parts = append(parts, s)

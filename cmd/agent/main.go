@@ -75,6 +75,10 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		return err
 	}
 	defer conn.Close(ctx)
+	url, err := config.DatabaseURL()
+	if err != nil {
+		return err
+	}
 	rules, err := os.ReadFile(rulesPath)
 	if err != nil {
 		return err
@@ -105,18 +109,12 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	stamp := time.Now().Format("20060102-150405")
 	var decided []model.PlanDay
 	if prior != "" {
-		raw, err := os.ReadFile(prior)
+		earlier, err := agent.ReadRun(prior)
 		if err != nil {
 			return err
 		}
-		var earlier []agent.Day
-		if err := json.Unmarshal(raw, &earlier); err != nil {
-			return fmt.Errorf("%s: %w", prior, err)
-		}
-		for _, d := range earlier {
-			if d.Accepted {
-				decided = append(decided, d.Day)
-			}
+		for _, d := range earlier.Accepted() {
+			decided = append(decided, d.Day)
 		}
 		fmt.Printf("%d days already decided, from %s\n", len(decided), prior)
 	}
@@ -185,9 +183,11 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		js, _ := json.Marshal(got.Day)
 		fmt.Printf("day %d accepted in %d turns, %d tokens: %s\n", d, len(got.Turns), got.Tokens(), js)
 	}
+	meta := agent.NewMeta("agent", rules, config.DatabaseName(url))
+	meta.Week, meta.Days, meta.Phase, meta.Effort = week, days, c.Phase(), effort
+	meta.Cap, meta.MaxOut, meta.MaxTurns = budget, maxOut, turns
 	name := filepath.Join("runs", fmt.Sprintf("%s-agent-w%d-d%s.json", stamp, week, strings.ReplaceAll(dayList, ",", "-")))
-	raw, _ := json.MarshalIndent(out, "", "  ")
-	if err := os.WriteFile(name, raw, 0o644); err != nil {
+	if err := agent.WriteRun(name, agent.Run{Meta: meta, Days: out}); err != nil {
 		return err
 	}
 	fmt.Printf("\n%d of %d days accepted, %d tokens against the daily budget; %s\n", accepted, len(days), spent, name)

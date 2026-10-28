@@ -6,11 +6,18 @@
 //	go run ./cmd/eval -week 7 -n 3 -dry                what a real eval would cost; spends nothing
 //	go run ./cmd/eval -week 7 -n 3                     generate 3 weeks, then score them
 //	go run ./cmd/eval -week 5 -n 3                     a backtest: week 5 from weeks 1-4, beside the real week 5
+//	go run ./cmd/eval -week 5 -gate floors.txt runs/x  exit 1 when a sample falls below the yardstick by more than a floor allows
 //
 // Generating runs the agent (internal/agent) on every day of the week, one
 // conversation a day: roughly 33-66k tokens a week, against a 200k daily
 // budget. Every run's turns, with the prompts as sent, and the report are
 // written to runs/.
+//
+// A backtest is scored beside two weeks with no model in them: last week
+// repeated, and the yardstick, last week with each load the LOADS line gives
+// taken to the letter. What a sample adds is what it does differently from the
+// yardstick. Where the week is in the store's log, loads are also graded
+// against what was lifted, not only against what was planned.
 //
 // A backtest is only partly blind. History is cut at the week before, and an
 // issue or hold that began later does not constrain it -- but the person block
@@ -43,12 +50,19 @@ const personID = "default"
 // dailyBudget is the free tier's daily token allowance.
 const dailyBudget = 200000
 
+// What a generated day is given: reply room per turn, and turns before giving up.
+const (
+	maxOut   = 2500
+	maxTurns = 6
+)
+
 type settings struct {
 	Week   int      `json:"week"`
 	N      int      `json:"n"`
 	Effort string   `json:"effort"`
 	Cap    int      `json:"cap"`
 	Rules  string   `json:"rules"`
+	Gate   string   `json:"gate,omitempty"`
 	Files  []string `json:"files,omitempty"`
 }
 
@@ -59,8 +73,31 @@ type report struct {
 	Backtests     []eval.Backtest    `json:"backtests,omitempty"`
 	// Baseline is last week's plan repeated unchanged, scored the same way. A
 	// generator that cannot beat it is not deciding anything.
-	Baseline *eval.Backtest       `json:"baseline,omitempty"`
+	Baseline *eval.Backtest `json:"baseline,omitempty"`
+	// Yardstick is last week's plan with each load the LOADS line gives taken
+	// to the letter. A sample that does no better than this left its judgement
+	// to the code.
+	Yardstick *eval.Backtest `json:"yardstick,omitempty"`
+	// SameDays is the yardstick cut to the days each sample reached, so a run
+	// that stopped early is held to the yardstick's same days.
+	SameDays []eval.Backtest `json:"sameDays,omitempty"`
+	// Margins is the mean over samples of sample minus SameDays, per metric.
+	Margins map[string]eval.Ratio `json:"margins,omitempty"`
+	// Departures is, per sample, the slots where it left the yardstick's load.
+	Departures []eval.Departures `json:"departures,omitempty"`
+	// Lifted is what he did in the week, per movement; empty when the week has
+	// no log in the store.
+	Lifted map[string]eval.Lifted `json:"lifted,omitempty"`
+	// Classes grades each sample's loads against Lifted, then the baseline's,
+	// then the yardstick's.
+	Classes  []classed            `json:"classes,omitempty"`
 	Findings [][]validate.Finding `json:"findings"`
+}
+
+// classed is one week's loads graded against what he lifted.
+type classed struct {
+	Label  string
+	Counts map[string]int
 }
 
 func main() {
@@ -73,6 +110,7 @@ func main() {
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
 	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens")
 	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document")
+	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the yardstick is below its floor")
 	flag.Parse()
 	s.Files = flag.Args()
 
@@ -94,6 +132,11 @@ func run(s settings, dry bool) error {
 		return err
 	}
 	defer conn.Close(ctx)
+	url, err := config.DatabaseURL()
+	if err != nil {
+		return err
+	}
+	database := config.DatabaseName(url)
 	db := store.New(conn)
 
 	rules, err := os.ReadFile(s.Rules)
@@ -109,7 +152,6 @@ func run(s settings, dry bool) error {
 	if err != nil {
 		return err
 	}
-	real, haveReal := plans[s.Week]
 
 	stamp := time.Now().Format("20060102-150405")
 	name := func(what string) string {
@@ -122,7 +164,7 @@ func run(s settings, dry bool) error {
 		fmt.Printf("week %d, %d runs of the agent, effort=%s, cap %s a run\n", s.Week, s.N, s.Effort, thousands(s.Cap))
 		fmt.Printf("about %s-%s tokens a run, %s-%s for all %d, against %s a day\n",
 			thousands(lo), thousands(hi), thousands(lo*s.N), thousands(hi*s.N), s.N, thousands(dailyBudget))
-		if haveReal {
+		if _, ok := plans[s.Week]; ok {
 			fmt.Printf("the store has the real week %d: this is a backtest against it\n", s.Week)
 		}
 		if dry {
@@ -141,7 +183,7 @@ func run(s settings, dry bool) error {
 		llm := groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
 		for i := 1; i <= s.N; i++ {
 			fmt.Printf("\nrun %d of %d\n", i, s.N)
-			a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: s.Effort, MaxOut: 2500, MaxTurns: 6, Cap: s.Cap,
+			a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: s.Effort, MaxOut: maxOut, MaxTurns: maxTurns, Cap: s.Cap,
 				Log: func(s string) { fmt.Println("  " + s) }}
 			var days []model.PlanDay
 			var out []agent.Day
@@ -159,40 +201,127 @@ func run(s settings, dry bool) error {
 				}
 				days = append(days, got.Day)
 			}
-			if err := save(name(fmt.Sprintf("run%d-agent", i)), out); err != nil {
+			meta := agent.NewMeta("eval", rules, database)
+			meta.Week, meta.Days, meta.Phase, meta.Effort = s.Week, c.Days(), c.Phase(), s.Effort
+			meta.Cap, meta.MaxOut, meta.MaxTurns = s.Cap, maxOut, maxTurns
+			run := agent.Run{Meta: meta, Days: out}
+			file := name(fmt.Sprintf("run%d-agent", i))
+			if err := agent.WriteRun(file, run); err != nil {
 				return err
 			}
-			sm := eval.Sample{Label: fmt.Sprintf("run %d", i), Days: days, Complete: complete, Tokens: a.Spent,
-				Errors: validate.Errors(validate.Days(days, s.Week, facts))}
+			sm := runSample(fmt.Sprintf("run %d", i), run)
+			sm.Complete = complete
+			sm.Errors = validate.Errors(validate.Days(days, s.Week, facts))
 			samples = append(samples, sm)
 		}
 	} else {
 		for _, f := range s.Files {
-			days, err := loadDays(f)
+			sm, err := loadSample(f, s.Week, database)
 			if err != nil {
 				return err
 			}
-			fs := validate.Days(days, s.Week, facts)
-			samples = append(samples, eval.Sample{Label: f, Days: days, Complete: len(days) == len(c.Days()), Errors: validate.Errors(fs)})
+			sm.Complete = len(sm.Days) == len(c.Days())
+			sm.Errors = validate.Errors(validate.Days(sm.Days, s.Week, facts))
+			samples = append(samples, sm)
 		}
 	}
 
-	rep := report{Settings: s, Samples: samples, Repeatability: eval.Repeat(samples)}
-	for _, sm := range samples {
-		rep.Findings = append(rep.Findings, validate.Days(sm.Days, s.Week, facts))
-		if haveReal {
-			rep.Backtests = append(rep.Backtests, eval.Compare(s.Week, sm.Days, real.Days, facts))
-		}
-	}
-	if prev, ok := plans[s.Week-1]; ok && haveReal {
-		b := eval.Compare(s.Week, prev.Days, real.Days, facts)
-		rep.Baseline = &b
+	rep, err := score(ctx, db, s, c, samples, plans)
+	if err != nil {
+		return err
 	}
 	printReport(rep)
 	if err := save(name("report"), rep); err != nil {
 		return err
 	}
 	fmt.Printf("\nreport: %s\n", name("report"))
+	if s.Gate != "" {
+		return gate(s, rep)
+	}
+	return nil
+}
+
+// score puts the samples beside the real week, the two weeks with no model in
+// them, and the log.
+func score(ctx context.Context, db *store.DB, s settings, c *dayctx.Context, samples []eval.Sample, plans map[int]model.Plan) (report, error) {
+	facts := c.Facts()
+	rep := report{Settings: s, Samples: samples, Repeatability: eval.Repeat(samples)}
+	real, haveReal := plans[s.Week]
+	prev, havePrev := plans[s.Week-1]
+	var err error
+	if rep.Lifted, err = lifted(ctx, db, s.Week); err != nil {
+		return rep, err
+	}
+	var yard []model.PlanDay
+	if havePrev {
+		yard = eval.Yardstick(prev.Days, literal(c))
+	}
+	for _, sm := range samples {
+		rep.Findings = append(rep.Findings, validate.Days(sm.Days, s.Week, facts))
+		if haveReal {
+			rep.Backtests = append(rep.Backtests, eval.Compare(s.Week, sm.Days, real.Days, facts))
+		}
+		if haveReal && havePrev {
+			rep.SameDays = append(rep.SameDays, eval.Compare(s.Week, eval.OnDaysOf(yard, sm.Days), real.Days, facts))
+		}
+		if havePrev {
+			rep.Departures = append(rep.Departures, eval.Depart(sm.Days, yard, real.Days, facts, rep.Lifted))
+		}
+		rep.addClasses(sm.Label, sm.Days, facts)
+	}
+	if havePrev {
+		rep.addClasses(fmt.Sprintf("baseline: week %d repeated", s.Week-1), prev.Days, facts)
+		rep.addClasses("yardstick", yard, facts)
+	}
+	if haveReal && havePrev {
+		b, y := eval.Compare(s.Week, prev.Days, real.Days, facts), eval.Compare(s.Week, yard, real.Days, facts)
+		rep.Baseline, rep.Yardstick = &b, &y
+		rep.Margins = map[string]eval.Ratio{}
+		for metric, v := range eval.Margins(rep.Backtests, rep.SameDays) {
+			rep.Margins[metric] = eval.Ratio(v)
+		}
+	}
+	return rep, nil
+}
+
+// addClasses grades a week's loads against the log; nothing is added where the
+// week has none.
+func (r *report) addClasses(label string, days []model.PlanDay, f validate.Facts) {
+	if len(r.Lifted) > 0 {
+		r.Classes = append(r.Classes, classed{label, eval.LoadClassCounts(days, r.Lifted, f)})
+	}
+}
+
+// literal is the LOADS line read to the letter, as the yardstick takes it.
+func literal(c *dayctx.Context) func(id string) (eval.Take, bool) {
+	return func(id string) (eval.Take, bool) {
+		h, ok := c.Hint(id)
+		return eval.Take{Kg: h.Literal(), Implement: h.Implement}, ok
+	}
+}
+
+// gate checks the report's margins over the yardstick against the floors file.
+func gate(s settings, r report) error {
+	f, err := os.Open(s.Gate)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	floors, err := eval.ParseFloors(f)
+	if err != nil {
+		return fmt.Errorf("%s: %w", s.Gate, err)
+	}
+	if r.Yardstick == nil {
+		return fmt.Errorf("gate: week %d needs its real plan and week %d's plan in the store, for the yardstick", s.Week, s.Week-1)
+	}
+	lines, failed := eval.Gate(s.Week, floors, eval.Margins(r.Backtests, r.SameDays))
+	fmt.Println("\nGATE — mean margin over the yardstick against the floors in", s.Gate)
+	for _, l := range lines {
+		fmt.Println("  " + l)
+	}
+	if failed {
+		return errors.New("gate: below the floor")
+	}
 	return nil
 }
 

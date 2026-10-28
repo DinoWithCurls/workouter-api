@@ -854,6 +854,27 @@ func TestTheFourthNeverDoneMovementOfAWeekIsNamed(t *testing.T) {
 	}
 }
 
+func TestRepBottomIsTheFirstNumberOfARange(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		in   string
+		want int
+		ok   bool
+	}{
+		{"a range", "8-12", 8, true},
+		{"a number", "15", 15, true},
+		{"seconds", "30 s", 30, true},
+		{"a word", "AMRAP", 0, false},
+		{"empty", "", 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got, ok := RepBottom(c.in); got != c.want || ok != c.ok {
+				t.Errorf("RepBottom(%q) = %d, %v; want %d, %v", c.in, got, ok, c.want, c.ok)
+			}
+		})
+	}
+}
+
 func TestRepTopIsTheLastNumberOfARange(t *testing.T) {
 	for _, c := range []struct {
 		name string

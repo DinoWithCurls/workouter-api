@@ -31,6 +31,13 @@ func RepTop(r string) (int, bool) {
 	return n, err == nil
 }
 
+// RepBottom is the bottom of a rep range: the first number, so "8-12" is 8 and
+// "15" is 15. ok is false when there is no number.
+func RepBottom(r string) (int, bool) {
+	n, err := strconv.Atoi(numbers.FindString(r))
+	return n, err == nil
+}
+
 // downhill reports a range written high-low, which the app would prefill at
 // its low end.
 func downhill(r string) bool {
