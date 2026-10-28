@@ -1,0 +1,33 @@
+{
+  "id": "B10",
+  "tags": ["bad-case", "difficulty", "rule-3"],
+  "rule": "3. Reps are the primary evidence and the trigger is the TOP of the range. Difficulty is self-reported: let it sharpen the step (`easy` at the top, take the rung), never let it decide one. \"Easy\" with the reps short of the range is not the top.",
+  "skill": "Rule 3 there: the same.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 1, "kg": 50, "reps": [10, 10, 10], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 2, "kg": 50, "reps": [10, 9, 9], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 50, "reps": [10, 9, 8], "target": "10-12", "difficulty": "easy"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "hold"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 50},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "steps-up", "why": "it felt easy, but no set reached the top and the reps fell; difficulty sharpens a step, it does not earn one",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 55},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"name": "drops", "why": "reps inside the range, falling slowly, are no reason to reduce",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

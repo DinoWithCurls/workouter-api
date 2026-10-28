@@ -16,3 +16,6 @@ S19 wrong:accessory-above-15 gate-silent -- 10-18 report gap 7: rep range by rol
 S19 wrong:compound-at-12-15 gate-silent -- 10-18 report gap 7: the same rep-role warning
 S21 wrong:squat-for-abduction gate-silent -- 10-27 report gap 3: a warning when a never-done movement is added under an open issue covering it
 S21 wrong:squat-for-hinge gate-silent -- 10-27 report gap 3: the same issue-new warning
+B4 wrong:less-assist gate-silent -- no lighter-week check: Facts.Ease only switches reduction and reps-lowered off, and step-size allows one rung up; an ease-rise check (no load above the last carried, on either ladder) is not written
+B6 wrong:drops gate-silent -- review_doc "Open 2026-10-18 (b)" item 4: one couldn't-complete session moves nothing; reduction exempts an incomplete last exposure
+B9 wrong:back-to-the-dumbbell gate-silent -- no check compares a named implement with the one the history shows (comparable skips the load checks across ladders); an implement-kept check is not written

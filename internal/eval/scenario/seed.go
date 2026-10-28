@@ -19,14 +19,14 @@ import (
 const PersonID = "default"
 
 // Seed loads a scenario into a migrated, empty database: the implements and
-// movements it names, a profile for a one-day split, and the weeks before the
+// movements it names, a profile for its split, and the weeks before the
 // target week as the plan and the log of each. The digests are not written
 // here: ingest.Rebuild reads the weeks as it does in production, so a note or a
 // load means to the scenario what it means to the store. Run reads them back
 // through the production path.
 //
-// Each earlier week's plan and log are derived from that week's rows, in the
-// order the rows are listed (the first is the day's opener), at the load the
+// Each earlier week's plan and log are derived from that week's rows, a row on
+// its Day (the first listed for a day is its opener), at the load the
 // plan asked and the sets and range it gave. A skipped row is in the plan and
 // not in the log, which is how a planned movement that was never logged looks
 // to the store. A later row is given a performed order one past the movement's
@@ -122,17 +122,27 @@ func Seed(ctx context.Context, db *store.DB, sc Scenario) error {
 	return err
 }
 
-// weeks is the plan and the log of each earlier week, keyed by week.
+// weeks is the plan and the log of each earlier week, keyed by week. A row is
+// on its Day, and a week's plan and log hold only the days that have rows.
 func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 	plans, logs := map[int]model.Plan{}, map[int]model.Log{}
-	logged := map[int][]*model.LogExercise{}
+	logged := map[int]map[int][]*model.LogExercise{}
 	last := map[string]*model.LogExercise{}
-	for _, r := range sc.rows() {
-		p := plans[r.Week]
-		if len(p.Days) == 0 {
-			p = model.Plan{Week: r.Week, Days: []model.PlanDay{{DayNumber: 1, Label: strings.ToUpper(sc.Type[:1]) + sc.Type[1:]}}}
-			plans[r.Week] = p
+	planDay := func(w, d int) *model.PlanDay {
+		p := plans[w]
+		p.Week = w
+		for i := range p.Days {
+			if p.Days[i].DayNumber == d {
+				return &p.Days[i]
+			}
 		}
+		p.Days = append(p.Days, model.PlanDay{DayNumber: d, Label: sc.label(d)})
+		plans[w] = p
+		return &p.Days[len(p.Days)-1]
+	}
+	for _, r := range sc.rows() {
+		day := max(r.Day, 1)
+		pd := planDay(r.Week, day)
 		sets, kg := len(r.Reps), r.Kg
 		if sets == 0 {
 			sets = DefaultSets
@@ -141,7 +151,7 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 		if r.Asked != 0 {
 			asked = r.Asked
 		}
-		p.Days[0].Exercises = append(p.Days[0].Exercises, model.PlanExercise{PatternID: r.Movement, TargetSets: sets, TargetReps: r.Target, TargetWeightKg: &asked, Implement: r.On})
+		pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: r.Movement, TargetSets: sets, TargetReps: r.Target, TargetWeightKg: &asked, Implement: r.On})
 		if r.Skipped {
 			continue
 		}
@@ -165,14 +175,23 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 			le.PerformedOrder = prev.PerformedOrder + 1
 		}
 		last[r.Movement] = le
-		logged[r.Week] = append(logged[r.Week], le)
-	}
-	for w := range plans {
-		day := model.LogDay{DayNumber: 1}
-		for _, le := range logged[w] {
-			day.Exercises = append(day.Exercises, *le)
+		if logged[r.Week] == nil {
+			logged[r.Week] = map[int][]*model.LogExercise{}
 		}
-		logs[w] = model.Log{Week: w, Days: []model.LogDay{day}}
+		logged[r.Week][day] = append(logged[r.Week][day], le)
+	}
+	for w, p := range plans {
+		sort.Slice(p.Days, func(i, j int) bool { return p.Days[i].DayNumber < p.Days[j].DayNumber })
+		plans[w] = p
+		lg := model.Log{Week: w}
+		for _, pd := range p.Days {
+			ld := model.LogDay{DayNumber: pd.DayNumber}
+			for _, le := range logged[w][pd.DayNumber] {
+				ld.Exercises = append(ld.Exercises, *le)
+			}
+			lg.Days = append(lg.Days, ld)
+		}
+		logs[w] = lg
 	}
 	return plans, logs, nil
 }
@@ -193,7 +212,7 @@ func (sc Scenario) profile() ([]byte, error) {
 		"body":  map[string]any{"heightCm": 178, "weightKg": 80, "trainingAge": "3 years"},
 		"goals": []string{"strength"},
 		"schedule": map[string]any{
-			"daysPerWeek": 1, "split": []string{sc.Type},
+			"daysPerWeek": len(sc.split()), "split": sc.split(),
 			"sessionBudget": map[string]any{
 				"weekday":  map[string]int{"exercises": sc.Budget},
 				"saturday": map[string]int{"exercises": sc.Budget},

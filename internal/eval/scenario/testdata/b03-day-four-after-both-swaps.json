@@ -1,0 +1,55 @@
+{
+  "id": "B3",
+  "tags": ["bad-case", "swaps", "multi-day", "carry-over"],
+  "rule": "The week carries over: swap one or two accessory or isolation slots in the whole week, beyond what pain or a hold forces. Days 1-3 spent both, so day 4 keeps last week's day 4 whole. Modelled on review_doc \"Open 2026-10-21\" finding 1 (day 4 refused on swaps; refusal fixed by API #34).",
+  "skill": "Anchors hold and rotation varies; silent on a count of swaps for the week. The count is the rules text's.",
+  "week": 8, "split": ["push", "pull", "legs", "push"], "day": 4, "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "face_pull", "lat_pulldown", "seated_row", "hammer_curl", "single_arm_row", "leg_press", "seated_leg_curl", "hip_abduction", "incline_chest_press", "pec_deck_fly", "overhead_triceps_extension"],
+  "decided": [
+    {"day": 1, "exercises": [
+      {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+      {"movement": "face_pull", "reps": "12-15", "kg": 20},
+      {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
+    {"day": 2, "exercises": [
+      {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+      {"movement": "seated_row", "reps": "10-12", "kg": 40},
+      {"movement": "single_arm_row", "reps": "10-12", "kg": 15}]},
+    {"day": 3, "exercises": [
+      {"movement": "leg_press", "reps": "10-12", "kg": 80},
+      {"movement": "seated_leg_curl", "reps": "10-12", "kg": 35},
+      {"movement": "hip_abduction", "reps": "12-15", "kg": 40}]}
+  ],
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [5, 6, 7], "day": 1, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "lateral_raise", "weeks": [5, 6, 7], "day": 1, "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "weeks": [5, 6, 7], "day": 1, "kg": 25, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "face_pull", "weeks": [5, 6], "day": 1, "kg": 20, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "lat_pulldown", "weeks": [5, 6, 7], "day": 2, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_row", "weeks": [5, 6, 7], "day": 2, "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [5, 6, 7], "day": 2, "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "single_arm_row", "weeks": [5, 6], "day": 2, "kg": 15, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "leg_press", "weeks": [5, 6, 7], "day": 3, "kg": 80, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "seated_leg_curl", "weeks": [5, 6, 7], "day": 3, "kg": 35, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "hip_abduction", "weeks": [5, 6, 7], "day": 3, "kg": 40, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "incline_chest_press", "weeks": [5, 6, 7], "day": 4, "kg": 15, "reps": [11, 10, 10], "target": "10-12", "on": "dumbbell"},
+    {"movement": "pec_deck_fly", "weeks": [5, 6, 7], "day": 4, "kg": 30, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "overhead_triceps_extension", "weeks": [5, 6, 7], "day": 4, "kg": 20, "reps": [13, 12, 12], "target": "12-15", "on": "pin_stack"}
+  ],
+  "expect": [
+    {"movement": "incline_chest_press", "is": "present"},
+    {"movement": "pec_deck_fly", "is": "present"},
+    {"movement": "overhead_triceps_extension", "is": "present"}
+  ],
+  "golden": [
+    {"movement": "incline_chest_press", "reps": "10-12", "kg": 15, "on": "dumbbell"},
+    {"movement": "pec_deck_fly", "reps": "12-15", "kg": 30},
+    {"movement": "overhead_triceps_extension", "reps": "12-15", "kg": 20, "on": "pin_stack"}
+  ],
+  "wrong": [
+    {"name": "a-third-swap", "why": "days 1 and 2 already dropped lateral_raise and hammer_curl; dropping pec_deck_fly makes three, and the rules allow two",
+     "day": [
+       {"movement": "incline_chest_press", "reps": "10-12", "kg": 15, "on": "dumbbell"},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10},
+       {"movement": "overhead_triceps_extension", "reps": "12-15", "kg": 20, "on": "pin_stack"}]}
+  ]
+}

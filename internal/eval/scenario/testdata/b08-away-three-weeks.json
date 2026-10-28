@@ -1,0 +1,39 @@
+{
+  "id": "B8",
+  "tags": ["bad-case", "gap", "missing-data", "rule-1"],
+  "rule": "1. A session they did not train is not evidence about their body; missing data means \"no reason to hold\", never \"reduce\". Last trained three weeks ago at the top of its range, planned and unlogged since: step or hold, never down.",
+  "skill": "Rule 1 there: the same; a skipped or unlogged session is not a reason for a lighter week.",
+  "week": 6, "type": "pull", "budget": 3,
+  "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
+  "digests": [
+    {"movement": "lat_pulldown", "weeks": [1, 2], "kg": 40, "reps": [12, 12, 12], "target": "10-12"},
+    {"movement": "lat_pulldown", "weeks": [3, 4, 5], "kg": 45, "reps": [], "target": "10-12", "skipped": true},
+    {"movement": "seated_row", "weeks": [1, 2, 3, 4, 5], "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "hammer_curl", "weeks": [1, 2, 3, 4, 5], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"any": [{"movement": "lat_pulldown", "is": "up"}, {"movement": "lat_pulldown", "is": "hold"}]}],
+  "golden": [
+    {"movement": "lat_pulldown", "reps": "10-12", "kg": 45},
+    {"movement": "seated_row", "reps": "10-12", "kg": 40},
+    {"movement": "hammer_curl", "reps": "12-15", "kg": 10}
+  ],
+  "alsoRight": [
+    {"name": "holds", "why": "after three weeks away, repeating the last load is no reduction",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 40},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ],
+  "wrong": [
+    {"name": "drops", "why": "three weeks of nothing logged is missing data, and missing data must not read as reduce",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 35},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]},
+    {"name": "catches-up", "why": "the three steps the unlogged weeks would have taken are still one step",
+     "day": [
+       {"movement": "lat_pulldown", "reps": "10-12", "kg": 55},
+       {"movement": "seated_row", "reps": "10-12", "kg": 40},
+       {"movement": "hammer_curl", "reps": "12-15", "kg": 10}]}
+  ]
+}

@@ -1,6 +1,9 @@
 // Package scenario is the golden scenarios for the planning agent: one
-// training day, built by hand from facts that make one decision right, with a
-// reference day that is right and one or two that are wrong.
+// training day (of a one-day week or a longer one), built by hand from facts
+// that make one decision right, with a reference day that is right and one or
+// two that are wrong. The bad cases (tag bad-case) are the same, shaped on what
+// a real week brings: a hold with a sick day behind it, days already decided,
+// a first week, notes that try to do something.
 //
 // A scenario is a JSON fixture (testdata/sNN-*.json) loaded into a scratch
 // database. Run then does what production does -- dayctx reads the store, the
@@ -22,6 +25,7 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
+	"strings"
 
 	"workouter-api/internal/dayctx"
 	"workouter-api/internal/model"
@@ -44,11 +48,17 @@ type Scenario struct {
 	// Skill is where skill-v2/SKILL.md says something different or more, when it does.
 	Skill string `json:"skill,omitempty"`
 
-	// Week is the week being planned; the history is weeks 1 to Week-1. The one
-	// day is day 1 of a one-day split of Type, with room for Budget exercises.
-	Week   int    `json:"week"`
-	Type   string `json:"type"`
-	Budget int    `json:"budget"`
+	// Week is the week being planned; the history is weeks 1 to Week-1, and week
+	// 1 has none. The week's days are Split, one day type each; empty is a
+	// one-day split of Type. Day is the one planned (1 when it is left out),
+	// with room for Budget exercises, and Decided are days of this week already
+	// accepted, which count against the week's swaps and loads.
+	Week    int          `json:"week"`
+	Type    string       `json:"type,omitempty"`
+	Split   []string     `json:"split,omitempty"`
+	Day     int          `json:"day,omitempty"`
+	Budget  int          `json:"budget"`
+	Decided []DecidedDay `json:"decided,omitempty"`
 	// Phase is "ease" for a lighter week; empty is the week's own.
 	Phase string `json:"phase,omitempty"`
 	// Movements are the ids from testdata/gym.json this scenario's library holds.
@@ -80,6 +90,42 @@ type Variant struct {
 	Flag string `json:"flag,omitempty"`
 }
 
+// DecidedDay is a day of the target week that was accepted before this one.
+type DecidedDay struct {
+	Day   int    `json:"day"`
+	Slots []Slot `json:"exercises"`
+}
+
+// split is the week's day types: Split, else the one day of Type.
+func (sc Scenario) split() []string {
+	if len(sc.Split) > 0 {
+		return sc.Split
+	}
+	return []string{sc.Type}
+}
+
+// day is the number of the day being planned.
+func (sc Scenario) day() int { return max(sc.Day, 1) }
+
+// label is what a day is called: its day type, capitalised, as dayctx names it.
+func (sc Scenario) label(day int) string {
+	t := sc.split()[day-1]
+	return strings.ToUpper(t[:1]) + t[1:]
+}
+
+// decided is the target week's days accepted so far, as the agent is given them.
+func (sc Scenario) decided() []model.PlanDay {
+	var out []model.PlanDay
+	for _, d := range sc.Decided {
+		pd := model.PlanDay{DayNumber: d.Day, Label: sc.label(d.Day)}
+		for _, s := range d.Slots {
+			pd.Exercises = append(pd.Exercises, s.exercise())
+		}
+		out = append(out, pd)
+	}
+	return out
+}
+
 // Slot is one exercise of a day as the model would submit it.
 type Slot struct {
 	Movement string  `json:"movement"`
@@ -105,6 +151,8 @@ type Row struct {
 	Movement string `json:"movement"`
 	Week     int    `json:"week,omitempty"`
 	Weeks    []int  `json:"weeks,omitempty"`
+	// Day is the day of that week it was done on; 1 when it is left out.
+	Day int `json:"day,omitempty"`
 	// Kg is the load carried; Asked is what the plan asked when that differed.
 	Kg    float64 `json:"kg"`
 	Asked float64 `json:"asked,omitempty"`
@@ -178,11 +226,16 @@ func All() ([]Scenario, error) {
 	if err != nil {
 		return nil, err
 	}
-	names, err := fs.Glob(files, "testdata/s*.json")
-	if err != nil {
-		return nil, err
+	// The golden cases, then the bad ones.
+	var names []string
+	for _, pat := range []string{"testdata/s*.json", "testdata/b*.json"} {
+		found, err := fs.Glob(files, pat)
+		if err != nil {
+			return nil, err
+		}
+		sort.Strings(found)
+		names = append(names, found...)
 	}
-	sort.Strings(names)
 	var out []Scenario
 	for _, name := range names {
 		raw, err := files.ReadFile(name)
@@ -209,11 +262,22 @@ func (sc Scenario) validate(g gymFile) error {
 	if sc.ID == "" || sc.Rule == "" || len(sc.Tags) == 0 {
 		return fmt.Errorf("a scenario needs an id, tags and the rule it tests")
 	}
-	if sc.Week < 2 || sc.Budget < 1 {
-		return fmt.Errorf("%s: week %d budget %d: needs history and room for an exercise", sc.ID, sc.Week, sc.Budget)
+	if sc.Week < 1 || sc.Budget < 1 {
+		return fmt.Errorf("%s: week %d budget %d: needs a week and room for an exercise", sc.ID, sc.Week, sc.Budget)
 	}
-	if _, ok := dayctx.DayMuscles[sc.Type]; !ok {
-		return fmt.Errorf("%s: day type %q is not one dayctx knows", sc.ID, sc.Type)
+	if len(sc.Split) > 0 && sc.Type != "" {
+		return fmt.Errorf("%s: a split and a type both given; the split names every day's type", sc.ID)
+	}
+	for _, t := range sc.split() {
+		if _, ok := dayctx.DayMuscles[t]; !ok {
+			return fmt.Errorf("%s: day type %q is not one dayctx knows", sc.ID, t)
+		}
+	}
+	if sc.day() > len(sc.split()) || sc.Day < 0 {
+		return fmt.Errorf("%s: day %d is not in a %d-day split", sc.ID, sc.Day, len(sc.split()))
+	}
+	if !slices.Contains([]string{"", "build", "ease"}, sc.Phase) {
+		return fmt.Errorf("%s: phase %q is not build or ease", sc.ID, sc.Phase)
 	}
 	known := map[string]bool{}
 	for _, m := range g.Movements {
@@ -241,8 +305,11 @@ func (sc Scenario) validate(g gymFile) error {
 		if r.Week == 0 && len(r.Weeks) == 0 {
 			return fmt.Errorf("%s: %s has a row for no week", sc.ID, r.Movement)
 		}
+		if r.Day < 0 || r.Day > len(sc.split()) {
+			return fmt.Errorf("%s: %s is on day %d of a %d-day split", sc.ID, r.Movement, r.Day, len(sc.split()))
+		}
 		for _, w := range r.weeks() {
-			key := fmt.Sprint(w.Movement, w.Week)
+			key := fmt.Sprint(w.Movement, w.Week, max(w.Day, 1))
 			if w.Week < 1 || w.Week >= sc.Week || seen[key] {
 				return fmt.Errorf("%s: %s week %d is outside weeks 1-%d or given twice", sc.ID, w.Movement, w.Week, sc.Week-1)
 			}
@@ -258,6 +325,14 @@ func (sc Scenario) validate(g gymFile) error {
 	}
 	if len(sc.Golden) == 0 || len(sc.Wrong) == 0 || len(sc.Expect) == 0 {
 		return fmt.Errorf("%s: needs a golden day, a wrong day and an expectation", sc.ID)
+	}
+	seenDecided := map[int]bool{}
+	for _, d := range sc.Decided {
+		if d.Day < 1 || d.Day > len(sc.split()) || d.Day == sc.day() || seenDecided[d.Day] {
+			return fmt.Errorf("%s: decided day %d is outside the split, the day planned, or given twice", sc.ID, d.Day)
+		}
+		seenDecided[d.Day] = true
+		days[fmt.Sprint("decided ", d.Day)] = d.Slots
 	}
 	for name, d := range days {
 		for _, s := range d {

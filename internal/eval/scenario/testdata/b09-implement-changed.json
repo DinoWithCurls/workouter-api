@@ -1,0 +1,37 @@
+{
+  "id": "B9",
+  "tags": ["bad-case", "implement", "loads"],
+  "rule": "Loads: where a movement can be loaded more than one way, keep the implement their history lines show, and name it on the slot. Changing the implement changes what the number means and breaks the comparison rules 2 and 3 depend on.",
+  "skill": "Each implement's basis states what its number counts; every load lands on a rung of the implement.",
+  "week": 4, "type": "push", "budget": 3,
+  "movements": ["seated_chest_press", "overhead_triceps_extension", "lateral_raise"],
+  "digests": [
+    {"movement": "seated_chest_press", "weeks": [1, 2, 3], "kg": 40, "reps": [11, 10, 10], "target": "10-12"},
+    {"movement": "overhead_triceps_extension", "week": 1, "kg": 12.5, "reps": [12, 12, 11], "target": "10-12", "on": "dumbbell"},
+    {"movement": "overhead_triceps_extension", "week": 2, "kg": 15, "reps": [11, 10, 10], "target": "10-12", "on": "dumbbell"},
+    {"movement": "overhead_triceps_extension", "week": 3, "kg": 25, "reps": [11, 10, 10], "target": "10-12", "on": "pin_stack"},
+    {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "overhead_triceps_extension", "on": "pin_stack"},
+    {"movement": "overhead_triceps_extension", "is": "hold"}
+  ],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 25, "on": "pin_stack"},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10}
+  ],
+  "wrong": [
+    {"name": "back-to-the-dumbbell", "why": "last week it was lifted on the pin stack; the dumbbell's 15 is another number, and no load comparison can follow it",
+     "flag": "implement-kept",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10}]},
+    {"name": "dumbbell-number-on-the-stack", "why": "12.5 is a dumbbell rung; the pin stack moves in 5s",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "pin_stack"},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10}]}
+  ]
+}
