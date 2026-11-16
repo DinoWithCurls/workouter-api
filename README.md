@@ -154,5 +154,5 @@ reports tokens per generated week.
 
 - `RULES_OF_CREATION.md` is the training rules and the agent's system prompt.
 - The API contract is in [docs/api.md](docs/api.md).
-- `Dockerfile` builds the server and `dbmigrate` into one small image; the
-  migrations are embedded in the binary.
+- Deploying is [deploy/README.md](deploy/README.md): one VM, the binaries under systemd.
+  CI installs the same kit on a fresh Ubuntu VM on every PR.
