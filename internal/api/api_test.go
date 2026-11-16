@@ -85,6 +85,31 @@ func (m *memStore) TokenByHash(_ context.Context, hash []byte) (store.Token, boo
 	return *t, true, nil
 }
 
+// EnrolDevice is the store's rule on a map: nothing is written while another
+// token is live, and a revoked device never comes back.
+func (m *memStore) EnrolDevice(_ context.Context, hash []byte) (store.Token, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.tokens == nil {
+		m.tokens = map[string]*store.Token{}
+	}
+	if t, ok := m.tokens[string(hash)]; ok {
+		if t.RevokedAt != nil {
+			return store.Token{}, false, store.ErrDeviceRevoked
+		}
+		return *t, false, nil
+	}
+	for _, t := range m.tokens {
+		if t.RevokedAt == nil {
+			return store.Token{}, false, store.ErrDeviceOwned
+		}
+	}
+	name := fmt.Sprintf("phone-%x", hash[:4])
+	t := &store.Token{ID: "id-" + name, PersonID: PersonID, Name: name}
+	m.tokens[string(hash)] = t
+	return *t, true, nil
+}
+
 func (m *memStore) TokenCounts(context.Context) (store.TokenCounts, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
