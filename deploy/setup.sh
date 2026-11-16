@@ -8,6 +8,7 @@
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "setup: run as root: sudo bash $0" >&2; exit 1; }
+# shellcheck disable=SC1091
 . /etc/os-release
 [ "$ID" = ubuntu ] || { echo "setup: written for Ubuntu, this is $ID" >&2; exit 1; }
 

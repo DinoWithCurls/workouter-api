@@ -101,10 +101,11 @@ alone (`day_has_logs`).
 ```sh
 go run ./cmd/server                                   # 127.0.0.1:8080, open until a token is minted
 go run ./cmd/server -addr :8080                        # reachable from the emulator; needs a live token
-docker build -t workouter-api . && docker run -p 8080:8080 -e DATABASE_URL=... -e GROQ_API_KEY=... workouter-api
 ```
 
 Flags: `-job-cap` (tokens one job may spend, default 60,000), `-max-out`,
 `-effort`, `-rules`, `-trust-forwarded`. Logs are JSON lines on stdout: one per request
 (method, matched route, status, ms, token name, client address; never a header or a
 body), and one per agent turn with its tokens.
+
+Deploying it is in [deploy/README.md](../deploy/README.md).

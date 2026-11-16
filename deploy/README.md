@@ -8,7 +8,9 @@ Oracle Always Free Ampere A1 VM on Ubuntu 24.04; it runs unchanged on any Ubuntu
 | file | runs on | what it does |
 |---|---|---|
 | `setup.sh` | VM, once | swap, PostgreSQL 17, the `workouter` user and database, `/etc/workouter-api.env` |
-| `ship.sh` | Mac | builds a commit for the VM and installs it (`install.sh` there) |
+| `release.sh` | Mac, CI | builds a commit into a directory: three binaries, the rules, these files |
+| `ship.sh` | Mac | `release.sh`, then copies it to the VM and runs `install.sh` there |
+| `install.sh` | VM | installs a release, migrates, restarts, checks `/healthz`, rolls back if it fails |
 | `workouter-api.service` | VM | the API on 127.0.0.1:8080, read-only to the disk |
 | `workouter-backup.timer` | VM | a nightly `pg_dump` (`backup.sh`), 14 days kept |
 | `wctl` | VM | `cmd/token` and `cmd/dbmigrate` as the service runs them |
@@ -65,8 +67,14 @@ deploy/ship.sh workouter-vm
 ```
 
 It builds, copies, runs the migrations, restarts the service and waits for `/healthz`. Run it
-again for every release; to roll back, check out the older commit and ship it (migrations only
-add, so an older binary runs on a newer schema).
+again for every release. The release it replaces is kept in `/opt/workouter-api/previous`: if the
+new one's migration fails or it is not healthy within 20 seconds, `install.sh` prints the service's log, puts the previous
+one back, says `install: <new> failed; rolled back to <old>` and exits 1, so `ship.sh` fails. To go
+back further, check out the older commit and ship it. Migrations are not undone; they only add,
+so an older binary runs on a newer schema.
+
+CI runs `release.sh` and `install.sh` on a fresh Ubuntu 24.04 VM for every PR, including a broken
+release and its rollback, so a change to this folder is tested before it reaches the real VM.
 
 Then: `ssh workouter-vm sudo wctl token -list`. Revoke any live token the restored data carried
 (`sudo wctl token -revoke <name>`): while one is live, no phone can enrol.

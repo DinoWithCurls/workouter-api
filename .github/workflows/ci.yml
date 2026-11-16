@@ -1,15 +1,13 @@
 name: CI
 
 # Three jobs, each a gate a deploy can depend on:
-#   check  formatting, vet, staticcheck, govulncheck
-#   test   unit tests under the race detector
-#   image  builds the production image, then runs it against a fresh Postgres:
-#          every migration from empty, twice, then the server and its health
-#          and auth checks. What deploys is exactly what this job built.
-#
-# A deploy job belongs after `image` on pushes to main: push the image by
-# commit SHA, then roll the host to that tag. Use OIDC to the cloud account
-# (permissions: id-token: write), never stored keys.
+#   check   formatting, vet, staticcheck, govulncheck
+#   test    unit tests under the race detector
+#   deploy  the deploy kit on a stock Ubuntu 24.04 VM, the runner itself: set
+#           it up twice, build a release, install it, check the service as the
+#           phone sees it, survive a restart and a crash, upgrade, roll back a
+#           broken release, restore a backup. The arm64 binary Oracle's VM runs
+#           is started under QEMU. Only the ssh pipe in ship.sh is not covered.
 
 on:
   pull_request:
@@ -72,72 +70,135 @@ jobs:
           go-version-file: go.mod
       - run: go test -race -count=1 ./...
 
-  image:
-    runs-on: ubuntu-latest
+  deploy:
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: workouter
-          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U ci -d workouter"
-          --health-interval 2s --health-timeout 2s --health-retries 30
     env:
-      IMAGE: workouter-api:ci
-      DATABASE_URL: postgres://ci:ci@localhost:5432/workouter?sslmode=disable
+      ARCH: amd64
+      API: http://127.0.0.1:8080
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          context: .
-          load: true
-          tags: ${{ env.IMAGE }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          go-version-file: go.mod
 
-      - name: Migrate an empty database, then again (must be a no-op)
-        run: |
-          migrate() { docker run --rm --network host -e DATABASE_URL --entrypoint /app/dbmigrate "$IMAGE" "$@"; }
-          migrate
-          migrate
-          migrate -status | tee status.txt
-          grep -q "nothing to apply" status.txt
+      - name: The scripts are valid shell
+        run: shellcheck deploy/setup.sh deploy/install.sh deploy/ship.sh deploy/release.sh deploy/backup.sh deploy/wctl
 
-      - name: Mint a token (the server will not listen beyond loopback without one)
+      # The image ships PostgreSQL 16; left in place, setup's 17 would take port
+      # 5433 and the socket URL would reach the wrong server.
+      - name: Look like a fresh VM
         run: |
-          token=$(docker run --rm --network host -e DATABASE_URL --entrypoint /app/token "$IMAGE" -new ci)
-          echo "::add-mask::$token"
-          echo "TOKEN=$token" >> "$GITHUB_ENV"
+          sudo systemctl stop postgresql
+          sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y 'postgresql*'
+          sudo rm -rf /etc/postgresql /var/lib/postgresql
 
-      - name: Start the server
+      - name: Set up the VM, twice (the second changes nothing)
         run: |
-          docker run -d --name api --network host \
-            -e DATABASE_URL -e GROQ_API_KEY=unused-in-ci "$IMAGE"
-          for i in $(seq 1 30); do
-            curl -fsS localhost:8080/healthz && exit 0
+          sudo bash deploy/setup.sh
+          sudo cp /etc/workouter-api.env "$RUNNER_TEMP/env.before"
+          sudo bash deploy/setup.sh
+          sudo cmp /etc/workouter-api.env "$RUNNER_TEMP/env.before"
+
+      - name: Fill in the keys
+        run: |
+          key=$(go run ./cmd/token -key)
+          echo "::add-mask::$key"
+          echo "APP_KEY=$key" >> "$GITHUB_ENV"
+          sudo sed -i "s|^GROQ_API_KEY=.*|GROQ_API_KEY=unused-in-ci|; s|^WORKOUTER_APP_KEY=.*|WORKOUTER_APP_KEY=$key|" /etc/workouter-api.env
+
+      - name: Build a release and install it
+        run: |
+          deploy/release.sh "$RUNNER_TEMP/rel"
+          sudo bash "$RUNNER_TEMP/rel/install.sh"
+          systemctl is-active workouter-api
+          systemctl is-enabled workouter-backup.timer
+          sudo wctl dbmigrate -status | tee "$RUNNER_TEMP/status.txt"
+          grep -q "nothing to apply" "$RUNNER_TEMP/status.txt"
+          systemd-analyze verify /etc/systemd/system/workouter-api.service /etc/systemd/system/workouter-backup.service /etc/systemd/system/workouter-backup.timer
+
+      # expect <status> <path> [curl args]: fails unless the request answers that status.
+      - name: Helper for the checks
+        run: |
+          cat >"$RUNNER_TEMP/expect.sh" <<'EOF'
+          expect() {
+            got=$(curl -s -o /dev/null -w '%{http_code}' "$API$2" "${@:3}")
+            [ "$got" = "$1" ] || { echo "$2: want $1, got $got"; exit 1; }
+          }
+          EOF
+
+      - name: The service answers as the phone sees it
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          expect 200 /healthz
+          expect 401 /v1/library
+          expect 401 /v1/library -H "Authorization: Bearer wrong"
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
+          expect 401 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-2"
+          sudo wctl token -list | tee "$RUNNER_TEMP/tokens.txt"
+          [ "$(grep -cE ' phone-[0-9a-f]+ .* live$' "$RUNNER_TEMP/tokens.txt")" = 1 ]
+
+      - name: It survives a restart and a crash
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          sudo systemctl restart workouter-api
+          sleep 2
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
+          pid=$(systemctl show -p MainPID --value workouter-api)
+          sudo systemctl kill -s KILL workouter-api
+          for _ in $(seq 1 20); do
+            [ "$(systemctl show -p MainPID --value workouter-api)" != "$pid" ] && curl -fs "$API/healthz" && break
             sleep 1
           done
-          echo "server never became healthy"; exit 1
+          expect 200 /healthz
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
 
-      - name: Auth is enforced
+      - name: Shipping again upgrades in place
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/weeks)
-          [ "$code" = 401 ] || { echo "no token: expected 401, got $code"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer wrong" localhost:8080/v1/weeks)
-          [ "$code" = 401 ] || { echo "wrong token: expected 401, got $code"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/weeks)
-          [ "$code" = 200 ] || { echo "right token: expected 200, got $code"; exit 1; }
-          docker run --rm --network host -e DATABASE_URL --entrypoint /app/token "$IMAGE" -revoke ci
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/weeks)
-          [ "$code" = 401 ] || { echo "revoked token: expected 401, got $code"; exit 1; }
+          . "$RUNNER_TEMP/expect.sh"
+          sudo bash "$RUNNER_TEMP/rel/install.sh"
+          expect 200 /healthz
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
 
-      - name: Server log
+      - name: A release that does not start, or whose migration fails, is rolled back
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          good=$(cat /opt/workouter-api/REVISION)
+          for broken in server dbmigrate; do
+            bad="$RUNNER_TEMP/bad-$broken"
+            cp -r "$RUNNER_TEMP/rel" "$bad"
+            printf '#!/bin/sh\nexit 1\n' >"$bad/$broken"
+            echo "broken-$broken" >"$bad/REVISION"
+            if sudo bash "$bad/install.sh"; then echo "a release with a broken $broken was accepted"; exit 1; fi
+            expect 200 /healthz
+            [ "$(cat /opt/workouter-api/REVISION)" = "$good" ] || { echo "broken $broken: REVISION not restored"; exit 1; }
+            expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
+          done
+
+      - name: A backup restores
+        run: |
+          cd /
+          sudo systemctl start workouter-backup
+          dump=$(sudo sh -c 'ls -t /var/backups/workouter/*.dump | head -1')
+          sudo -u postgres createdb restore_check
+          sudo -u postgres pg_restore --no-owner -d restore_check "$dump"
+          count() { sudo -u postgres psql -qtAX -d "$1" -c "SELECT count(*) FROM $2"; }
+          for t in schema_migrations api_tokens; do
+            [ "$(count restore_check $t)" = "$(count workouter $t)" ] || { echo "$t differs after restore"; exit 1; }
+            echo "$t: $(count restore_check $t) rows, as live"
+          done
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      # Oracle's VM is arm64. This is the cheap proof that its binary starts.
+      - name: The arm64 binary runs
+        run: |
+          ARCH=arm64 deploy/release.sh "$RUNNER_TEMP/rel-arm64"
+          key=$(docker run --rm --platform linux/arm64 -v "$RUNNER_TEMP/rel-arm64:/rel:ro" ubuntu:24.04 /rel/token -key)
+          [ "${#key}" = 43 ] || { echo "arm64 token -key printed: $key"; exit 1; }
+
+      - name: Service log
         if: always()
-        run: docker logs api 2>&1 || true
+        run: |
+          journalctl -u workouter-api -n 100 --no-pager || true
+          journalctl -u postgresql@17-main -n 50 --no-pager || true
