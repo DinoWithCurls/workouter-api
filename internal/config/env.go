@@ -14,6 +14,10 @@ import (
 
 const KeyName = "GROQ_API_KEY"
 
+// AppKeyName is the key the phone's build carries. When it is set, a device
+// that shows it enrols itself as the one device the API serves.
+const AppKeyName = "WORKOUTER_APP_KEY"
+
 // LoadEnvFile reads KEY=VALUE lines and sets any name not already present in
 // the environment. Values already exported win, so a one-off override on the
 // command line does not require editing the file.
@@ -61,4 +65,10 @@ func APIKey() (string, error) {
 		return "", fmt.Errorf("%s is not set: export it, or put it in the .env file next to go.mod", KeyName)
 	}
 	return key, nil
+}
+
+// AppKey is the app key, or "" when none is configured: then the API's tokens
+// are cmd/token's alone.
+func AppKey() string {
+	return strings.TrimSpace(os.Getenv(AppKeyName))
 }

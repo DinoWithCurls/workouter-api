@@ -3,12 +3,14 @@
 //	go run ./cmd/server                    # 127.0.0.1:8080
 //	go run ./cmd/server -addr :8080        # needs a token: go run ./cmd/token -new <name>
 //
-// Configuration is the environment or .env: DATABASE_URL and GROQ_API_KEY.
-// Tokens are in the database, one per device (cmd/token). Without a live token
-// the server refuses to listen anywhere but loopback: an open /v1 on a public
-// address would let anyone spend the Groq budget and read the user's profile
-// and notes. On loopback, /v1 is open until the first token is minted and
-// needs one from then on.
+// Configuration is the environment or .env: DATABASE_URL and GROQ_API_KEY, and
+// WORKOUTER_APP_KEY when a phone enrols itself. Tokens are in the database, one
+// per device (cmd/token). Without a live token or an app key the server refuses
+// to listen anywhere but loopback, and behind a proxy at all: an open /v1 on a
+// public address would let anyone spend the Groq budget and read the user's
+// profile and notes. On loopback, /v1 is open until the first token is minted
+// and needs one from then on. With an app key it is never open: the first
+// device to send the key and its ID enrols, and a revoke frees the place.
 package main
 
 import (
@@ -61,6 +63,7 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 	if err != nil {
 		return err
 	}
+	appKey := config.AppKey()
 	key, err := config.APIKey()
 	if err != nil {
 		return err
@@ -86,19 +89,12 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 	if err != nil {
 		return err
 	}
-	if counts.Active == 0 {
-		host, _, err := net.SplitHostPort(addr)
-		if err != nil {
-			return err
-		}
-		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return fmt.Errorf("no live API token: refusing to listen on %s; mint one with `go run ./cmd/token -new <name>` or use 127.0.0.1", addr)
-		}
-		if counts.Ever == 0 {
-			log.Warn("no API token minted; /v1 is open, loopback only")
-		} else {
-			log.Warn("every API token is revoked; /v1 refuses all requests until one is minted")
-		}
+	warn, err := listenCheck(addr, trustForwarded, appKey != "", counts)
+	if err != nil {
+		return err
+	}
+	if warn != "" {
+		log.Warn(warn)
 	}
 
 	// What would make a day too big to send is found now, not when a plan is
@@ -146,6 +142,7 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 		},
 		DailyBudget:    daily,
 		TrustForwarded: trustForwarded,
+		AppKey:         appKey,
 		Log:            log,
 	}
 	if err := s.Start(ctx); err != nil {
@@ -166,4 +163,29 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 		return err
 	}
 	return nil
+}
+
+// listenCheck refuses to start where /v1 would be open to a stranger, and
+// returns the warning, if any, that the state deserves. With an app key /v1 is
+// closed whatever the tokens, so nothing is refused.
+func listenCheck(addr string, trustForwarded, haveAppKey bool, counts store.TokenCounts) (warn string, err error) {
+	switch {
+	case counts.Active > 0:
+		return "", nil
+	case haveAppKey:
+		return "no device enrolled; the first request with the app key enrols it", nil
+	case trustForwarded:
+		return "", errors.New("no live API token and no app key behind a proxy: set WORKOUTER_APP_KEY, or mint a token with `go run ./cmd/token -new <name>`")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", err
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return "", fmt.Errorf("no live API token: refusing to listen on %s; mint one with `go run ./cmd/token -new <name>` or use 127.0.0.1", addr)
+	}
+	if counts.Ever == 0 {
+		return "no API token minted; /v1 is open, loopback only", nil
+	}
+	return "every API token is revoked; /v1 refuses all requests until one is minted", nil
 }

@@ -11,6 +11,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -61,6 +62,7 @@ type Store interface {
 	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
 	TokenByHash(ctx context.Context, hash []byte) (store.Token, bool, error)
 	TokenCounts(ctx context.Context) (store.TokenCounts, error)
+	EnrolDevice(ctx context.Context, hash []byte) (t store.Token, created bool, err error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -91,6 +93,9 @@ type Server struct {
 	// TrustForwarded takes the client address from the last hop of
 	// X-Forwarded-For instead of the connection: for a proxy on this machine.
 	TrustForwarded bool
+	// AppKey, when set, closes /v1 from the start and lets the first device
+	// that sends "<AppKey>:<device id>" as its bearer enrol itself.
+	AppKey string
 	// Now is the clock the limiters read; time.Now when nil.
 	Now func() time.Time
 	// CheckProfile, when set, refuses a profile that would make a day's first
@@ -418,7 +423,11 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 // authed lets a /v1 request through when its bearer token is one that has not
 // been revoked, looked up by hash on every request so that a revoke is felt at
 // once. Until the first token is ever minted /v1 is open: local development.
-// After that it is never open again, however many tokens are revoked. An
+// After that it is never open again, however many tokens are revoked. With an
+// app key set it is never open at all: a bearer of the form key:deviceID is
+// enrolled when no token is live and that device was never revoked, so the
+// phone's build is its credential and a revoked phone stays out until
+// cmd/token -restore. An
 // address that keeps failing is slowed down, but a right token is always
 // looked up first: behind a proxy every caller can share one address, and a
 // stranger's guesses must not lock the phone out.
@@ -431,6 +440,9 @@ func (s *Server) authed(next http.Handler) http.Handler {
 		info, now := infoOf(r), s.now()
 		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && bearer != "" {
 			t, found, err := s.Store.TokenByHash(r.Context(), store.HashToken(bearer))
+			if err == nil && !found {
+				t, found, err = s.enrol(r.Context(), bearer)
+			}
 			if err != nil {
 				s.fail(w, err)
 				return
@@ -450,7 +462,7 @@ func (s *Server) authed(next http.Handler) http.Handler {
 			s.fail(w, err)
 			return
 		}
-		if counts.Ever == 0 {
+		if counts.Ever == 0 && s.AppKey == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -460,6 +472,31 @@ func (s *Server) authed(next http.Handler) http.Handler {
 		}
 		writeErr(w, http.StatusUnauthorized, "missing or wrong bearer token")
 	})
+}
+
+// enrol makes the bearer a live token when it is the app key, a colon and a
+// device ID, no other device holds a token and this one was never revoked.
+// found is false for anything else, a second device or a revoked phone: the
+// caller answers 401.
+func (s *Server) enrol(ctx context.Context, bearer string) (t store.Token, found bool, err error) {
+	// The key has no colon; the device ID is what follows the last one.
+	i := strings.LastIndex(bearer, ":")
+	if s.AppKey == "" || i < 0 || i == len(bearer)-1 || subtle.ConstantTimeCompare([]byte(bearer[:i]), []byte(s.AppKey)) != 1 {
+		return store.Token{}, false, nil
+	}
+	t, created, err := s.Store.EnrolDevice(ctx, store.HashToken(bearer))
+	if errors.Is(err, store.ErrDeviceOwned) || errors.Is(err, store.ErrDeviceRevoked) {
+		return store.Token{}, false, nil
+	}
+	if err != nil {
+		return store.Token{}, false, err
+	}
+	// The token's id and name, never the device ID: the server keeps only a hash
+	// of it, and a log line would be a plaintext copy.
+	if created {
+		s.Log.Warn(fmt.Sprintf("enrolled device %s %s", t.ID, t.Name))
+	}
+	return t, true, nil
 }
 
 // jobsLimited holds a token to a few new jobs an hour: each can spend the
