@@ -201,9 +201,15 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 				now, ok1 := effective(w, e.Implement, e.PatternID, f)
 				ceil, ok2 := effective(h.LoadKg, "", e.PatternID, f)
 				if ok1 && ok2 && now > ceil+1e-9 {
-					add(Error, "pain-override", at,
-						"%s at %s is above the %s last carried, under an open issue reported in week %d",
-						e.PatternID, kg(now), kg(ceil), h.SinceWeek)
+					if onAssistStack(e.Implement, e.PatternID, f) {
+						add(Error, "pain-override", at,
+							"%s at %s of assist is less assist than the %s of assist last carried (heavier), under an open issue reported in week %d",
+							e.PatternID, kg(w), kg(h.LoadKg), h.SinceWeek)
+					} else {
+						add(Error, "pain-override", at,
+							"%s at %s is above the %s last carried, under an open issue reported in week %d",
+							e.PatternID, kg(now), kg(ceil), h.SinceWeek)
+					}
 				}
 			}
 		}

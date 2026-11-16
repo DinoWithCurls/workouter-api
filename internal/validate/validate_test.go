@@ -804,8 +804,46 @@ func TestAReductionNamesTheLoadThatPasses(t *testing.T) {
 			msg = x.Message
 		}
 	}
-	if !strings.Contains(msg, "Set targetWeightKg to 30kg or more") {
-		t.Errorf("reduction message does not name what passes: want %q in %q", "Set targetWeightKg to 30kg or more", msg)
+	for _, want := range []string{"lat_pulldown drops 30kg -> 20kg with", "Set targetWeightKg to 30kg or more;"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("reduction message: want %q in %q", want, msg)
+		}
+	}
+	if strings.Contains(msg, "assist") {
+		t.Errorf("a plain implement's refusal talks about assist: %q", msg)
+	}
+}
+
+// On an assist stack the refusal speaks in the numbers written on the machine:
+// 40 -> 50 of assist is easier, and the way back is 40 or LESS. Printed as the
+// effective loads (50kg -> 40kg at 90kg bodyweight) with "or more", it sends
+// the model the wrong way.
+func TestAReductionOnAnAssistStackNamesTheMachinesNumbersAndDirection(t *testing.T) {
+	f := gym()
+	f.HeldAt, f.BodyweightKg = nil, 90
+	f.Movements["assisted_pullup"] = true
+	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
+	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.LastCarried = map[string]Carried{"assisted_pullup": {LoadKg: 40, Implement: "assist_stack"}}
+	p := slot(5, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(50), Implement: "assist_stack"})
+	var msg string
+	for _, x := range Plan(p, 5, f) {
+		if x.Check == "reduction" {
+			msg = x.Message
+		}
+	}
+	for _, want := range []string{
+		"assisted_pullup goes 40kg -> 50kg of assist, a lighter load, with nothing asking for it;",
+		"Set targetWeightKg to 40kg or less (on an assist stack less assist is heavier);",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("reduction message: want %q in %q", want, msg)
+		}
+	}
+	for _, bad := range []string{"or more", "drops", "50kg -> 40kg", "30kg", "60kg"} {
+		if strings.Contains(msg, bad) {
+			t.Errorf("reduction message carries %q, an effective number or the wrong direction: %q", bad, msg)
+		}
 	}
 }
 

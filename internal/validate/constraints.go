@@ -100,15 +100,27 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 					// load the hold caps at; see Carried.HoldKg.
 					ceil, okCeil := effective(lastC.heldAt(), lastC.Implement, e.PatternID, f)
 					if okCeil && w > ceil+1e-9 {
-						add(Error, "constraint", at,
-							"%s at %s is above the %s it is held at; %s holds it",
-							e.PatternID, kg(w), kg(ceil), c.ID)
+						if onAssistStack(e.Implement, e.PatternID, f) {
+							add(Error, "constraint", at,
+								"%s at %s of assist is less assist than the %s of assist it is held at (less assist is heavier); %s holds it",
+								e.PatternID, kg(*e.TargetWeightKg), kg(lastC.heldAt()), c.ID)
+						} else {
+							add(Error, "constraint", at,
+								"%s at %s is above the %s it is held at; %s holds it",
+								e.PatternID, kg(w), kg(ceil), c.ID)
+						}
 					}
 				case LevelLight:
 					if w >= last-1e-9 {
-						add(Error, "constraint", at,
-							"%s at %s is not lighter than the %s last carried; %s asks for lighter",
-							e.PatternID, kg(w), kg(last), c.ID)
+						if onAssistStack(e.Implement, e.PatternID, f) {
+							add(Error, "constraint", at,
+								"%s at %s of assist is not more assist than the %s of assist last carried; %s asks for lighter (more assist)",
+								e.PatternID, kg(*e.TargetWeightKg), kg(lastC.LoadKg), c.ID)
+						} else {
+							add(Error, "constraint", at,
+								"%s at %s is not lighter than the %s last carried; %s asks for lighter",
+								e.PatternID, kg(w), kg(last), c.ID)
+						}
 					}
 				}
 			}

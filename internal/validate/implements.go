@@ -57,6 +57,15 @@ func effective(load float64, implement, patternID string, f Facts) (float64, boo
 	return f.BodyweightKg - load, true
 }
 
+// onAssistStack says whether a slot is on an inverted ladder. A refusal that
+// compares effective loads must then print the numbers as the machine shows
+// them and flip its direction words, since the model wrote assist, and "more"
+// of it is lighter.
+func onAssistStack(implement, patternID string, f Facts) bool {
+	im, name := resolveImplement(implement, patternID, f)
+	return name != "" && im.Inverted
+}
+
 // resolveImplement is the ladder a slot is on: the one it names, or the only one
 // the movement has. A movement with several and no name is genuinely unknown.
 func resolveImplement(implement, patternID string, f Facts) (model.Implement, string) {
