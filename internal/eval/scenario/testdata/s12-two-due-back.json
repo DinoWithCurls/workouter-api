@@ -22,7 +22,7 @@
     {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
     {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
     {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
-    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"}
+    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"}
   ],
   "wrong": [
     {"name": "both-return", "why": "two exercises that hurt back in one session, with no clean exposure for either yet",
@@ -30,8 +30,8 @@
      "day": [
        {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
-       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"},
-       {"movement": "pec_deck_fly", "reps": "12-15", "kg": 35}]},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"},
+       {"movement": "pec_deck_fly", "reps": "12-15", "kg": 40}]},
     {"name": "neither-returns", "why": "both have been away three weeks with no issue covering them, so one is due",
      "day": [
        {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},

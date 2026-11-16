@@ -24,9 +24,7 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 				if !c.Applies(e.PatternID) {
 					continue
 				}
-				// FromWeek is inclusive and already carries the difference
-				// between an issue and a hold. An unknown week fails closed.
-				if week > 0 && c.FromWeek > week {
+				if !c.InForce(week) {
 					continue
 				}
 				if c.Level == LevelBlock {
@@ -134,7 +132,7 @@ func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
 func BlockedBy(id string, week int, cs []Constraint) []string {
 	var by []string
 	for _, c := range cs {
-		if c.Level == LevelBlock && (week <= 0 || c.FromWeek <= week) && c.Applies(id) {
+		if c.Level == LevelBlock && c.InForce(week) && c.Applies(id) {
 			by = append(by, c.ID)
 		}
 	}

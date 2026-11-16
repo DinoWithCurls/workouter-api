@@ -779,3 +779,25 @@ func TestSetsCarryOverFromTheLatestBuildWeekAfterALighterWeek(t *testing.T) {
 		t.Errorf("lighter target week: got %q, want no sets", got)
 	}
 }
+
+// A movement out for pain a week or more may come back at its last load without
+// pain, below the heavier one that hurt; one still being done keeps holding.
+func TestAMovementBackFromPainMayReturnAtItsLastLoadWithoutPain(t *testing.T) {
+	c := agentFixture()
+	load := func(w int, id string, kg float64, pain bool) store.Digest {
+		return store.Digest{Week: w, MovementID: id, Reps: []int{10, 10, 10}, Exposures: 1, CarriedLoadKg: &kg, PainFlag: pain}
+	}
+	// lat_pulldown: fine at 20, hurt at 30 in week 3, not done in week 4.
+	c.hist["lat_pulldown"] = []store.Digest{load(2, "lat_pulldown", 20, false), load(3, "lat_pulldown", 30, true)}
+	// lateral_raise: fine at 5, hurt at 7.5 last week; still in the plan.
+	c.hist["lateral_raise"] = []store.Digest{load(3, "lateral_raise", 5, false), load(4, "lateral_raise", 7.5, true)}
+	c.plans[4] = model.Plan{Days: []model.PlanDay{{DayNumber: 4, Exercises: []model.PlanExercise{{PatternID: "lateral_raise"}}}}}
+
+	f := c.Facts()
+	if got := f.LastCarried["lat_pulldown"].ReturnKg; got != 20 {
+		t.Errorf("lat_pulldown back from pain: ReturnKg %v, want 20 (its last load without pain)", got)
+	}
+	if got := f.LastCarried["lateral_raise"].ReturnKg; got != 0 {
+		t.Errorf("lateral_raise hurt last week and is still done: ReturnKg %v, want 0 (pain holds)", got)
+	}
+}

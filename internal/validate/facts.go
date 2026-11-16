@@ -1,6 +1,10 @@
 package validate
 
-import "workouter-api/internal/model"
+import (
+	"strings"
+
+	"workouter-api/internal/model"
+)
 
 // Facts is everything the checks query, assembled from the store and the person
 // by the caller, so this package has no database and no filesystem.
@@ -99,14 +103,20 @@ type Carried struct {
 	// Outgrown says the history named an implement the library no longer
 	// allows, so the number's basis is unknown and no load is compared to it.
 	Outgrown bool
-	// Pain and Difficulty are the two things that justify a load going DOWN.
-	// Without them a reduction cannot be told apart from a drift, and rule 1
-	// exists precisely because drift is what a missing signal looks like.
+	// Pain, Difficulty and Incomplete say how the last exposure went. Pain
+	// holds a load and never lowers it; only an exposure without pain that was
+	// hard or not completed counts as underperforming, and two in a row lower
+	// a load.
 	Pain       bool
 	Difficulty string
-	// Incomplete says the last exposure was logged "couldn't complete". It
-	// justifies a reduction the way "hard" does: the load was not finished.
+	// Incomplete says the last exposure was logged "couldn't complete".
 	Incomplete bool
+	// PrevUnderperformed says the exposure before the last underperformed.
+	PrevUnderperformed bool
+	// ReturnKg is, for a movement out for pain a week or more, the last load it
+	// carried without pain: it may come back there, below a heavier load that
+	// hurt. 0 otherwise.
+	ReturnKg float64
 	// FewestReps is the fewest reps of any set in that last exposure, zeros
 	// ignored; 0 when it logged none.
 	FewestReps int
@@ -117,6 +127,17 @@ type Carried struct {
 	// On an inverted ladder heaviest is the smallest number. Zero means the
 	// same as LoadKg.
 	HoldKg float64
+}
+
+// Underperformed is an exposure logged hard or not completed, with no pain.
+func Underperformed(pain, incomplete bool, difficulty string) bool {
+	return !pain && (incomplete || strings.EqualFold(difficulty, "hard"))
+}
+
+// MayLower says a load below the last one is allowed: the last exposure and
+// the one before it both underperformed.
+func (c Carried) MayLower() bool {
+	return Underperformed(c.Pain, c.Incomplete, c.Difficulty) && c.PrevUnderperformed
 }
 
 func (c Carried) heldAt() float64 {
@@ -165,6 +186,15 @@ type Constraint struct {
 	// A hold stated now for week 7 must judge week 7, or it does nothing in the
 	// only week it was asked about. So a hold's FromWeek is its week.
 	FromWeek int
+	// ToWeek is the last week this constraint judges, INCLUSIVE; 0 is open. An
+	// ask lasts the plan week it was said for, so a hold ends with its week.
+	ToWeek int
+}
+
+// InForce says the constraint judges week. An unknown week (0) fails closed:
+// every constraint counts.
+func (c Constraint) InForce(week int) bool {
+	return week <= 0 || (c.FromWeek <= week && (c.ToWeek == 0 || week <= c.ToWeek))
 }
 
 // Levels, named so a typo is a compile error rather than a check that silently

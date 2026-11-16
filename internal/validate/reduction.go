@@ -2,7 +2,6 @@ package validate
 
 import (
 	"fmt"
-	"strings"
 
 	"workouter-api/internal/model"
 )
@@ -14,11 +13,13 @@ import (
 // that: "every way a person avoids work reads as missing data, and missing data
 // must not read as reduce".
 //
-// A reduction is legitimate for four reasons and they are all visible here: a
+// A reduction is legitimate for three reasons, and a return and they are all visible here: a
 // constraint covering the movement (`light` asks for lighter, and that is the
-// whole point of it), pain on the last exposure, a last exposure logged as
-// hard or not completed, or a lighter week, which lowers loads by definition.
-// Anything else is the ratchet.
+// whole point of it), two exposures in a row logged as hard or not completed
+// with no pain, or a lighter week, which lowers loads by definition. Pain
+// holds a load and never lowers it; a movement back after a week or more out
+// for pain returns at its last load without pain, which may be below the one
+// that hurt. Anything else is the ratchet.
 //
 // A lighter SECOND slot is not a reduction when another slot of the same
 // movement in the week still carries the load: that is a heavy day and a light
@@ -33,7 +34,7 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 
 	covered := map[string]bool{}
 	for _, c := range f.Constraints {
-		if week > 0 && c.FromWeek > week {
+		if !c.InForce(week) {
 			continue
 		}
 		if c.Level != LevelLight && c.Level != LevelBlock {
@@ -67,15 +68,31 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 				continue
 			}
 			last, known := f.LastCarried[e.PatternID]
-			if !known || last.Pain || last.Incomplete || strings.EqualFold(last.Difficulty, "hard") {
-				continue
-			}
-			if !comparable(e, last, f) {
+			if !known || !comparable(e, last, f) {
 				continue
 			}
 			now, ok1 := effective(*e.TargetWeightKg, e.Implement, e.PatternID, f)
 			was, ok2 := effective(last.LoadKg, last.Implement, e.PatternID, f)
 			if !ok1 || !ok2 || now >= was-1e-9 || heaviest[e.PatternID] >= was-1e-9 {
+				continue
+			}
+			if last.ReturnKg > 0 {
+				if back, ok := effective(last.ReturnKg, last.Implement, e.PatternID, f); ok && now >= back-1e-9 {
+					// Back from pain at its last load without pain.
+					continue
+				}
+			}
+			if last.MayLower() {
+				// Allowed, but one step down at most.
+				at := fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1)
+				if im, name := resolveImplement(e.Implement, e.PatternID, f); name != "" && f.MaxSteps > 0 {
+					if n := im.Steps(*e.TargetWeightKg, last.LoadKg); n > f.MaxSteps {
+						add(Error, "reduction", at,
+							"%s %s -> %s drops %d steps on the %s ladder; two bad sessions in a row allow one step down. "+
+								"Set targetWeightKg to %s, one step below the last %s",
+							e.PatternID, kg(last.LoadKg), kg(*e.TargetWeightKg), n, name, kg(im.Below(last.LoadKg)), kg(last.LoadKg))
+					}
+				}
 				continue
 			}
 			// The model wrote assist numbers, so it is told assist numbers: the
@@ -88,7 +105,8 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 				fix = "or less (on an assist stack less assist is heavier)"
 			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s %s %s with nothing asking for it; the last exposure reported no pain, was not hard, and was completed. "+
+				"%s %s %s with nothing asking for it: one bad session or pain holds the load, and only two sessions in a row "+
+					"that were hard or not completed, with no pain, may come down one step. "+
 					"Set targetWeightKg to %s %s; to ease off without a reason, hold the load and lower the reps",
 				e.PatternID, verb, moved, kg(last.LoadKg), fix)
 		}

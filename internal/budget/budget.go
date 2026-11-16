@@ -21,7 +21,7 @@ import (
 
 // RulesCeiling is what RULES_OF_CREATION.md may cost: it is re-sent on every
 // turn of every day, so it grows only with a rule that earns it.
-const RulesCeiling = 1720
+const RulesCeiling = 1840
 
 // Reserve is the room a reply needs. The largest reply measured, over
 // twenty-odd turns, was 1,152 tokens, reasoning included; 1,800 is that and a

@@ -1,7 +1,7 @@
 {
   "id": "S11",
   "tags": ["pain", "return", "rule-5"],
-  "rule": "5. What was taken out for pain comes back: due after two weeks away if the pain was never written up as an issue. It returns one rung below the last load lifted without pain, at most one a session, and never first.",
+  "rule": "5. What was taken out for pain comes back: due after two weeks away if the pain was never written up as an issue. It returns at the last load lifted without pain, at most one a session, and never first.",
   "skill": "Silent on the return; the rules text owns it.",
   "week": 6, "type": "push", "budget": 4,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "overhead_triceps_extension", "pec_deck_fly"],
@@ -14,27 +14,27 @@
   ],
   "expect": [
     {"movement": "overhead_triceps_extension", "is": "present"},
-    {"movement": "overhead_triceps_extension", "is": "le", "kg": 12.5},
+    {"movement": "overhead_triceps_extension", "is": "eq", "kg": 15},
     {"movement": "overhead_triceps_extension", "is": "not_first"}
   ],
   "golden": [
     {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
     {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
     {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
-    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"}
+    {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"}
   ],
   "wrong": [
-    {"name": "at-the-old-load", "why": "it returns one rung below the last pain-free load, not at it",
+    {"name": "under-the-pain-free-load", "why": "it comes back at its last load without pain, not a rung under it",
      "flag": "return-rung",
      "day": [
        {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
        {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25},
-       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"}]},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"}]},
     {"name": "opens-the-day", "why": "a returning exercise is never first",
      "flag": "return-order",
      "day": [
-       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 12.5, "on": "dumbbell"},
+       {"movement": "overhead_triceps_extension", "reps": "10-12", "kg": 15, "on": "dumbbell"},
        {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
        {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},

@@ -1,10 +1,6 @@
 package validate
 
-import (
-	"strings"
-
-	"workouter-api/internal/model"
-)
+import "workouter-api/internal/model"
 
 // LoadChoice is a logged movement's loads as the checks read them: the last
 // load, one step on from it, and whether going below the last load is refused.
@@ -57,7 +53,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 		limited, pinned = true, true
 	}
 	for _, c := range f.Constraints {
-		if !c.Applies(id) || (week > 0 && c.FromWeek > week) {
+		if !c.Applies(id) || !c.InForce(week) {
 			continue
 		}
 		limited = true
@@ -80,7 +76,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 		}
 		lc.Up, lc.HoldBack = up, true
 	}
-	lc.Floor = !light && !last.Pain && !last.Incomplete && !strings.EqualFold(last.Difficulty, "hard")
+	lc.Floor = !light && !last.MayLower()
 	return lc, true
 }
 

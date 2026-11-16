@@ -145,6 +145,9 @@ type Parked struct {
 	WeeksAway  int
 	// Note is what the user wrote that week, which says what hurt.
 	Note string
+	// PainFreeKg is the last load carried with no pain, which it comes back at;
+	// 0 when the history shows none.
+	PainFreeKg float64
 }
 
 // OutForPain is the evidence for the return rule.
@@ -174,6 +177,12 @@ func OutForPain(hist map[string][]store.Digest, plans map[int]model.Plan, target
 		}
 		if !since {
 			p := Parked{MovementID: id, LastWeek: last, WeeksAway: targetWeek - last - 1}
+			for i := len(rows) - 1; i >= 0; i-- {
+				if !rows[i].PainFlag && rows[i].CarriedLoadKg != nil {
+					p.PainFreeKg = *rows[i].CarriedLoadKg
+					break
+				}
+			}
 			if n := rows[len(rows)-1].Note; n != nil {
 				p.Note = note.Clean(*n, 100)
 			}
@@ -197,6 +206,12 @@ func OutForPainText(parked []Parked) string {
 			s = ""
 		}
 		fmt.Fprintf(&b, "%s: last done w%d, away %d week%s", p.MovementID, p.LastWeek, p.WeeksAway, s)
+		// The load it comes back at, for one actually out; one done last week holds.
+		if p.WeeksAway >= 1 && p.PainFreeKg > 0 {
+			fmt.Fprintf(&b, ", last without pain %skg", trimFloat(p.PainFreeKg))
+		} else if p.WeeksAway >= 1 {
+			b.WriteString(", never without pain")
+		}
 		if p.Note != "" {
 			fmt.Fprintf(&b, `, note %s`, note.Quoted(p.Note))
 		}
