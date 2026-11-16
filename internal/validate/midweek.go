@@ -25,6 +25,8 @@ func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 		day  int
 		load float64
 		slot int
+		// raw is the number as written, which differs from load on an assist stack.
+		raw float64
 	}
 	first := map[string]seen{}
 	// Day order, not slice order: a reply may list day 6 before day 3.
@@ -46,13 +48,20 @@ func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
 			}
 			prev, ok := first[e.PatternID]
 			if !ok {
-				first[e.PatternID] = seen{d.DayNumber, w, ei + 1}
+				first[e.PatternID] = seen{d.DayNumber, w, ei + 1, *e.TargetWeightKg}
 				continue
 			}
 			if w > prev.load+1e-9 {
-				add(Error, "mid-week-rise", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-					"%s is %s here and %s on day %d; a load rises between weeks, not inside one",
-					e.PatternID, kg(w), kg(prev.load), prev.day)
+				at := fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1)
+				if onAssistStack(e.Implement, e.PatternID, f) {
+					add(Error, "mid-week-rise", at,
+						"%s is %s of assist here and %s of assist on day %d; less assist is a rise, and a load rises between weeks, not inside one",
+						e.PatternID, kg(*e.TargetWeightKg), kg(prev.raw), prev.day)
+				} else {
+					add(Error, "mid-week-rise", at,
+						"%s is %s here and %s on day %d; a load rises between weeks, not inside one",
+						e.PatternID, kg(w), kg(prev.load), prev.day)
+				}
 			}
 		}
 	}

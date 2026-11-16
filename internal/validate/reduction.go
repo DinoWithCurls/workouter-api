@@ -78,10 +78,19 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 			if !ok1 || !ok2 || now >= was-1e-9 || heaviest[e.PatternID] >= was-1e-9 {
 				continue
 			}
+			// The model wrote assist numbers, so it is told assist numbers: the
+			// effective loads above decide the refusal, but "or more" against
+			// them is backwards on a machine where more assist is lighter.
+			verb, moved := "drops", fmt.Sprintf("%s -> %s", kg(was), kg(now))
+			fix := "or more"
+			if onAssistStack(e.Implement, e.PatternID, f) {
+				verb, moved = "goes", fmt.Sprintf("%s -> %s of assist, a lighter load,", kg(last.LoadKg), kg(*e.TargetWeightKg))
+				fix = "or less (on an assist stack less assist is heavier)"
+			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
-				"%s drops %s -> %s with nothing asking for it; the last exposure reported no pain, was not hard, and was completed. "+
-					"Set targetWeightKg to %s or more; to ease off without a reason, hold the load and lower the reps",
-				e.PatternID, kg(was), kg(now), kg(last.LoadKg))
+				"%s %s %s with nothing asking for it; the last exposure reported no pain, was not hard, and was completed. "+
+					"Set targetWeightKg to %s %s; to ease off without a reason, hold the load and lower the reps",
+				e.PatternID, verb, moved, kg(last.LoadKg), fix)
 		}
 	}
 	return out
