@@ -1,0 +1,10 @@
+[Unit]
+Description=Dump the workouter database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+# Optional: WORKOUTER_BACKUP_REMOTE, an rclone remote:path for the copy off the VM.
+EnvironmentFile=-/etc/workouter-backup.env
+ExecStart=/opt/workouter-api/backup.sh

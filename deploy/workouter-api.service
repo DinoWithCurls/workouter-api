@@ -1,0 +1,31 @@
+[Unit]
+Description=workouter API
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+User=workouter
+Group=workouter
+WorkingDirectory=/opt/workouter-api
+EnvironmentFile=/etc/workouter-api.env
+# Loopback only: Tailscale Funnel on this machine is the one way in, and it
+# forwards the caller's address in X-Forwarded-For.
+ExecStart=/opt/workouter-api/server -addr 127.0.0.1:8080 -trust-forwarded -rules /opt/workouter-api/RULES_OF_CREATION.md
+Restart=on-failure
+RestartSec=5
+
+# The server writes nothing to disk, so the disk is read-only to it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

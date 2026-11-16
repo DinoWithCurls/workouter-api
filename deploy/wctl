@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs one of the API's tools exactly as the service runs: as the workouter user,
+# with /etc/workouter-api.env, from /opt/workouter-api.
+#
+#   sudo wctl token -list
+#   sudo wctl token -revoke phone-1a2b3c4d
+#   sudo wctl token -restore phone-1a2b3c4d
+#   sudo wctl dbmigrate -status
+set -eu
+tool=${1:-}
+case $tool in
+  token | dbmigrate) shift ;;
+  *) echo "usage: sudo wctl token|dbmigrate [flags]" >&2; exit 2 ;;
+esac
+exec systemd-run --quiet --pipe --wait --collect \
+  -p User=workouter -p EnvironmentFile=/etc/workouter-api.env -p WorkingDirectory=/opt/workouter-api \
+  "/opt/workouter-api/$tool" "$@"
