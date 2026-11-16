@@ -29,6 +29,9 @@ func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 		{"week 5", 5, []string{"shoulder", "elbow"}, []string{"hold-all", "knee"}},
 		{"week 6", 6, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
 		{"week 7", 7, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
+		// An ask lasts the plan week it was said for.
+		{"week 8", 8, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
+		{"week 9", 9, []string{"shoulder", "knee", "elbow"}, []string{"hold-all"}},
 		{"no week given", 0, []string{"shoulder", "knee", "elbow", "hold-all"}, nil},
 	}
 	for _, c := range cases {
@@ -125,5 +128,57 @@ func TestAFirstRunProfileReads(t *testing.T) {
 	}
 	if ex, err := ExcludedMovements(raw); err != nil || len(ex) != 0 {
 		t.Errorf("ExcludedMovements = %v, err %v; want none, nil", ex, err)
+	}
+}
+
+// A hold gates the plan week it was said for and no later one, in the facts the
+// prompt carries and in the constraints the gate reads; an issue goes on.
+func TestAHoldEndsWithItsWeekInTheConstraints(t *testing.T) {
+	c := &Context{
+		lib: model.Library{Patterns: []model.Pattern{{ID: "leg_press", LoadPatterns: []string{"deep_knee_flexion"}}}},
+		holds: []hold{
+			{ID: "hold-all", Level: "hold", Scope: "everything", Week: 7},
+			{ID: "no-week", Level: "hold", Scope: "everything"},
+		},
+		issues: []openIssue{{ID: "knee", Week: 5, Level: "hold", LoadPatterns: []string{"deep_knee_flexion"}}},
+	}
+	for _, w := range []struct {
+		week int
+		hold bool
+	}{{7, true}, {8, false}, {9, false}} {
+		c.target = w.week
+		got := c.constraintText(nil)
+		if has := strings.Contains(got, "- hold-all:"); has != w.hold {
+			t.Errorf("week %d: hold in constraint text = %v, want %v:\n%s", w.week, has, w.hold, got)
+		}
+		if !strings.Contains(got, "- knee:") {
+			t.Errorf("week %d: want the knee issue in:\n%s", w.week, got)
+		}
+		for _, cs := range c.Constraints() {
+			if cs.ID == "hold-all" && (cs.FromWeek != 7 || cs.ToWeek != 7) {
+				t.Errorf("hold covers weeks %d-%d, want 7-7", cs.FromWeek, cs.ToWeek)
+			}
+			if cs.ID == "no-week" {
+				t.Errorf("a hold with no week is a constraint: %+v", cs)
+			}
+		}
+	}
+}
+
+// The app is told why a load is held only while the limit is in force.
+func TestLimitsDropAHoldAfterItsWeek(t *testing.T) {
+	c := &Context{
+		lib:    model.Library{Patterns: []model.Pattern{{ID: "leg_press", LoadPatterns: []string{"deep_knee_flexion"}}}},
+		holds:  []hold{{ID: "hold-all", Level: "hold", Scope: "everything", Week: 7}},
+		issues: []openIssue{{ID: "knee", Week: 5, Level: "hold", LoadPatterns: []string{"deep_knee_flexion"}}},
+	}
+	for _, w := range []struct {
+		week int
+		want int
+	}{{7, 2}, {8, 1}} {
+		c.target = w.week
+		if got := c.Limits("leg_press"); len(got) != w.want {
+			t.Errorf("week %d: %d limits, want %d: %+v", w.week, len(got), w.want, got)
+		}
 	}
 }

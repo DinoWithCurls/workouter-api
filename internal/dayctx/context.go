@@ -243,7 +243,7 @@ func (c *Context) outForPain(hist map[string][]store.Digest, ids map[string]bool
 func (c *Context) constraintText(ids map[string]bool) string {
 	var lines []string
 	for _, cs := range c.Constraints() {
-		if c.target > 0 && cs.FromWeek > c.target {
+		if !cs.InForce(c.target) {
 			continue
 		}
 		verb := map[string]string{
@@ -463,6 +463,13 @@ func (c *Context) Facts() validate.Facts {
 	}
 	f.Constraints = c.Constraints()
 	f.LastCarried = c.lastCarried()
+	// Out for pain a week or more: it may come back at its last load without pain.
+	for _, p := range c.outForPain(c.hist, nil) {
+		if lc, ok := f.LastCarried[p.MovementID]; ok && p.WeeksAway >= 1 && p.PainFreeKg > 0 {
+			lc.ReturnKg = p.PainFreeKg
+			f.LastCarried[p.MovementID] = lc
+		}
+	}
 	f.LastSets = c.lastSets()
 	f.MaxSteps = MaxSteps
 	f.BodyweightKg = c.bodyweight
@@ -507,12 +514,11 @@ func (c *Context) Constraints() []validate.Constraint {
 	var out []validate.Constraint
 	for _, h := range c.holds {
 		lv := strings.ToLower(strings.TrimSpace(h.Level))
-		if lv == "" {
+		if lv == "" || h.Week <= 0 {
 			continue
 		}
-		// A hold applies from the week it was set, inclusive: it was said about
-		// that week.
-		cs := validate.Constraint{ID: h.ID, Level: lv, FromWeek: h.Week}
+		// A hold is for the plan week it was said for, and ends with it.
+		cs := validate.Constraint{ID: h.ID, Level: lv, FromWeek: h.Week, ToWeek: h.Week}
 		if strings.EqualFold(h.Scope, "everything") {
 			cs.All = true
 		} else {
@@ -562,6 +568,14 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 				}
 				if rows[i].Difficulty != nil {
 					c.Difficulty = *rows[i].Difficulty
+				}
+				if i > 0 {
+					p := rows[i-1]
+					diff := ""
+					if p.Difficulty != nil {
+						diff = *p.Difficulty
+					}
+					c.PrevUnderperformed = validate.Underperformed(p.PainFlag, p.Incomplete, diff)
 				}
 				// Usually null, because the app does not send it. An unknown
 				// ladder means the comparison is skipped, not assumed.

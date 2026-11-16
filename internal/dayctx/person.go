@@ -144,7 +144,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	// the day type, where they cost a fraction of what they cost here.
 	holds := p.Holds[:0]
 	for _, h := range p.Holds {
-		if targetWeek <= 0 || h.Week <= targetWeek {
+		if targetWeek <= 0 || h.Week == targetWeek {
 			holds = append(holds, h)
 		}
 	}

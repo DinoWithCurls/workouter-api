@@ -18,8 +18,8 @@ func hintFixture() *Context {
 	c.hist = map[string][]store.Digest{
 		// At the top of its range: the step is earned.
 		"seated_chest_press": {{Week: 4, Day: &day, CarriedLoadKg: kg(20), Reps: []int{10, 10, 10}, PrescribedReps: target("8-10"), Exposures: 1}},
-		// Short of the top, and hard: a step is on offer, not earned, and a drop is allowed.
-		"pec_deck_fly": {{Week: 4, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}},
+		// Short of the top, and hard two weeks in a row: a step is on offer, not earned, and a drop is allowed.
+		"pec_deck_fly": {{Week: 3, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}, {Week: 4, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}},
 	}
 	return c
 }
@@ -86,5 +86,56 @@ func TestHintHasNoEntryWhereTheLoadsLineHasNone(t *testing.T) {
 		if strings.Contains(loadsLine(got), id+" ") {
 			t.Errorf("LOADS line has %q, which Hint refuses:\n%s", id, loadsLine(got))
 		}
+	}
+}
+
+// "(may go lower)" and the gate's floor follow the last two sessions: only two
+// in a row that were hard or not completed, with no pain, lift the floor.
+func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
+	kg := func(x float64) *float64 { return &x }
+	hard := func(s string) *string { return &s }
+	day := 1
+	row := func(week int, mod func(*store.Digest)) store.Digest {
+		d := store.Digest{Week: week, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: hard("8-10"), Exposures: 1}
+		mod(&d)
+		return d
+	}
+	clean := func(*store.Digest) {}
+	hardRow := func(d *store.Digest) { d.Difficulty = hard("hard") }
+	incomplete := func(d *store.Digest) { d.Incomplete = true }
+	pain := func(d *store.Digest) { d.PainFlag = true; d.Difficulty = hard("hard") }
+	for _, c := range []struct {
+		name        string
+		prev, last  func(*store.Digest)
+		mayGoLower  bool
+		underBefore bool
+	}{
+		{"hard once", clean, hardRow, false, false},
+		{"incomplete once", clean, incomplete, false, false},
+		{"pain and hard once", clean, pain, false, false},
+		{"hard, then clean", hardRow, clean, false, true},
+		{"hard twice", hardRow, hardRow, true, true},
+		{"hard then incomplete", hardRow, incomplete, true, true},
+		{"pain, then hard", pain, hardRow, false, false},
+		{"hard twice, pain on the last", hardRow, pain, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := hintFixture()
+			ctx.hist["pec_deck_fly"] = []store.Digest{row(3, c.prev), row(4, c.last)}
+			if got := ctx.lastCarried()["pec_deck_fly"].PrevUnderperformed; got != c.underBefore {
+				t.Errorf("PrevUnderperformed = %v, want %v", got, c.underBefore)
+			}
+			h, _ := ctx.Hint("pec_deck_fly")
+			if h.Floor == c.mayGoLower {
+				t.Errorf("Hint floor = %v, want %v", h.Floor, !c.mayGoLower)
+			}
+			got, err := ctx.DayContext(1, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if has := strings.Contains(loadsLine(got), "(may go lower)"); has != c.mayGoLower {
+				t.Errorf("LOADS line has (may go lower) = %v, want %v:\n%s", has, c.mayGoLower, loadsLine(got))
+			}
+		})
 	}
 }

@@ -577,6 +577,17 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 	// A hammer_curl at 7.5kg, 10/4, "couldn't complete" -- which the difficulty
 	// channel cannot hold, so it arrives with no difficulty at all.
 	incomplete.Incomplete = true
+	hardTwice, incompleteTwice, hardThenIncomplete := hard, incomplete, hard
+	hardTwice.PrevUnderperformed = true
+	incompleteTwice.PrevUnderperformed = true
+	hardThenIncomplete.PrevUnderperformed = true
+	hardThenIncomplete.Incomplete = true
+	painNow, painBefore := hardTwice, hardTwice
+	painNow.Pain = true                   // hard twice, but the last had pain
+	painBefore.PrevUnderperformed = false // pain before: it was not an underperformance
+	// Out for pain: it hurt at 30 and was last fine at 20.
+	returning := pain
+	returning.ReturnKg = 20
 	light := []Constraint{{
 		ID: "knee", Level: LevelLight, FromWeek: 6,
 		Movements: map[string]bool{"lat_pulldown": true},
@@ -589,17 +600,27 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 		want int
 	}{
 		{"an unexplained drop", last, nil, 25, 1},
-		// The four things that justify a drop, each on its own.
-		{"a drop after pain", pain, nil, 25, 0},
-		{"a drop after a hard session", hard, nil, 25, 0},
-		{"a drop after a session that could not be completed", incomplete, nil, 25, 0},
+		// What justifies a drop: two bad sessions in a row without pain, one
+		// step; or a `light` constraint. One bad session or pain holds.
+		{"a drop after pain", pain, nil, 25, 1},
+		{"a drop after a hard session", hard, nil, 25, 1},
+		{"a drop after a session that could not be completed", incomplete, nil, 25, 1},
+		{"a drop after hard twice, one step", hardTwice, nil, 25, 0},
+		{"a drop after incomplete twice, one step", incompleteTwice, nil, 25, 0},
+		{"a drop after hard then incomplete, one step", hardThenIncomplete, nil, 25, 0},
+		{"a drop after hard twice, two steps", hardTwice, nil, 20, 1},
+		{"a drop after hard twice and pain on the last", painNow, nil, 25, 1},
+		{"a drop after pain and then hard", painBefore, nil, 25, 1},
 		{"a drop a `light` constraint asked for", last, light, 25, 0},
+		// Back from pain at its last load without pain, though the one that hurt was heavier.
+		{"a return at the last load without pain", returning, nil, 20, 0},
+		{"a return under the last load without pain", returning, nil, 15, 1},
 		// Holding is not dropping.
 		{"holding the load", last, nil, 30, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := gym()
-			f.HeldAt = nil
+			f.HeldAt, f.MaxSteps = nil, 1
 			f.LastCarried = map[string]Carried{"lat_pulldown": c.last}
 			f.Constraints = c.cs
 			e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(c.load), Implement: "pin_stack"}
@@ -833,7 +854,8 @@ func TestAReductionOnAnAssistStackNamesTheMachinesNumbersAndDirection(t *testing
 		}
 	}
 	for _, want := range []string{
-		"assisted_pullup goes 40kg -> 50kg of assist, a lighter load, with nothing asking for it;",
+		"assisted_pullup goes 40kg -> 50kg of assist, a lighter load, with nothing asking for it: one bad session or pain holds the load",
+		"two sessions in a row that were hard or not completed, with no pain, may come down one step.",
 		"Set targetWeightKg to 40kg or less (on an assist stack less assist is heavier);",
 	} {
 		if !strings.Contains(msg, want) {
@@ -843,6 +865,28 @@ func TestAReductionOnAnAssistStackNamesTheMachinesNumbersAndDirection(t *testing
 	for _, bad := range []string{"or more", "drops", "50kg -> 40kg", "30kg", "60kg"} {
 		if strings.Contains(msg, bad) {
 			t.Errorf("reduction message carries %q, an effective number or the wrong direction: %q", bad, msg)
+		}
+	}
+}
+
+// Two bad sessions in a row allow one step down on an assist stack too, where
+// down is more assist.
+func TestAReductionAfterTwoBadSessionsIsOneStepOnAnAssistStack(t *testing.T) {
+	f := gym()
+	f.HeldAt, f.BodyweightKg, f.MaxSteps = nil, 90, 1
+	f.Movements["assisted_pullup"] = true
+	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
+	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.LastCarried = map[string]Carried{"assisted_pullup": {
+		LoadKg: 40, Implement: "assist_stack", Difficulty: "hard", PrevUnderperformed: true,
+	}}
+	for _, c := range []struct {
+		assist float64
+		want   int
+	}{{45, 0}, {50, 1}} {
+		p := slot(5, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
+		if got := count(Plan(p, 5, f), "reduction"); got != c.want {
+			t.Errorf("40 -> %v of assist: %d reduction findings, want %d", c.assist, got, c.want)
 		}
 	}
 }

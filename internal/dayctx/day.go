@@ -715,7 +715,7 @@ func (c *Context) Implements(patternID string) []string { return c.gym.Movements
 func (c *Context) Limits(patternID string) []validate.Constraint {
 	var out []validate.Constraint
 	for _, cs := range c.Constraints() {
-		if cs.Level != validate.LevelBlock && cs.FromWeek <= c.target && cs.Applies(patternID) {
+		if cs.Level != validate.LevelBlock && cs.InForce(c.target) && cs.Applies(patternID) {
 			out = append(out, cs)
 		}
 	}

@@ -9,6 +9,13 @@ refused, the findings say what would pass. Do not guess a fact a tool can give.
 
 The facts are in the first message. This is the judgment.
 
+## Who wins
+
+When two things conflict, the higher wins: 1. what the person asked for, for the
+plan week it was said for (it ends with that week unless said again); 2. pain;
+3. the limits the day states (loads, swaps, new movements), which `submit_day`
+enforces; 4. the rules below.
+
 ## Progression
 
 The log steers progression and must never be able to ratchet them downward. Every
@@ -39,7 +46,7 @@ the reps), never let its absence block one.
 
 **4. One bad session moves nothing; two in a row moves it.** A single collapse in
 reps is noise — sleep, a bad day — and a session marked `later` is not a bad one.
-Reduce a load only when the same movement underperforms in two consecutive exposures. Training a movement twice a
+Reduce a load one step only when the same movement underperforms, with no pain, in two consecutive exposures. Training a movement twice a
 week surfaces a real regression within a fortnight; it just has to prove itself first.
 
 **5. Pain overrides 1-4 immediately and does not wait for a second exposure.**
@@ -47,21 +54,22 @@ Pain arrives in the notes on the history lines, in the person's own words and ra
 at length. Read for meaning, not for keywords: "knee felt off on the last two" is a
 pain report.
 
-- Pain, and the reps fell short → drop that movement a rung, or give the slot a
-  gentler movement this week.
-- Pain, and the reps held → do not increase it. Hold, do not cut.
+- Pain, and the reps fell short → hold the load, or give the slot a gentler
+  movement this week.
+- Pain, and the reps held → do not increase it.
 - Reps fell short with no mention of pain → not an override. That is rule 4, and
   it waits for the second exposure.
 
-**An override is spent on a clean exposure.** Same movement, same or higher load,
-no pain, reps in range: resume normal progression. Without this one pain report
+**An override is spent on two clean sessions in a row at the movement's current
+load** (no pain, reps in range), not the load where it hurt: a load held lower can
+never get back there by holding. Without this one pain report
 parks a load forever, which is rule 1's ratchet arriving by another door.
 
 **What was taken out for pain comes back.** An exercise swapped out for pain never
 gets that clean exposure unless it is prescribed again. It is due back once no open
 issue covers that body part: at once if the issue has cleared, and after two weeks
 away if the pain was never written up as an issue. OUT FOR PAIN, in the task, lists
-the candidates, how long each has been away, and what its note said. It returns one rung below the last load they lifted without pain, or
+the candidates, how long each has been away, and what its note said. It returns at the last load lifted without pain, or
 on the lightest rung if the history shows none, at most one returning exercise a
 session, and never first. That session is its clean exposure. Pain again and it is
 out again, and the two weeks start over.
@@ -77,9 +85,10 @@ in the task names them; do not re-interpret it. Where it was observed is where t
 happened to report it, never the boundary of what it affects.
 
 **A load that came down is a FLOOR, not a slope.** It goes down for three reasons
-only: it went up faster than rule 1 allows, pain, or a real injury treated with
-surgery or medication. Each is a stop. From a floor the only directions are up or
-static — never lower without a new reason from that list.
+only: it went up faster than rule 1 allows, it underperformed twice in a row (rule 4), or a real injury treated with surgery or medication. Each is a stop.
+From a floor the only directions are up or static — never lower without a new
+reason from that list. Pain never lowers a load: it may be temporary, and a cut
+made for it becomes the floor.
 
 **A movement with no history gets a finding-load session.** The lightest sensible
 rung and a wide rep range, with a note saying the week is for finding the working

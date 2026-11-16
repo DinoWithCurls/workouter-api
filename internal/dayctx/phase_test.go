@@ -73,8 +73,8 @@ func TestALighterWeeksLoadsOfferNoStep(t *testing.T) {
 	day := 1
 	c.hist = map[string][]store.Digest{
 		"seated_chest_press": {{Week: 4, Day: &day, CarriedLoadKg: kg(20), Reps: []int{10, 10, 10}, PrescribedReps: target("8-10"), Exposures: 1}},
-		// Hard last time: a normal week may lower it.
-		"pec_deck_fly": {{Week: 4, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}},
+		// Hard two weeks in a row: a normal week may lower it.
+		"pec_deck_fly": {{Week: 3, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}, {Week: 4, Day: &day, CarriedLoadKg: kg(25), Reps: []int{8, 8, 8}, PrescribedReps: target("8-10"), Difficulty: target("hard"), Exposures: 1}},
 	}
 	c.lib.Patterns = append(c.lib.Patterns, model.Pattern{ID: "pec_deck_fly", Muscle: "chest"})
 	c.gym.Movements["pec_deck_fly"] = []string{"pin_stack"}

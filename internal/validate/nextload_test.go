@@ -15,7 +15,7 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	f.LastCarried = map[string]Carried{
 		"lat_pulldown":        {LoadKg: 30, TopKg: 35},
 		"incline_chest_press": {LoadKg: 7.5},
-		"assisted_pullup":     {LoadKg: 20, Difficulty: "hard"},
+		"assisted_pullup":     {LoadKg: 20, Difficulty: "hard", PrevUnderperformed: true},
 		"leg_press":           {LoadKg: 80},
 	}
 	for _, c := range []struct {
@@ -26,7 +26,7 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	}{
 		{"lat_pulldown", 40, "pin_stack", true},        // a step is counted from the week's top
 		{"incline_chest_press", 10, "dumbbell", true},  // unrecorded: the first implement
-		{"assisted_pullup", 15, "assist_stack", false}, // backwards, and hard may go lower
+		{"assisted_pullup", 15, "assist_stack", false}, // backwards, and two hard in a row may go lower
 		{"leg_press", 0, "plate_loaded", true},         // rule 4 holds it: no step
 	} {
 		t.Run(c.id, func(t *testing.T) {
@@ -45,6 +45,26 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	f.Constraints = []Constraint{{ID: "knee", Level: LevelLight, Movements: map[string]bool{"lat_pulldown": true}}}
 	if lc, _ := NextLoad("lat_pulldown", 6, f); lc.Up != 0 || lc.Floor {
 		t.Errorf("light: %+v, want no step and no floor", lc)
+	}
+	// One bad session, or pain, keeps the floor; two in a row without pain lifts it.
+	for _, c := range []struct {
+		name  string
+		carry Carried
+		floor bool
+	}{
+		{"one hard", Carried{LoadKg: 30, Difficulty: "hard"}, true},
+		{"one incomplete", Carried{LoadKg: 30, Incomplete: true}, true},
+		{"one pain", Carried{LoadKg: 30, Pain: true}, true},
+		{"hard then clean", Carried{LoadKg: 30, PrevUnderperformed: true}, true},
+		{"hard twice", Carried{LoadKg: 30, Difficulty: "hard", PrevUnderperformed: true}, false},
+		{"incomplete twice", Carried{LoadKg: 30, Incomplete: true, PrevUnderperformed: true}, false},
+		{"hard, then pain", Carried{LoadKg: 30, Difficulty: "hard", Pain: true, PrevUnderperformed: true}, true},
+	} {
+		g := gym()
+		g.LastCarried = map[string]Carried{"lat_pulldown": c.carry}
+		if lc, _ := NextLoad("lat_pulldown", 6, g); lc.Floor != c.floor {
+			t.Errorf("%s: floor %v, want %v", c.name, lc.Floor, c.floor)
+		}
 	}
 	f.Constraints[0].Level = LevelBlock
 	if _, ok := NextLoad("lat_pulldown", 6, f); ok {
