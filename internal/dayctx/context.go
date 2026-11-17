@@ -640,6 +640,11 @@ func (c *Context) lastCarried() map[string]validate.Carried {
 					}
 				}
 				c.HoldKg = held
+				c.Earned = earned(rows)
+				c.Reps = rows[i].Reps
+				if rows[i].PrescribedReps != nil {
+					c.RepTop, _ = validate.RepTop(*rows[i].PrescribedReps)
+				}
 				out[id] = c
 				break
 			}

@@ -219,6 +219,7 @@ func days(ds []model.PlanDay, week int, f Facts) []Finding {
 	out = append(out, midWeekIncreases(ds, f)...)
 	out = append(out, movementFrequency(ds)...)
 	out = append(out, stepSizes(ds, f)...)
+	out = append(out, unearnedSteps(ds, week, f)...)
 	out = append(out, reductions(ds, week, f)...)
 	out = append(out, repsLowered(ds, f)...)
 	out = append(out, firstLoads(ds, f)...)

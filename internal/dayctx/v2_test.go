@@ -110,12 +110,12 @@ func TestV2DropsNothing(t *testing.T) {
 			// an implement the history used, first; a session on an implement that is not the first
 			"incline_chest_press | chest | barbell (or dumbbell, pin_stack) | x3 | 8-10 | w4d1 7.5 10/9/8 moderate \"Shoulder started flaring up\" · w5d1 5@barbell 12/12/8 hard | 5 (shoulder-flare)\n",
 			// pain at away 0 stays where it was, tagged
-			"| 7.5, or 10 (pain last session: hold, or swap it, not counted)\n",
+			"| 7.5; 10 not earned (pain last session: hold, or swap it, not counted)\n",
 			"NEW, never trained (M5): dip (arms; assist_stack; a first session starts at 60 assist or more, below bodyweight 91), front_raise (shoulders; dumbbell, pin_stack), shrug (shoulders; dumbbell, barbell)\n",
 			"away 2 weeks, last pain-free 7.5 |", "away 1 week, last pain-free 10 |", "away 2 weeks, never without pain |",
 			// P4's return load leads the allowed load, as the gate takes it
-			"| return at 7.5 (P4); 10, or 12.5\n", "| return at 10 (P4); 12.5, or 15 earned\n",
-			"| return at 10 (P4, never without pain); 10, or 15\n",
+			"| return at 7.5 (P4); 10; 12.5 not earned\n", "| return at 10 (P4); 12.5, or 15 earned\n",
+			"| return at 10 (P4, never without pain); 10; 15 not earned\n",
 			"BLOCKED (do not prescribe; not a swap): cable_crossover (no-crossover), upright_row (neck-block)\n",
 			"EXCLUDED now (drop; not a swap): dumbbell_fly\n",
 			"Swaps left today: 2 (the week has used 0 of 2). 1 of KEEP may go without counting: this day holds 4.\n",
@@ -126,7 +126,7 @@ func TestV2DropsNothing(t *testing.T) {
 			"\"Was slightly difficult | on the last set\"",
 			// no load to step from, and an assist stack
 			"push_up | chest | bodyweight | 12-15 | w4d1 bw 15/12/10 moderate | -\n",
-			"| assist 37.5, or 30\n",
+			"| assist 37.5; 30 not earned\n",
 		},
 		"a lighter week": {
 			"LIGHTER WEEK (his choice)", "KEEP: last week's day 1, in its order\n", "| - | 12-15 |",
@@ -263,6 +263,7 @@ func TestCheckV2SeesWhatIsDropped(t *testing.T) {
 		{"the ASKED tag dropped", strings.Replace(text, "(ASKED; allowed back", "(allowed back", 1), nil, "ASKED"},
 		{"Up and Last swapped", strings.Replace(text, "| 20, or 25 earned\n", "| 25, or 20 earned\n", 1), nil, "rear_delt_fly"},
 		{"earned dropped", strings.Replace(text, "20, or 25 earned", "20, or 25", 1), nil, "earned"},
+		{"not earned said as an offer", strings.Replace(text, "pec_deck_fly | chest | pin_stack | 12-15 | w3d1 20 15/15/15 moderate · w5d4 25 12/12/10 hard later | 25; 30 not earned", "pec_deck_fly | chest | pin_stack | 12-15 | w3d1 20 15/15/15 moderate · w5d4 25 12/12/10 hard later | 25, or 30", 1), nil, "30"},
 		{"or lower dropped", strings.Replace(text, "| 5, or lower (light", "| 5 (light", 1), nil, "lower"},
 		{"the hold-back wording dropped", strings.Replace(text, "(ASKED; allowed back under the hold, not earned)", "(ASKED)", 1), nil, "allowed back"},
 		{"a session dropped", strings.Replace(text, "w4d1 15 15/15/15 easy (asked 10) · ", "", 1), nil, "rear_delt_fly"},

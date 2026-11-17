@@ -556,12 +556,16 @@ func (h Hint) text() (load, note string) {
 	}
 	s := assist + trimFloat(h.Last)
 	if h.Up > 0 {
-		s += ", or " + trimFloat(h.Up)
+		// "or" reads as an offer: only an earned step, or the way back under a
+		// hold, is one.
 		switch {
 		case h.HoldBack:
+			s += ", or " + trimFloat(h.Up)
 			note = "allowed back under the hold, not earned"
 		case h.Earned:
-			s += " earned"
+			s += ", or " + trimFloat(h.Up) + " earned"
+		default:
+			s += "; " + trimFloat(h.Up) + " not earned"
 		}
 	}
 	if !h.Floor {
