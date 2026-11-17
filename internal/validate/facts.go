@@ -120,6 +120,12 @@ type Carried struct {
 	// FewestReps is the fewest reps of any set in that last exposure, zeros
 	// ignored; 0 when it logged none.
 	FewestReps int
+	// Earned says the reps met rule 3's trigger: every set of the latest
+	// exposure reached the top of its range, or the one before did and some of
+	// the latest. Reps and RepTop are what it was read from, for the finding.
+	Earned bool
+	Reps   []int
+	RepTop int
 	// HoldKg is the heaviest load of the last two weeks that carried one, the
 	// older counted only when the latest was lifted under its prescription and
 	// on the same implement. It is what a hold's ceiling is: one session under

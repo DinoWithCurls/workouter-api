@@ -139,3 +139,31 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 		})
 	}
 }
+
+// The column offers a step with "or" only where it is earned; a step that is
+// on the ladder but not earned is named as not earned, and the carried facts
+// the gate warns from say the same as the hint.
+func TestHintColumnWordsTheStep(t *testing.T) {
+	ctx := hintFixture()
+	for _, c := range []struct {
+		id, want string
+	}{
+		{"seated_chest_press", "20, or 25 earned"},
+		{"pec_deck_fly", "25; 30 not earned, or lower"},
+	} {
+		h, ok := ctx.Hint(c.id)
+		if !ok {
+			t.Fatalf("Hint(%q) has no entry", c.id)
+		}
+		if got, _ := h.text(); got != c.want {
+			t.Errorf("%s column = %q, want %q", c.id, got, c.want)
+		}
+		if got := ctx.Facts().LastCarried[c.id]; got.Earned != h.Earned {
+			t.Errorf("%s: Facts say earned %v, the hint says %v", c.id, got.Earned, h.Earned)
+		}
+	}
+	lc := ctx.Facts().LastCarried["pec_deck_fly"]
+	if lc.RepTop != 10 || len(lc.Reps) != 3 || lc.Reps[0] != 8 {
+		t.Errorf("the reps behind the verdict: top %d reps %v, want 10 and 8/8/8", lc.RepTop, lc.Reps)
+	}
+}
