@@ -95,3 +95,12 @@ func TestNewMetaHashesTheRulesAndFailsSoftOutsideACheckout(t *testing.T) {
 		t.Errorf("different rules gave the same hash %s", m.RulesSHA256)
 	}
 }
+
+func TestAMetaWithoutAPromptReadsAsV1(t *testing.T) {
+	if got := (Meta{}).PromptVersion(); got != "v1" {
+		t.Errorf("an old run's prompt is %q, want v1", got)
+	}
+	if got := (Meta{Prompt: "v2"}).PromptVersion(); got != "v2" {
+		t.Errorf("a v2 run's prompt is %q, want v2", got)
+	}
+}

@@ -63,8 +63,12 @@ func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map
 // load read the wrong way is off by half or double. The justification after it
 // goes. An inverted ladder keeps its second sentence, which says so.
 func Ladders(gym model.GymProfile) string {
+	return "LOADING — every prescribed weight must land on a rung of the implement it uses\n" + ladderLines(gym)
+}
+
+// ladderLines is Ladders without its heading: one line per implement.
+func ladderLines(gym model.GymProfile) string {
 	var b strings.Builder
-	b.WriteString("LOADING — every prescribed weight must land on a rung of the implement it uses\n")
 	// Sorted, because a map range is not. A builder that asserts a token
 	// budget must produce the same bytes for the same inputs, or the number it
 	// asserts is one of several it might have produced.

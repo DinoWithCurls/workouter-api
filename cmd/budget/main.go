@@ -23,10 +23,23 @@ import (
 
 func main() {
 	week := flag.Int("week", 0, "week to measure; 0 is one past the last stored plan")
-	rulesPath := flag.String("rules", "RULES_OF_CREATION.md", "the rules document")
+	rulesPath := flag.String("rules", "RULES_OF_CREATION.md", "the rules document (under -prompt v2 the default is RULES_V2.md)")
+	promptFlag := flag.String("prompt", "v1", "how the day is shown: v1 or v2")
 	reserve := flag.Int("reserve", budget.Reserve, "tokens the reply needs, reasoning included")
 	flag.Parse()
-	ok, err := run(*week, *rulesPath, *reserve)
+	prompt, err := dayctx.PromptVersion(*promptFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "budget:", err)
+		os.Exit(2)
+	}
+	if prompt == dayctx.PromptV2 {
+		given := false
+		flag.Visit(func(f *flag.Flag) { given = given || f.Name == "rules" })
+		if !given {
+			*rulesPath = "RULES_V2.md"
+		}
+	}
+	ok, err := run(*week, *rulesPath, prompt, *reserve)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "budget:", err)
 		os.Exit(1)
@@ -36,7 +49,7 @@ func main() {
 	}
 }
 
-func run(week int, rulesPath string, reserve int) (bool, error) {
+func run(week int, rulesPath, prompt string, reserve int) (bool, error) {
 	ctx := context.Background()
 	conn, err := config.Connect(ctx)
 	if err != nil {
@@ -47,7 +60,7 @@ func run(week int, rulesPath string, reserve int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: store.New(conn)}, "default", week, reserve)
+	r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: store.New(conn), Prompt: prompt}, "default", week, reserve)
 	if err != nil {
 		return false, err
 	}

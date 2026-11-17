@@ -29,6 +29,10 @@ type Source struct {
 	// Profile, when set, is read in place of the stored one: a profile being
 	// checked before it is stored.
 	Profile []byte
+	// Prompt is how the day is shown to the agent: "" or "v1" is the original
+	// layout, "v2" the numbered rules, a static block and one line per
+	// movement. Any other value is an error from Load.
+	Prompt string
 }
 
 // History renders the digest: one line per movement, oldest exposure first.

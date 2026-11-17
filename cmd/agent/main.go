@@ -33,7 +33,9 @@ func main() {
 	var (
 		week   = flag.Int("week", 0, "week to plan")
 		days   = flag.String("days", "1", "days to plan, in order, comma-separated")
-		rules  = flag.String("rules", "RULES_OF_CREATION.md", "the rules document, sent whole as the system prompt")
+		rules  = flag.String("rules", "RULES_OF_CREATION.md", "the rules document, sent whole as the system prompt (under -prompt v2 the default is RULES_V2.md)")
+		prompt = flag.String("prompt", "v1", "how the day is shown: v1, or v2 (numbered rules, a static block, one line per movement)")
+		check  = flag.Bool("check", false, "with -dry -prompt v2: assert that nothing the facts hold is missing from each day, and print nothing dropped or each miss")
 		effort = flag.String("effort", "low", "reasoning_effort")
 		maxOut = flag.Int("max-out", 2500, "max_completion_tokens per turn; reasoning spends from it first")
 		turns  = flag.Int("turns", 6, "turns per day before giving up")
@@ -48,13 +50,27 @@ func main() {
 		fmt.Fprintf(os.Stderr, "agent: -phase %q: build or ease\n", *phase)
 		os.Exit(2)
 	}
-	if err := run(*week, *days, *rules, *effort, *maxOut, *turns, *budget, *prior, *phase, *sofar, *dry); err != nil {
+	pv, err := dayctx.PromptVersion(*prompt)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "agent:", err)
+		os.Exit(2)
+	}
+	given := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if pv == dayctx.PromptV2 && !given["rules"] {
+		*rules = "RULES_V2.md"
+	}
+	if *check && (!*dry || pv != dayctx.PromptV2) {
+		fmt.Fprintln(os.Stderr, "agent: -check needs -dry and -prompt v2")
+		os.Exit(2)
+	}
+	if err := run(*week, *days, *rules, pv, *effort, *maxOut, *turns, *budget, *prior, *phase, *sofar, *dry, *check); err != nil {
 		fmt.Fprintln(os.Stderr, "agent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int, prior, phase string, sofar, dry bool) error {
+func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, budget int, prior, phase string, sofar, dry, check bool) error {
 	if sofar && prior != "" {
 		return fmt.Errorf("-sofar and -decided both say what is decided: use one")
 	}
@@ -83,7 +99,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: store.New(conn)}.Load(ctx, personID, week)
+	c, err := dayctx.Source{Rules: rules, DB: store.New(conn), Prompt: prompt}.Load(ctx, personID, week)
 	if err != nil {
 		return err
 	}
@@ -155,7 +171,16 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		fmt.Printf("%d days so far (%d trained)\n", len(decided), trained)
 	}
 	if dry {
-		fmt.Printf("system prompt (rules): %d tokens\n", tokens.Count(c.Rules()))
+		if prompt == dayctx.PromptV2 {
+			r := tokens.Count(c.Rules())
+			s := tokens.Count(c.StaticBlock())
+			fmt.Printf("system prompt: %d tokens (rules %d, static %d)\n", tokens.Count(c.System()), r, s)
+			if check {
+				return checkWeek(c, days, decided)
+			}
+		} else {
+			fmt.Printf("system prompt (rules): %d tokens\n", tokens.Count(c.Rules()))
+		}
 		for _, d := range days {
 			mv, im := c.Candidates(d)
 			s, err := c.DayContext(d, decided)
@@ -184,7 +209,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		fmt.Printf("day %d accepted in %d turns, %d tokens: %s\n", d, len(got.Turns), got.Tokens(), js)
 	}
 	meta := agent.NewMeta("agent", rules, config.DatabaseName(url))
-	meta.Week, meta.Days, meta.Phase, meta.Effort = week, days, c.Phase(), effort
+	meta.Week, meta.Days, meta.Phase, meta.Effort, meta.Prompt = week, days, c.Phase(), effort, prompt
 	meta.Cap, meta.MaxOut, meta.MaxTurns = budget, maxOut, turns
 	name := filepath.Join("runs", fmt.Sprintf("%s-agent-w%d-d%s.json", stamp, week, strings.ReplaceAll(dayList, ",", "-")))
 	if err := agent.WriteRun(name, agent.Run{Meta: meta, Days: out}); err != nil {
@@ -217,4 +242,25 @@ func weekDocs(ctx context.Context, db *store.DB, week int) (model.Plan, *model.L
 		return plan, nil, fmt.Errorf("week %d log: %w", week, err)
 	}
 	return plan, &log, nil
+}
+
+// checkWeek is -check: for each day, the nothing-dropped assertions on the
+// store's own data, and a warning for any "rule N" in the person block, which
+// is his data and is not edited here.
+func checkWeek(c *dayctx.Context, days []int, decided []model.PlanDay) error {
+	misses := 0
+	for _, d := range days {
+		for _, m := range c.CheckV2(d, decided) {
+			fmt.Printf("day %d: %s\n", d, m)
+			misses++
+		}
+	}
+	for _, w := range c.RuleTextWarnings() {
+		fmt.Println("warning:", w)
+	}
+	if misses > 0 {
+		return fmt.Errorf("week %d: %d facts dropped", c.Target(), misses)
+	}
+	fmt.Printf("week %d: nothing dropped (%d days)\n", c.Target(), len(days))
+	return nil
 }

@@ -23,6 +23,10 @@ import (
 // turn of every day, so it grows only with a rule that earns it.
 const RulesCeiling = 1840
 
+// RulesCeilingV2 is what RULES_V2.md may cost under prompt v2. It measured 1,010
+// tokens when it was written, against v1's 1,837.
+const RulesCeilingV2 = 1020
+
 // Reserve is the room a reply needs. The largest reply measured, over
 // twenty-odd turns, was 1,152 tokens, reasoning included; 1,800 is that and a
 // margin. Below the agent's own floor of 800 a turn is not sent at all.
@@ -41,7 +45,10 @@ type Report struct {
 	Week    int
 	Rules   int
 	Reserve int
-	Days    []Day
+	// Prompt is "v1" or "v2". Under v2 the rules are held to RulesCeilingV2 and
+	// the first turn is counted with the system message's static block.
+	Prompt string
+	Days   []Day
 }
 
 // OK is every day leaving the reserve, and the rules under their ceiling.
@@ -49,8 +56,8 @@ func (r Report) OK() bool { return r.Problem() == "" }
 
 // Problem is the first thing over, in words, or "".
 func (r Report) Problem() string {
-	if r.Rules > RulesCeiling {
-		return fmt.Sprintf("the rules cost %d tokens, %d over their ceiling", r.Rules, r.Rules-RulesCeiling)
+	if r.Rules > r.ceiling() {
+		return fmt.Sprintf("the rules cost %d tokens, %d over their ceiling", r.Rules, r.Rules-r.ceiling())
 	}
 	for _, d := range r.Days {
 		if d.Left < r.Reserve {
@@ -60,11 +67,19 @@ func (r Report) Problem() string {
 	return ""
 }
 
+// ceiling is what the rules may cost under the report's prompt.
+func (r Report) ceiling() int {
+	if r.Prompt == dayctx.PromptV2 {
+		return RulesCeilingV2
+	}
+	return RulesCeiling
+}
+
 func (r Report) String() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "week %d; rules %d tokens (ceiling %d); reply reserve %d; gate 8000\n", r.Week, r.Rules, RulesCeiling, r.Reserve)
-	if r.Rules > RulesCeiling {
-		fmt.Fprintf(&b, "  RULES OVER by %d\n", r.Rules-RulesCeiling)
+	fmt.Fprintf(&b, "week %d; rules %d tokens (ceiling %d); reply reserve %d; gate 8000\n", r.Week, r.Rules, r.ceiling(), r.Reserve)
+	if r.Rules > r.ceiling() {
+		fmt.Fprintf(&b, "  RULES OVER by %d\n", r.Rules-r.ceiling())
 	}
 	fmt.Fprintf(&b, "%-5s %-6s %6s %6s  %s\n", "day", "type", "sent", "left", "")
 	for _, d := range r.Days {
@@ -96,7 +111,7 @@ func Check(ctx context.Context, src dayctx.Source, personID string, week, reserv
 	if err != nil {
 		return Report{}, err
 	}
-	r := Report{Week: week, Rules: tokens.Count(c.Rules()), Reserve: reserve}
+	r := Report{Week: week, Rules: tokens.Count(c.Rules()), Reserve: reserve, Prompt: c.Prompt()}
 	for _, d := range c.Days() {
 		var others []model.PlanDay
 		for _, pd := range plans[latest].Days {

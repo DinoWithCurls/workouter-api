@@ -35,9 +35,45 @@ import (
 // a week-5 plan, or the model obeys an instruction that did not exist yet. 0
 // means the week is unknown and everything is sent, which fails closed.
 func Person(raw []byte, targetWeek int) (string, error) {
+	p, err := personSections(raw, targetWeek)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString(p.head)
+	if p.asked != "" {
+		b.WriteString("\nTHE PERSON HAS ASKED FOR — their instruction, not an inference. Follow it.\n")
+		b.WriteString(p.asked)
+	}
+	if p.pain != "" {
+		b.WriteString("\nOPEN ISSUES — live pain overrides. Hold, do not increase, prefer a gentler variant.\n")
+		b.WriteString(p.pain)
+	}
+	if p.retired != "" {
+		b.WriteString("\nRETIRED (not holding anything; listed so a recurrence is recognisable)\n")
+		b.WriteString(p.retired)
+	}
+	if len(p.neverFirst) > 0 {
+		fmt.Fprintf(&b, "\nNever first in a session: %s\n", strings.Join(p.neverFirst, ", "))
+	}
+	return b.String(), nil
+}
+
+// personParts is the person block's sections without their headings, so the
+// v1 block (Person) and the v2 static block (StaticBlock) are made of the same
+// lines and cannot say different things.
+type personParts struct {
+	// head is "PERSON" down to the away line.
+	head string
+	// asked, pain and retired are the lines under each heading, "" when none.
+	asked, pain, retired string
+	neverFirst           []string
+}
+
+func personSections(raw []byte, targetWeek int) (personParts, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
-		return "", fmt.Errorf("person: %w", err)
+		return personParts{}, fmt.Errorf("person: %w", err)
 	}
 
 	// Adding a key to the profile means adding it here, on one side or the
@@ -65,7 +101,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return "", fmt.Errorf("person: unruled key(s) %s in the profile. "+
+		return personParts{}, fmt.Errorf("person: unruled key(s) %s in the profile. "+
 			"Every key is either sent or dropped with a reason — see dayctx.Person. "+
 			"A key nobody has ruled on must not reach the model by accident",
 			strings.Join(unknown, ", "))
@@ -122,9 +158,10 @@ func Person(raw []byte, targetWeek int) (string, error) {
 		} `json:"holds"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return "", fmt.Errorf("person: %w", err)
+		return personParts{}, fmt.Errorf("person: %w", err)
 	}
 
+	var out personParts
 	var b strings.Builder
 	b.WriteString("PERSON\n")
 	fmt.Fprintf(&b, "%dcm %skg. %s\n", p.Body.HeightCm, trimFloat(p.Body.WeightKg), p.Body.TrainingAge)
@@ -137,6 +174,7 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	if p.Availability.AwayUntil != "" {
 		fmt.Fprintf(&b, "Away until %s. A gap in the calendar is not a training signal.\n", p.Availability.AwayUntil)
 	}
+	out.head = b.String()
 
 	// What the user has ASKED for, above the issues, because it outranks them: an
 	// issue is evidence the model weighs, a hold is an instruction it follows.
@@ -156,22 +194,21 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	}
 	p.Holds, p.OpenIssues = holds, issues
 
-	if len(p.Holds) > 0 {
-		b.WriteString("\nTHE PERSON HAS ASKED FOR — their instruction, not an inference. Follow it.\n")
-		for _, h := range p.Holds {
-			verb := map[string]string{
-				"hold":  "keep prescribing these, add no weight",
-				"light": "keep prescribing these, one rung lighter",
-				"block": "do not prescribe these at all",
-			}[h.Level]
-			scope := h.Scope
-			if len(h.Movements) > 0 {
-				scope = "on " + strings.Join(h.Movements, ", ")
-			}
-			fmt.Fprintf(&b, "- %s (said %s, %s): %s — %s\n",
-				h.ID, h.Said, scope, oneLine(h.Text), verb)
+	b.Reset()
+	for _, h := range p.Holds {
+		verb := map[string]string{
+			"hold":  "keep prescribing these, add no weight",
+			"light": "keep prescribing these, one rung lighter",
+			"block": "do not prescribe these at all",
+		}[h.Level]
+		scope := h.Scope
+		if len(h.Movements) > 0 {
+			scope = "on " + strings.Join(h.Movements, ", ")
 		}
+		fmt.Fprintf(&b, "- %s (said %s, %s): %s — %s\n",
+			h.ID, h.Said, scope, oneLine(h.Text), verb)
 	}
+	out.asked = b.String()
 
 	// The openIssues entries are the reason this block exists at all. `text`,
 	// `handling` and `clearsWhen` are sent whole and are not summarised: they
@@ -179,32 +216,28 @@ func Person(raw []byte, targetWeek int) (string, error) {
 	// has to be able to read. `illness`, `history`, `observedOnNote` and the
 	// rest are the argument for the entry rather than the entry — written for
 	// the user.
-	if len(p.OpenIssues) > 0 {
-		b.WriteString("\nOPEN ISSUES — live pain overrides. Hold, do not increase, prefer a gentler variant.\n")
-		for _, is := range p.OpenIssues {
-			fmt.Fprintf(&b, "- %s (reported %s, week %d", is.ID, is.Reported, is.Week)
-			if len(is.ObservedOn) > 0 {
-				fmt.Fprintf(&b, ", observed on %s", strings.Join(is.ObservedOn, ", "))
-			}
-			b.WriteString(")\n")
-			fmt.Fprintf(&b, "  what: %s\n", oneLine(is.Text))
-			fmt.Fprintf(&b, "  do: %s\n", oneLine(is.Handling))
-			fmt.Fprintf(&b, "  clears when: %s\n", oneLine(is.ClearsWhen))
+	b.Reset()
+	for _, is := range p.OpenIssues {
+		fmt.Fprintf(&b, "- %s (reported %s, week %d", is.ID, is.Reported, is.Week)
+		if len(is.ObservedOn) > 0 {
+			fmt.Fprintf(&b, ", observed on %s", strings.Join(is.ObservedOn, ", "))
 		}
+		b.WriteString(")\n")
+		fmt.Fprintf(&b, "  what: %s\n", oneLine(is.Text))
+		fmt.Fprintf(&b, "  do: %s\n", oneLine(is.Handling))
+		fmt.Fprintf(&b, "  clears when: %s\n", oneLine(is.ClearsWhen))
 	}
+	out.pain = b.String()
 	// Retired issues are one line each. They hold nothing, but an entry can
 	// clear and come back at a higher load, which is why retired entries are
 	// kept rather than deleted.
-	if len(p.RetiredIssues) > 0 {
-		b.WriteString("\nRETIRED (not holding anything; listed so a recurrence is recognisable)\n")
-		for _, is := range p.RetiredIssues {
-			fmt.Fprintf(&b, "- %s (retired %s): %s\n", is.ID, is.Retired, oneLine(is.Text))
-		}
+	b.Reset()
+	for _, is := range p.RetiredIssues {
+		fmt.Fprintf(&b, "- %s (retired %s): %s\n", is.ID, is.Retired, oneLine(is.Text))
 	}
-	if len(p.DeferredInPractice.PatternIDs) > 0 {
-		fmt.Fprintf(&b, "\nNever first in a session: %s\n", strings.Join(p.DeferredInPractice.PatternIDs, ", "))
-	}
-	return b.String(), nil
+	out.retired = b.String()
+	out.neverFirst = p.DeferredInPractice.PatternIDs
+	return out, nil
 }
 
 // ExcludedMovements is the patternIds that must never be prescribed. It is
