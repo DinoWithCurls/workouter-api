@@ -16,7 +16,7 @@ L6 assist is a counterweight: less assist is heavier.
 
 # Pain
 P1 Read notes for meaning, not keywords: "knee felt off on the last two" is pain.
-P2 Pain never lowers a load: it may be temporary, and a cut made for it becomes the floor. Pain with reps short: hold, or a gentler movement in the slot. Pain with reps held: hold. Reps short with no pain is L4, not pain.
+P2 Pain never lowers a load: it may be temporary, and a cut made for it becomes the floor. Pain with reps short: hold, or a gentler movement in the slot that no open issue covers. Pain with reps held: hold. Reps short with no pain is L4, not pain.
 P3 An open issue's "do" is this week's instruction. A pain hold or an issue ends on two clean sessions in a row at the movement's current load (no pain, reps in range), not the load where it hurt. If the history already shows that, it is spent.
 P4 OUT FOR PAIN returns once no open issue covers it, or after 2 weeks away if there was no issue: at its last pain-free load (the lightest rung if none), at most one a day, never first. Pain again and it is out again.
 P5 Ease the load, not the week: an issue never drops days or lightens movements it does not touch.
@@ -25,8 +25,8 @@ P5 Ease the load, not the week: an issue never drops days or lightens movements 
 M1 Keep last week's movements for this day (KEEP). Swap only as many as the day says are left, accessories and isolation only, from COULD COME IN or NEW, preferring one not done in 2-3 weeks. BLOCKED and EXCLUDED go; they, pain and holds do not count as swaps.
 M2 The opener stays 3-4 weeks.
 M3 A second day of the same type varies the first; it is never a copy, and a load does not rise to make it differ.
-M4 Compound presses and pulls first, isolation and arms last. Never open with a never-first movement.
-M5 A NEW movement: its lightest sensible rung, a wide range, and a note that the session finds the working load.
+M4 Order by this, not by KEEP's order: compound presses and pulls first, isolation and arms last. Never open with a never-first movement.
+M5 A NEW movement: its lightest sensible rung and a wide range, to find the working load.
 
 # Reps and implement
 R1 Compounds (presses, rows, pulldowns, leg press, squats) 8-10 or 8-12; accessories and isolation 10-12 or 12-15. Never above 15 unless an open issue or their note asks for light and high.
