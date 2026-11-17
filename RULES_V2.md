@@ -25,7 +25,7 @@ P5 Ease the load, not the week: an issue never drops days or lightens movements 
 M1 Keep last week's movements for this day (KEEP). Swap only as many as the day says are left, accessories and isolation only, from COULD COME IN or NEW, preferring one not done in 2-3 weeks. BLOCKED and EXCLUDED go; they, pain and holds do not count as swaps.
 M2 The opener stays 3-4 weeks.
 M3 A second day of the same type varies the first; it is never a copy, and a load does not rise to make it differ.
-M4 Order by this, not by KEEP's order: compound presses and pulls first, isolation and arms last. Never open with a never-first movement.
+M4 Order by this, not KEEP's order: never open with a never-first movement; then compound presses and pulls first, isolation and arms last.
 M5 A NEW movement: its lightest sensible rung and a wide range, to find the working load.
 
 # Reps and implement
