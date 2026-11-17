@@ -867,3 +867,41 @@ func TestGateAfterTheWarningRoundPassesTheDay(t *testing.T) {
 		t.Errorf("round used: accepted=%v result %q warnings %d, want accepted, \"accepted\", and the warning still reported", ok, r, len(warnings(f)))
 	}
 }
+
+// A step up the reps have not earned comes back as a warning round naming what
+// would pass; submitting it again keeps it, and an earned step is stored at once.
+func TestAnUnearnedStepComesBackAsAWarning(t *testing.T) {
+	carried := validate.Carried{LoadKg: 25, Implement: "pin_stack", Reps: []int{10, 8, 8}, RepTop: 10}
+	for _, c := range []struct {
+		name   string
+		earned bool
+		calls  int
+	}{
+		{"not earned", false, 2},
+		{"earned", true, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := facts()
+			carried.Earned = c.earned
+			f.LastCarried = map[string]validate.Carried{"lat_pulldown": carried}
+			s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
+			a := agentWith(s, &week{})
+			a.Facts = f
+			got, err := a.Plan(context.Background(), 1, nil)
+			if err != nil || !got.Accepted || len(s.got) != c.calls {
+				t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=%d err=nil", got.Accepted, len(s.got), err, c.calls)
+			}
+			if c.earned {
+				return
+			}
+			back := s.got[1].Messages[len(s.got[1].Messages)-1].Content
+			want := "lat_pulldown: 30kg steps up from 25kg, not earned (every set must reach 10; last 10/8/8): hold 25kg unless they asked for heavier"
+			if !strings.HasPrefix(back, "not stored yet") || !strings.Contains(back, want) {
+				t.Errorf("the warning round is %q, want prefix %q and %q in it", back, "not stored yet", want)
+			}
+			if w := *got.Day.Exercises[1].TargetWeightKg; w != 30 {
+				t.Errorf("the kept day has lat_pulldown at %v, want 30 (submitted again as it was)", w)
+			}
+		})
+	}
+}

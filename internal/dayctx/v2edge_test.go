@@ -217,9 +217,9 @@ func TestAllowedLoadIsOneGroup(t *testing.T) {
 		// a held-back step with its tag
 		"| 30, or 35 (ASKED; allowed back under the hold, not earned)\n",
 		// only the pain phrase
-		"| 7.5, or 10 (pain last session: hold, or swap it, not counted)\n",
+		"| 7.5; 10 not earned (pain last session: hold, or swap it, not counted)\n",
 	} {
-		if want == "| 7.5, or 10 (pain last session: hold, or swap it, not counted)\n" {
+		if want == "| 7.5; 10 not earned (pain last session: hold, or swap it, not counted)\n" {
 			want = strings.Replace(want, "", "", 1)
 			if base, _ := asV2(t, v2Week()).DayContext(1, nil); !strings.Contains(base, want) {
 				t.Errorf("want %q (the phrase alone) in:\n%s", want, base)
