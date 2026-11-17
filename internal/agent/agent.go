@@ -206,35 +206,13 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 		// allows only if it is not echoed back, so keep the first alone.
 		call := comp.ToolCalls[0]
 		t.Tool, t.Args = call.Function.Name, call.Function.Arguments
-		result, accepted, pd, findings := a.run(ctx, day, decided, call)
-		// Warnings go back in one round per day, whichever submission first
-		// trips one. Warnings are the checks that are judgement, not arithmetic
-		// (a day that copies the other day of its type), so they do not refuse;
-		// but the conversation ends on accept, so without this round the model
-		// never sees them. A day that passes with warnings goes back once:
-		// submitting again as it is keeps it. A refusal carries the warnings
-		// too, so the fix and the second thoughts come in one turn, not two.
-		// After that round every warning passes silently: a round per check
-		// would cost a further turn for each judgement call. On the last turn
+		// Warnings go back in one round per day: see Gate. On the last turn
 		// there is none left to answer the round, so a day that passes is kept
 		// with its warnings rather than lost.
-		if fresh := warnings(findings); !warned && n < maxTurns && len(fresh) > 0 {
-			var b strings.Builder
-			switch {
-			case accepted:
-				accepted = false
-				b.WriteString("not stored yet. It passes every check, with these warnings:\n")
-				writeFindings(&b, fresh)
-				b.WriteString("Change it, or submit it again as it is to keep it.")
-				result = b.String()
-				warned = true
-			case strings.HasPrefix(result, "refused"):
-				b.WriteString(result)
-				b.WriteString("Warnings, not refusals; change it or keep it, no warning is sent again:\n")
-				writeFindings(&b, fresh)
-				result = b.String()
-				warned = true
-			}
+		warn := !warned && n < maxTurns
+		result, accepted, pd, findings := a.run(ctx, day, decided, call, warn)
+		if askedRepair(warn, findings) {
+			warned = true
 		}
 		t.Result, t.ResultTok, t.Findings = result, tokens.Count(result), findings
 		out.Turns = append(out.Turns, t)
@@ -243,7 +221,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 			switch {
 			case accepted:
 				a.acceptedStep(day, pd)
-			case strings.HasPrefix(result, "refused"):
+			case Refused(result):
 				a.refusedStep(day, pd, findings)
 			}
 		}
@@ -276,7 +254,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 }
 
 // run executes one tool call and returns what goes back to the model.
-func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call groq.ToolCall) (string, bool, model.PlanDay, []validate.Finding) {
+func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call groq.ToolCall, warn bool) (string, bool, model.PlanDay, []validate.Finding) {
 	var zero model.PlanDay
 	switch call.Function.Name {
 	case "get_history":
@@ -298,12 +276,55 @@ func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call 
 		a.historyStep(day, args.MovementID, dayctx.HistoryWeeks(args.Weeks), s)
 		return s, false, zero, nil
 	case "submit_day":
-		return a.submit(day, decided, call.Function.Arguments)
+		return a.Gate(day, decided, call.Function.Arguments, warn)
 	}
 	return fmt.Sprintf("error: no tool %q; the tools are get_history and submit_day", call.Function.Name), false, zero, nil
 }
 
-// submit is the gate. The day is judged with the week's decided days beside it,
+// Gate is what submit_day does with a day's arguments: the checks, and the
+// text the model is told. It is the whole of the gate, so a day planned
+// elsewhere goes through the same one.
+//
+// Warnings go back in one round per day, whichever submission first trips one,
+// and warn says that round is still open. Warnings are the checks that are
+// judgement, not arithmetic (a day that copies the other day of its type), so
+// they do not refuse; but the conversation ends on accept, so without this
+// round the model never sees them. A day that passes with warnings goes back
+// once: submitting again as it is keeps it. A refusal carries the warnings
+// too, so the fix and the second thoughts come in one turn, not two. After
+// that round every warning passes silently: a round per check would cost a
+// further turn for each judgement call.
+func (a *Agent) Gate(day int, decided []model.PlanDay, raw string, warn bool) (string, bool, model.PlanDay, []validate.Finding) {
+	result, accepted, pd, findings := a.submit(day, decided, raw)
+	if !askedRepair(warn, findings) {
+		return result, accepted, pd, findings
+	}
+	fresh := warnings(findings)
+	var b strings.Builder
+	if accepted {
+		b.WriteString("not stored yet. It passes every check, with these warnings:\n")
+		writeFindings(&b, fresh)
+		b.WriteString("Change it, or submit it again as it is to keep it.")
+		return b.String(), false, pd, findings
+	}
+	b.WriteString(result)
+	b.WriteString("Warnings, not refusals; change it or keep it, no warning is sent again:\n")
+	writeFindings(&b, fresh)
+	return b.String(), false, pd, findings
+}
+
+// askedRepair is whether Gate puts the warnings in the result: the round is
+// open and the submission has some.
+func askedRepair(warn bool, findings []validate.Finding) bool {
+	return warn && len(warnings(findings)) > 0
+}
+
+// Refused is whether a gate result is a refusal.
+func Refused(result string) bool {
+	return strings.HasPrefix(result, "refused")
+}
+
+// submit judges one day. The day is judged with the week's decided days beside it,
 // so a check that spans days (a load going up inside a week) sees them, and
 // only this day's findings are returned.
 func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bool, model.PlanDay, []validate.Finding) {
