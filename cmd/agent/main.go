@@ -4,6 +4,7 @@
 //	go run ./cmd/agent -week 5 -days 1 -dry   # what would be sent, and its tokens; spends nothing
 //	go run ./cmd/agent -week 5 -days 1        # spends Groq tokens
 //	go run ./cmd/agent -week 5 -days 1,4      # day 4 sees day 1 once it is accepted
+//	go run ./cmd/agent -week 5 -days 1 -gate day.json  # a day planned elsewhere, through the gate; spends nothing
 package main
 
 import (
@@ -44,6 +45,8 @@ func main() {
 		sofar  = flag.Bool("sofar", false, "the week's other days as the server reads them: the stored plan, or the log where a day was trained")
 		phase  = flag.String("phase", "", "the kind of week: build, or ease for a lighter one; empty is the week's own, else build")
 		dry    = flag.Bool("dry", false, "print the system prompt and day context with token counts; call nothing")
+		gate   = flag.String("gate", "", "a file of submit_day arguments, {\"exercises\":[...]}, for the one day in -days: print the text the model would be told, then GATE accepted, GATE refused or GATE warned, then each finding; no model, no key, nothing written. Exit 0 only when accepted; 1 when refused or when the loop would send its warning round back (GATE warned)")
+		warned = flag.Bool("warned", false, "with -gate: the day's warning round was already used, so warnings pass silently as the loop does after it")
 	)
 	flag.Parse()
 	if *phase != "" && *phase != "build" && *phase != "ease" {
@@ -64,26 +67,63 @@ func main() {
 		fmt.Fprintln(os.Stderr, "agent: -check needs -dry and -prompt v2")
 		os.Exit(2)
 	}
-	if err := run(*week, *days, *rules, pv, *effort, *maxOut, *turns, *budget, *prior, *phase, *sofar, *dry, *check); err != nil {
-		fmt.Fprintln(os.Stderr, "agent:", err)
+	if *warned && *gate == "" {
+		fmt.Fprintln(os.Stderr, "agent: -warned needs -gate")
+		os.Exit(2)
+	}
+	if err := run(*week, *days, *rules, pv, *effort, *maxOut, *turns, *budget, *prior, *phase, *gate, *sofar, *dry, *check, *warned); err != nil {
+		// A day held at the gate has said so in its output.
+		if !errors.Is(err, errHeld) {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+		}
 		os.Exit(1)
 	}
 }
 
-func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, budget int, prior, phase string, sofar, dry, check bool) error {
+// errHeld is a day the gate did not pass as it is: refused, or sent back for
+// its warnings.
+var errHeld = errors.New("day held at the gate")
+
+func parseDays(list string) ([]int, error) {
+	var days []int
+	for _, s := range strings.Split(list, ",") {
+		d, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil {
+			return nil, fmt.Errorf("-days: %w", err)
+		}
+		days = append(days, d)
+	}
+	return days, nil
+}
+
+// checkGate is what -gate cannot be combined with: it is one day, and it
+// calls nothing.
+func checkGate(gate string, days []int, dry bool) error {
+	if gate == "" {
+		return nil
+	}
+	if dry {
+		return fmt.Errorf("-gate and -dry cannot be used together: -gate calls no model already")
+	}
+	if len(days) != 1 {
+		return fmt.Errorf("-gate takes exactly one day in -days, got %d", len(days))
+	}
+	return nil
+}
+
+func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, budget int, prior, phase, gate string, sofar, dry, check, warned bool) error {
 	if sofar && prior != "" {
 		return fmt.Errorf("-sofar and -decided both say what is decided: use one")
 	}
 	if week <= 0 {
 		return fmt.Errorf("-week is required")
 	}
-	var days []int
-	for _, s := range strings.Split(dayList, ",") {
-		d, err := strconv.Atoi(strings.TrimSpace(s))
-		if err != nil {
-			return fmt.Errorf("-days: %w", err)
-		}
-		days = append(days, d)
+	days, err := parseDays(dayList)
+	if err != nil {
+		return err
+	}
+	if err := checkGate(gate, days, dry); err != nil {
+		return err
 	}
 	ctx := context.Background()
 	conn, err := config.Connect(ctx)
@@ -109,7 +149,12 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 		Week: c, Facts: c.Facts(), Effort: effort, MaxOut: maxOut, MaxTurns: turns, Cap: budget,
 		Log: func(s string) { fmt.Println(s) },
 	}
-	if !dry {
+	// In gate mode stdout opens with the gate's text, so the notes go to stderr.
+	notes := os.Stdout
+	if gate != "" {
+		notes = os.Stderr
+	}
+	if !dry && gate == "" {
 		key, err := config.APIKey()
 		if err != nil {
 			return err
@@ -132,7 +177,7 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 		for _, d := range earlier.Accepted() {
 			decided = append(decided, d.Day)
 		}
-		fmt.Printf("%d days already decided, from %s\n", len(decided), prior)
+		fmt.Fprintf(notes, "%d days already decided, from %s\n", len(decided), prior)
 	}
 	if sofar {
 		db := store.New(conn)
@@ -168,7 +213,14 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 				trained++
 			}
 		}
-		fmt.Printf("%d days so far (%d trained)\n", len(decided), trained)
+		fmt.Fprintf(notes, "%d days so far (%d trained)\n", len(decided), trained)
+	}
+	if gate != "" {
+		raw, err := os.ReadFile(gate)
+		if err != nil {
+			return err
+		}
+		return gateDay(a, days[0], decided, string(raw), !warned)
 	}
 	if dry {
 		if prompt == dayctx.PromptV2 {
@@ -216,6 +268,31 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 		return err
 	}
 	fmt.Printf("\n%d of %d days accepted, %d tokens against the daily budget; %s\n", accepted, len(days), spent, name)
+	return nil
+}
+
+// gateDay puts one day through the gate and prints what the model would be
+// told, then the verdict and the findings.
+func gateDay(a *agent.Agent, day int, decided []model.PlanDay, raw string, warn bool) error {
+	result, accepted, _, findings := a.Gate(day, decided, raw, warn)
+	fmt.Print(result)
+	if !strings.HasSuffix(result, "\n") {
+		fmt.Println()
+	}
+	verdict := "warned"
+	switch {
+	case accepted:
+		verdict = "accepted"
+	case agent.Refused(result):
+		verdict = "refused"
+	}
+	fmt.Println("GATE", verdict)
+	for _, f := range findings {
+		fmt.Printf("%s %s %s: %s\n", f.Severity, f.Check, f.Where, f.Message)
+	}
+	if !accepted {
+		return errHeld
+	}
 	return nil
 }
 

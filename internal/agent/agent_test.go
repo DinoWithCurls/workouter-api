@@ -786,3 +786,84 @@ func TestEveryRefusingCheckHasAPhrase(t *testing.T) {
 		}
 	}
 }
+
+// A day planned elsewhere is told what the model would have been told: the
+// gate's text is the first turn's tool result, for every kind of outcome.
+func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
+	var day1 struct{ Exercises []model.PlanExercise }
+	json.Unmarshal([]byte(good), &day1)
+	copied := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
+	oneOnly := `{"exercises":[{"patternId":"lat_pulldown","targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}]}`
+	oneDay := facts()
+	oneDay.ExercisesPerDay = map[int]int{1: 1}
+	for _, tc := range []struct {
+		name     string
+		day      int
+		decided  []model.PlanDay
+		facts    validate.Facts
+		week     *week
+		raw      string
+		accepted bool
+		refused  bool
+		want     string // a piece of the text
+	}{
+		{"clean", 1, nil, facts(), &week{}, good, true, false, "accepted"},
+		{"too few exercises", 1, nil, facts(), &week{}, oneOnly, false, true, "has 1 exercises; this day holds 2"},
+		{"off the rungs", 1, nil, facts(), &week{}, offRung, false, true, "day 1 slot 2"},
+		{"not JSON", 1, nil, facts(), &week{}, `{"exercises":`, false, true, "refused: arguments are not valid JSON"},
+		{"warnings on a passing day", 4, copied, facts(), &week{}, good, false, false, "not stored yet. It passes every check, with these warnings"},
+		{"warnings beside a refusal", 1, nil, oneDay, &week{}, offRung, false, true, "Warnings, not refusals"},
+		{"swaps over the allowance", 2, []model.PlanDay{{DayNumber: 1, Label: "Push"}}, facts(),
+			&week{swapTotal: 3, swapDropped: []string{"dumbbell_fly"}, keep: []string{"dumbbell_fly", "lateral_raise"}}, good, false, true, "keep last week's day 2: dumbbell_fly, lateral_raise"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &script{replies: []any{calls("submit_day", tc.raw)}}
+			a := agentWith(s, tc.week)
+			a.Facts = tc.facts
+			turn, _ := a.Plan(context.Background(), tc.day, tc.decided)
+			if len(turn.Turns) == 0 {
+				t.Fatal("the loop ran no turn")
+			}
+			result, accepted, pd, findings := a.Gate(tc.day, tc.decided, tc.raw, true)
+			if want := turn.Turns[0].Result; result != want {
+				t.Errorf("gate told %q, the loop told %q", result, want)
+			}
+			if !strings.Contains(result, tc.want) {
+				t.Errorf("got %q, want %q in it", result, tc.want)
+			}
+			if accepted != tc.accepted || (tc.accepted && len(pd.Exercises) != 2) {
+				t.Errorf("accepted=%v with %d exercises, want accepted=%v", accepted, len(pd.Exercises), tc.accepted)
+			}
+			if Refused(result) != tc.refused {
+				t.Errorf("Refused(%q) = %v, want %v", result, Refused(result), tc.refused)
+			}
+			if tc.name == "too few exercises" && !hasFinding(findings, validate.Error, "shape") {
+				t.Errorf("findings %v, want a shape error", findings)
+			}
+		})
+	}
+}
+
+func hasFinding(fs []validate.Finding, s validate.Severity, check string) bool {
+	for _, f := range fs {
+		if f.Severity == s && f.Check == check {
+			return true
+		}
+	}
+	return false
+}
+
+// With the warning round used, the same submission passes as it is.
+func TestGateAfterTheWarningRoundPassesTheDay(t *testing.T) {
+	var day1 struct{ Exercises []model.PlanExercise }
+	json.Unmarshal([]byte(good), &day1)
+	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	a := &Agent{Week: &week{}, Facts: facts()}
+	if r, ok, _, _ := a.Gate(4, decided, good, true); ok || !strings.HasPrefix(r, "not stored yet") {
+		t.Fatalf("round open: accepted=%v result %q, want held for its warnings", ok, r)
+	}
+	if r, ok, _, f := a.Gate(4, decided, good, false); !ok || r != "accepted" || len(warnings(f)) == 0 {
+		t.Errorf("round used: accepted=%v result %q warnings %d, want accepted, \"accepted\", and the warning still reported", ok, r, len(warnings(f)))
+	}
+}
