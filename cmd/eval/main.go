@@ -72,6 +72,7 @@ type settings struct {
 	Effort string   `json:"effort"`
 	Cap    int      `json:"cap"`
 	Rules  string   `json:"rules"`
+	Prompt string   `json:"prompt,omitempty"`
 	Gate   string   `json:"gate,omitempty"`
 	Files  []string `json:"files,omitempty"`
 }
@@ -122,19 +123,29 @@ func main() {
 	flag.IntVar(&s.N, "n", 0, "weeks to generate; 0 scores the files given as arguments instead. With -scenarios, trials a scenario (default 1)")
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
 	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens. With -scenarios, a trial (default 12000)")
-	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document")
+	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document (under -prompt v2 the default is RULES_V2.md)")
+	flag.StringVar(&s.Prompt, "prompt", "v1", "how the day is shown: v1, or v2 (numbered rules, a static block, one line per movement)")
 	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the yardstick is below its floor")
 	flag.Parse()
 	s.Files = flag.Args()
 	given := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	prompt, err := dayctx.PromptVersion(s.Prompt)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "eval:", err)
+		os.Exit(2)
+	}
+	s.Prompt = prompt
+	if prompt == dayctx.PromptV2 && !given["rules"] {
+		s.Rules = "RULES_V2.md"
+	}
 
 	if *scenarios {
 		if s.Week != 0 || s.Gate != "" || len(s.Files) > 0 || given["effort"] {
 			fmt.Fprintln(os.Stderr, "eval: -scenarios plays scenarios at production's effort; it takes no -week, -effort, -gate or files")
 			os.Exit(2)
 		}
-		sc := scenarioSettings{Tag: *tag, N: s.N, Cap: s.Cap}
+		sc := scenarioSettings{Tag: *tag, N: s.N, Cap: s.Cap, Prompt: s.Prompt}
 		for id := range strings.SplitSeq(*only, ",") {
 			if id = strings.TrimSpace(id); id != "" {
 				sc.Only = append(sc.Only, id)
@@ -190,7 +201,7 @@ func run(s settings, dry bool) error {
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, personID, s.Week)
+	c, err := dayctx.Source{Rules: rules, DB: db, Prompt: s.Prompt}.Load(ctx, personID, s.Week)
 	if err != nil {
 		return err
 	}
@@ -249,7 +260,7 @@ func run(s settings, dry bool) error {
 				days = append(days, got.Day)
 			}
 			meta := agent.NewMeta("eval", rules, database)
-			meta.Week, meta.Days, meta.Phase, meta.Effort = s.Week, c.Days(), c.Phase(), s.Effort
+			meta.Week, meta.Days, meta.Phase, meta.Effort, meta.Prompt = s.Week, c.Days(), c.Phase(), s.Effort, s.Prompt
 			meta.Cap, meta.MaxOut, meta.MaxTurns = s.Cap, maxOut, maxTurns
 			run := agent.Run{Meta: meta, Days: out}
 			file := name(fmt.Sprintf("run%d-agent", i))

@@ -64,7 +64,7 @@ func seeded(t *testing.T, sc Scenario) *store.DB {
 // run and not a verdict on the day.
 func try(t *testing.T, sc Scenario, db *store.DB, rules []byte, day []Slot) Result {
 	t.Helper()
-	res := Run(context.Background(), sc, db, rules, Scripted(day), 0)
+	res := Run(context.Background(), sc, db, rules, "v1", Scripted(day), 0)
 	if !res.Accepted && len(res.Refused) == 0 {
 		t.Fatalf("%s: stopped with no refusal: %v", sc.ID, res.Err)
 	}
@@ -267,7 +267,7 @@ func TestScriptedWillNotSubmitWhatTheSchemaRefuses(t *testing.T) {
 		{"an implement the day does not offer", []Slot{{Movement: "pec_deck_fly", Reps: "12-15", Kg: 30, On: "plate_loaded"}}, "which is not an implement the day offers"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			res := Run(context.Background(), sc, db, readRules(t), Scripted(c.day), 0)
+			res := Run(context.Background(), sc, db, readRules(t), "v1", Scripted(c.day), 0)
 			if res.Accepted || len(res.Refused) > 0 || res.Err == nil || !strings.Contains(res.Err.Error(), c.want) {
 				t.Errorf("accepted %v, refused %v, err %v; want the scripted model to stop with %q", res.Accepted, res.Refused, res.Err, c.want)
 			}

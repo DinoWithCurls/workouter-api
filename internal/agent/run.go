@@ -38,12 +38,24 @@ type Meta struct {
 	Week     int
 	Days     []int
 	Phase    string
+	// Prompt is the prompt version the run used: "v1" or "v2". A run file
+	// without it reads as v1.
+	Prompt   string
 	Effort   string
 	Cap      int
 	MaxOut   int
 	MaxTurns int
 	Model    string
 	Started  time.Time
+}
+
+// PromptVersion is the prompt the run used: a file written before the field
+// existed reads as v1.
+func (m Meta) PromptVersion() string {
+	if m.Prompt == "" {
+		return "v1"
+	}
+	return m.Prompt
 }
 
 // NewMeta is a run's Meta with what only the environment knows filled in: the

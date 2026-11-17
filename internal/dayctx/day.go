@@ -16,8 +16,26 @@ import (
 // are not among them: they go in whole, in the system prompt, because a rule the
 // model did not think to fetch fails silently.
 
-// Rules is RULES_OF_CREATION.md as read, for the system prompt.
+// Rules is the rules document as read (RULES_OF_CREATION.md, or RULES_V2.md
+// under prompt v2): the rules alone, which is what the ceilings count.
 func (c *Context) Rules() string { return c.rules }
+
+// System is the system message. v1: the rules. v2: the rules, a blank line, then
+// the static block, which is the same for every day of the target week.
+func (c *Context) System() string {
+	if c.prompt != PromptV2 {
+		return c.rules
+	}
+	return c.rules + "\n\n" + c.StaticBlock()
+}
+
+// Prompt is the prompt version this context renders, "v1" or "v2".
+func (c *Context) Prompt() string {
+	if c.prompt == "" {
+		return PromptV1
+	}
+	return c.prompt
+}
 
 // Days is the training days of the week, 1..N.
 func (c *Context) Days() []int {
@@ -82,6 +100,13 @@ var firstWeekSlots = map[string]string{
 func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	if day <= 0 || day >= len(c.split) {
 		return "", fmt.Errorf("day %d is not in the schedule (days 1-%d)", day, len(c.split)-1)
+	}
+	if c.prompt == PromptV2 {
+		f, err := c.dayFacts(day, decided)
+		if err != nil {
+			return "", err
+		}
+		return f.render(), nil
 	}
 	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
 	// An excluded movement is never due back and has no history worth sending.
@@ -162,6 +187,9 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 	}
 	if len(all[id]) == 0 {
 		return id + neverTrained, nil
+	}
+	if c.prompt == PromptV2 {
+		return c.historyV2(id, all[id]), nil
 	}
 	return strings.TrimSpace(History(map[string][]store.Digest{id: all[id]}, c.lib.ByID(), c.gym.Movements)), nil
 }

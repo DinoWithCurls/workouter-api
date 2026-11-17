@@ -33,6 +33,8 @@ var DayMuscles = map[string][]string{
 type Context struct {
 	target     int
 	rules      string
+	prompt     string
+	sections   personParts
 	lib        model.Library
 	gym        model.GymProfile
 	person     string
@@ -87,6 +89,9 @@ type hold struct {
 func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
 	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), db: s.DB}
 	var err error
+	if c.prompt, err = PromptVersion(s.Prompt); err != nil {
+		return nil, err
+	}
 	if c.lib, err = s.DB.Library(ctx); err != nil {
 		return nil, fmt.Errorf("library: %w", err)
 	}
@@ -100,6 +105,9 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 		}
 	}
 	if c.person, err = Person(raw, targetWeek); err != nil {
+		return nil, err
+	}
+	if c.sections, err = personSections(raw, targetWeek); err != nil {
 		return nil, err
 	}
 	if c.excluded, err = ExcludedMovements(raw); err != nil {
@@ -338,6 +346,37 @@ func (c *Context) asDone(d model.LogDay) model.PlanDay {
 	return pd
 }
 
+// weekInfo is weekState's facts before they are words: the same-type days, the
+// movements every other day uses, and the loads the earlier days fix. v1 renders
+// it as lines in weekState; v2 as its own header and in each movement's line.
+type weekInfo struct {
+	// Same is one entry per decided day of this day's type, by day number.
+	Same []sameDay
+	// Others is the movements the days of other types use, sorted.
+	Others []string
+	// Fixed is the loads earlier days fix for candidates of this day.
+	Fixed []fixedLoad
+	// Decided is whether any other day is decided at all.
+	Decided bool
+}
+
+type sameDay struct {
+	Trained bool
+	Day     int
+	// Parts is the day's movements, as the line writes them.
+	Parts []string
+}
+
+// fixedLoad is a load an earlier day of the week fixed for a candidate of this
+// day. The week's loads do not rise, so it is a ceiling (a floor of assist on an
+// assist stack).
+type fixedLoad struct {
+	ID       string
+	Kg       float64
+	Inverted bool
+	Day      int
+}
+
 // weekState is what a request needs from the days already decided this week:
 // any day of the same type, one line each, so this one is a variation and not a
 // copy; the movements every other day uses, for the week's count of new ones;
@@ -349,13 +388,49 @@ func (c *Context) asDone(d model.LogDay) model.PlanDay {
 // each refusal costs a turn. Only candidates of this day are listed, from
 // earlier days, first prescription wins, as the check reads it.
 func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDay) string {
-	if len(decided) == 0 {
+	w := c.weekInfo(day, ids, decided)
+	if !w.Decided {
 		return "No other day of this week is decided yet.\n"
 	}
+	var b strings.Builder
+	for _, s := range w.Same {
+		state := "Already decided"
+		if s.Trained {
+			state = "Trained"
+		}
+		fmt.Fprintf(&b, "%s, same day type, day %d: %s\n", state, s.Day, strings.Join(s.Parts, " | "))
+	}
+	// Stated, not left to the variety warning: a day of the same type is
+	// otherwise copied, and the refusal costs a repair turn.
+	if len(w.Same) > 0 {
+		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
+	}
+	if len(w.Others) > 0 {
+		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(w.Others, ", "))
+	}
+	var limits []string
+	for _, f := range w.Fixed {
+		if f.Inverted {
+			limits = append(limits, fmt.Sprintf("%s assist at least %s", f.ID, trimFloat(f.Kg)))
+		} else {
+			limits = append(limits, fmt.Sprintf("%s at most %s", f.ID, trimFloat(f.Kg)))
+		}
+	}
+	if len(limits) > 0 {
+		fmt.Fprintf(&b, "Loads fixed by earlier days (a load does not rise inside a week): %s\n", strings.Join(limits, ", "))
+	}
+	return b.String()
+}
+
+func (c *Context) weekInfo(day int, ids map[string]bool, decided []model.PlanDay) weekInfo {
+	var w weekInfo
+	if len(decided) == 0 {
+		return w
+	}
+	w.Decided = true
 	ds := append([]model.PlanDay(nil), decided...)
 	sort.SliceStable(ds, func(i, j int) bool { return ds[i].DayNumber < ds[j].DayNumber })
-	var b strings.Builder
-	others, same := map[string]bool{}, false
+	others := map[string]bool{}
 	for _, d := range ds {
 		if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] {
 			parts := make([]string, len(d.Exercises))
@@ -372,32 +447,17 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 					}
 				}
 			}
-			state := "Already decided"
-			if c.trained[d.DayNumber] {
-				state = "Trained"
-			}
-			fmt.Fprintf(&b, "%s, same day type, day %d: %s\n", state, d.DayNumber, strings.Join(parts, " | "))
-			same = true
+			w.Same = append(w.Same, sameDay{Trained: c.trained[d.DayNumber], Day: d.DayNumber, Parts: parts})
 			continue
 		}
 		for _, e := range d.Exercises {
 			others[e.PatternID] = true
 		}
 	}
-	// Stated, not left to the variety warning: a day of the same type is
-	// otherwise copied, and the refusal costs a repair turn.
-	if same {
-		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
+	for id := range others {
+		w.Others = append(w.Others, id)
 	}
-	if len(others) > 0 {
-		names := make([]string, 0, len(others))
-		for id := range others {
-			names = append(names, id)
-		}
-		sort.Strings(names)
-		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(names, ", "))
-	}
-	var limits []string
+	sort.Strings(w.Others)
 	seen := map[string]bool{}
 	for _, d := range ds {
 		if d.DayNumber >= day {
@@ -408,18 +468,10 @@ func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDa
 				continue
 			}
 			seen[e.PatternID] = true
-			w := trimFloat(*e.TargetWeightKg)
-			if c.inverted(e) {
-				limits = append(limits, fmt.Sprintf("%s assist at least %s", e.PatternID, w))
-			} else {
-				limits = append(limits, fmt.Sprintf("%s at most %s", e.PatternID, w))
-			}
+			w.Fixed = append(w.Fixed, fixedLoad{ID: e.PatternID, Kg: *e.TargetWeightKg, Inverted: c.inverted(e), Day: d.DayNumber})
 		}
 	}
-	if len(limits) > 0 {
-		fmt.Fprintf(&b, "Loads fixed by earlier days (a load does not rise inside a week): %s\n", strings.Join(limits, ", "))
-	}
-	return b.String()
+	return w
 }
 
 // inverted is whether a slot's number runs backwards: the implement it names,

@@ -51,6 +51,7 @@ func (w *week) FirstWeek() bool  { return w.firstWeek }
 func (w *week) Label(int) string { return labelOrPush(w.label) }
 func (w *week) Budget(int) int   { return 2 }
 func (w *week) Rules() string    { return "RULES" }
+func (w *week) System() string   { return "RULES" }
 func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
 	w.swapDays = days
 	dropped := w.swapDropped
