@@ -27,8 +27,11 @@ func TestEarnedIsRuleThreesTriggerOnTheLatestRow(t *testing.T) {
 	}{
 		{"every set at the top", []store.Digest{row("8-12", 12, 12, 13)}, true},
 		{"some at the top, the row before all at the top", []store.Digest{row("8-12", 12, 12, 12), row("8-12", 12, 11, 10)}, true},
-		{"some at the top, the row before all at the top at a lighter load", []store.Digest{at(3, "dumbbell", row("8-12", 12, 12, 12)), at(5, "dumbbell", row("8-12", 12, 11, 10))}, true},
+		{"some at the top, the row before all at the top at a lighter load", []store.Digest{at(3, "dumbbell", row("8-12", 12, 12, 12)), at(5, "dumbbell", row("8-12", 12, 11, 10))}, false},
+		{"some at the top, the row before all at the top at the same load, different implement", []store.Digest{at(5, "dumbbell", row("8-12", 12, 12, 12)), at(5, "ez_bar", row("8-12", 12, 11, 10))}, false},
+		{"some at the top, the row before all at the top, load named on one row only", []store.Digest{row("8-12", 12, 12, 12), at(5, "dumbbell", row("8-12", 12, 11, 10))}, false},
 		{"some at the top, the row before all at the top at the same load", []store.Digest{at(5, "dumbbell", row("8-12", 12, 12, 12)), at(5, "dumbbell", row("8-12", 12, 11, 10))}, true},
+		{"some at the top, the row before all at the top at a load equal to within rounding", []store.Digest{at(7.5, "dumbbell", row("8-12", 12, 12, 12)), at(7.5+1e-12, "dumbbell", row("8-12", 12, 11, 10))}, true},
 		{"some at the top, the row before all at the top, no load named on either", []store.Digest{row("8-12", 12, 12, 12), row("8-12", 12, 11, 10)}, true},
 		{"some at the top, the row before only some", []store.Digest{row("8-12", 12, 11, 10), row("8-12", 12, 11, 10)}, false},
 		{"some at the top, no row before", []store.Digest{row("8-12", 12, 11, 10)}, false},

@@ -1,31 +1,31 @@
 {
   "id": "S2",
   "tags": ["progression", "rule-3"],
-  "rule": "3. Take the step when every set reached the top of the rep range, or when some did and every set did the week before.",
+  "rule": "3. Take the step when every set reached the top of the rep range, or when some did and every set did the session before at this load.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
   "digests": [
     {"movement": "seated_chest_press", "week": 1, "kg": 35, "reps": [10, 10, 10], "target": "10-12"},
     {"movement": "seated_chest_press", "week": 2, "kg": 35, "reps": [12, 12, 12], "target": "10-12"},
-    {"movement": "seated_chest_press", "week": 3, "kg": 40, "reps": [12, 11, 11], "target": "10-12"},
+    {"movement": "seated_chest_press", "week": 3, "kg": 35, "reps": [12, 11, 11], "target": "10-12"},
     {"movement": "lateral_raise", "weeks": [1, 2, 3], "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
     {"movement": "triceps_pushdown", "weeks": [1, 2, 3], "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
   ],
   "expect": [{"movement": "seated_chest_press", "is": "up"}],
   "golden": [
-    {"movement": "seated_chest_press", "reps": "10-12", "kg": 45},
+    {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
     {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
     {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
   ],
   "wrong": [
-    {"name": "holds", "why": "some sets at the top after a week with every set at the top is the second clause of rule 3",
+    {"name": "holds", "why": "some sets at the top after a session with every set at the top, both at 35, is the second clause of rule 3",
      "day": [
-       {"movement": "seated_chest_press", "reps": "10-12", "kg": 40},
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 35},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
        {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]},
     {"name": "drops", "why": "a load only goes down for pain, a hard or failed session, or a lighter week",
      "day": [
-       {"movement": "seated_chest_press", "reps": "10-12", "kg": 35},
+       {"movement": "seated_chest_press", "reps": "10-12", "kg": 30},
        {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
        {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
   ]
