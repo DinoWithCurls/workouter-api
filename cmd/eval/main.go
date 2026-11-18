@@ -259,8 +259,8 @@ func run(s settings, dry bool) error {
 				}
 				days = append(days, got.Day)
 			}
-			meta := agent.NewMeta("eval", rules, database)
-			meta.Week, meta.Days, meta.Phase, meta.Effort, meta.Prompt = s.Week, c.Days(), c.Phase(), s.Effort, s.Prompt
+			meta := agent.NewMeta("eval", rules, s.Rules, s.Prompt, database)
+			meta.Week, meta.Days, meta.Phase, meta.Effort = s.Week, c.Days(), c.Phase(), s.Effort
 			meta.Cap, meta.MaxOut, meta.MaxTurns = s.Cap, maxOut, maxTurns
 			run := agent.Run{Meta: meta, Days: out}
 			file := name(fmt.Sprintf("run%d-agent", i))

@@ -342,7 +342,7 @@ func TestRunFileRoundTripsAndIsNotAWeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Meta = agent.NewMeta("cmd/eval -scenarios", readRules(t), "scenario")
+	run.Meta = agent.NewMeta("cmd/eval -scenarios", readRules(t), "../../RULES_OF_CREATION.md", "v1", "scenario")
 
 	file := filepath.Join(t.TempDir(), "runs", "x-scenarios.json")
 	if err := save(file, run); err != nil {

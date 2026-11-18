@@ -301,9 +301,8 @@ func scenariosCommand(s scenarioSettings, rulesPath string, dry bool) error {
 		return errors.New(store.ErrModelOwned)
 	}
 	llm := groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
-	meta := agent.NewMeta("cmd/eval -scenarios", rules, "scenario")
+	meta := agent.NewMeta("cmd/eval -scenarios", rules, rulesPath, s.Prompt, "scenario")
 	meta.Effort, meta.Cap, meta.MaxOut, meta.MaxTurns = scenario.Effort, s.Cap, scenario.MaxOut, scenario.MaxTurns
-	meta.Prompt = s.Prompt
 	run, playErr := playScenarios(ctx, os.Stdout, mk, rules, scs, llm, s)
 	run.Meta = meta
 	printScenarios(os.Stdout, run, scs)

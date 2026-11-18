@@ -39,6 +39,25 @@ func TestARunIsScoredWithTheTokensOfEveryTurnAndDayAcceptedAndAttempted(t *testi
 	}
 }
 
+func TestProvenanceNamesThePromptAndFlagsUncommittedRules(t *testing.T) {
+	base := agent.Meta{Tool: "agent", Commit: "0123456789abcdef", Database: "workouter", Prompt: "v2", RulesSHA256: "ffeeddccbbaa",
+		PromptSHA256: "3fa2c1d0aabbccdd"}
+	dirty := base
+	dirty.RulesDirty = true
+	for name, c := range map[string]struct {
+		meta agent.Meta
+		want string
+	}{
+		"a new file":           {base, "agent, 0123456, prompt v2 3fa2c1d0, workouter"},
+		"uncommitted rules":    {dirty, "agent, 0123456, prompt v2 3fa2c1d0+rules-uncommitted, workouter"},
+		"a v1 file with no id": {agent.Meta{Tool: "agent", Commit: "0123456789abcdef", Database: "workouter", RulesSHA256: "ffeeddccbbaa", RulesDirty: true}, "agent, 0123456, rules ffeeddcc, workouter"},
+	} {
+		if got := provenance(c.meta); got != c.want {
+			t.Errorf("%s: provenance %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestARunForAnotherWeekOrDatabaseIsRefusedNamingBoth(t *testing.T) {
 	for _, c := range []struct {
 		name string
