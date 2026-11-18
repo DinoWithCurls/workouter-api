@@ -70,7 +70,14 @@ func provenance(m agent.Meta) string {
 	if m.Dirty {
 		commit += "+uncommitted"
 	}
-	return fmt.Sprintf("%s, %s, rules %.8s, %s", m.Tool, commit, m.RulesSHA256, m.Database)
+	prompt := fmt.Sprintf("rules %.8s", m.RulesSHA256)
+	if id := m.PromptID(); id != "" {
+		prompt = fmt.Sprintf("prompt %s %s", m.PromptVersion(), id)
+		if m.RulesDirty {
+			prompt += "+rules-uncommitted"
+		}
+	}
+	return fmt.Sprintf("%s, %s, %s, %s", m.Tool, commit, prompt, m.Database)
 }
 
 func planDays(path string) ([]model.PlanDay, error) {

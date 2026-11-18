@@ -223,15 +223,16 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 		return gateDay(a, days[0], decided, string(raw), !warned)
 	}
 	if dry {
+		id := agent.PromptSHA256(prompt, rules)[:8]
 		if prompt == dayctx.PromptV2 {
 			r := tokens.Count(c.Rules())
 			s := tokens.Count(c.StaticBlock())
-			fmt.Printf("system prompt: %d tokens (rules %d, static %d)\n", tokens.Count(c.System()), r, s)
+			fmt.Printf("system prompt: %d tokens (rules %d, static %d), prompt %s %s\n", tokens.Count(c.System()), r, s, prompt, id)
 			if check {
 				return checkWeek(c, days, decided)
 			}
 		} else {
-			fmt.Printf("system prompt (rules): %d tokens\n", tokens.Count(c.Rules()))
+			fmt.Printf("system prompt (rules): %d tokens, prompt %s %s\n", tokens.Count(c.Rules()), prompt, id)
 		}
 		for _, d := range days {
 			mv, im := c.Candidates(d)
@@ -260,8 +261,8 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 		js, _ := json.Marshal(got.Day)
 		fmt.Printf("day %d accepted in %d turns, %d tokens: %s\n", d, len(got.Turns), got.Tokens(), js)
 	}
-	meta := agent.NewMeta("agent", rules, config.DatabaseName(url))
-	meta.Week, meta.Days, meta.Phase, meta.Effort, meta.Prompt = week, days, c.Phase(), effort, prompt
+	meta := agent.NewMeta("agent", rules, rulesPath, prompt, config.DatabaseName(url))
+	meta.Week, meta.Days, meta.Phase, meta.Effort = week, days, c.Phase(), effort
 	meta.Cap, meta.MaxOut, meta.MaxTurns = budget, maxOut, turns
 	name := filepath.Join("runs", fmt.Sprintf("%s-agent-w%d-d%s.json", stamp, week, strings.ReplaceAll(dayList, ",", "-")))
 	if err := agent.WriteRun(name, agent.Run{Meta: meta, Days: out}); err != nil {

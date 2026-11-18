@@ -31,8 +31,16 @@ type Meta struct {
 	Commit string
 	// Dirty says the checkout had uncommitted changes, so Commit is not the
 	// whole of the code that ran.
-	Dirty       bool
-	RulesSHA256 string
+	Dirty bool
+	// RulesSHA256 is the rules file's hash alone; PromptSHA256 is PromptID's
+	// whole, over everything the model is given that is not his data.
+	RulesSHA256  string
+	PromptSHA256 string
+	// RulesFile is the rules path as the tool was given it. RulesDirty says the
+	// file is not tracked in the checkout or differs from HEAD, so Commit does
+	// not say what the rules were.
+	RulesFile  string
+	RulesDirty bool
 	// Database is the database's name alone, never the URL it came from.
 	Database string
 	Week     int
@@ -59,12 +67,56 @@ func (m Meta) PromptVersion() string {
 }
 
 // NewMeta is a run's Meta with what only the environment knows filled in: the
-// time, the model, the checkout, the rules read. The caller sets the rest.
-func NewMeta(tool string, rules []byte, database string) Meta {
+// time, the model, the checkout, the rules read and the prompt they were read
+// for. The caller sets the rest.
+func NewMeta(tool string, rules []byte, rulesPath, prompt, database string) Meta {
 	sum := sha256.Sum256(rules)
-	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), Database: database, Model: groq.DefaultModel, Started: time.Now()}
+	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), RulesFile: rulesPath, Prompt: prompt, Database: database,
+		Model: groq.DefaultModel, Started: time.Now()}
+	m.PromptSHA256 = PromptSHA256(m.PromptVersion(), rules)
 	m.Commit, m.Dirty = checkout()
+	if m.Commit != "" {
+		m.RulesDirty = uncommitted(rulesPath)
+	}
 	return m
+}
+
+// PromptSHA256 is the hash of the prompt's constant part: the prompt version,
+// the rules, and the tool definitions' schema and descriptions without the
+// day's enums. The static block and the day messages carry his data and are not
+// in it.
+func PromptSHA256(version string, rules []byte) string {
+	return promptSHA256(version, rules, toolDefs(nil, nil, version))
+}
+
+func promptSHA256(version string, rules []byte, defs []groq.Tool) string {
+	tools, _ := json.Marshal(defs)
+	h := sha256.New()
+	h.Write([]byte(version))
+	h.Write([]byte{0})
+	h.Write(rules)
+	h.Write([]byte{0})
+	h.Write(tools)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// PromptID is the first eight hex digits of PromptSHA256, empty for a run file
+// written before the hash existed.
+func (m Meta) PromptID() string {
+	if len(m.PromptSHA256) < 8 {
+		return ""
+	}
+	return m.PromptSHA256[:8]
+}
+
+// uncommitted says the file is not tracked in the checkout, or differs from
+// HEAD.
+func uncommitted(path string) bool {
+	if exec.Command("git", "ls-files", "--error-unmatch", "--", path).Run() != nil {
+		return true
+	}
+	status, err := exec.Command("git", "status", "--porcelain", "--", path).Output()
+	return err != nil || len(bytes.TrimSpace(status)) > 0
 }
 
 // checkout is the commit the working directory is at and whether it has
