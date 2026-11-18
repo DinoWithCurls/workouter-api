@@ -7,7 +7,7 @@ require (
 	// There is no version of "talk to Postgres" that is standard library, and pgx
 	// is the one that speaks the binary protocol and handles numeric without
 	// routing exact weights through a float. Run `go mod tidy` to write go.sum.
-	github.com/jackc/pgx/v5 v5.12.0
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/tiktoken-go/tokenizer v0.10.0
 	golang.org/x/time v0.16.0
 )
