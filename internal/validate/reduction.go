@@ -2,6 +2,7 @@ package validate
 
 import (
 	"fmt"
+	"strings"
 
 	"workouter-api/internal/model"
 )
@@ -103,12 +104,30 @@ func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
 			if onAssistStack(e.Implement, e.PatternID, f) {
 				verb, moved = "goes", fmt.Sprintf("%s -> %s of assist, a lighter load,", kg(last.LoadKg), kg(*e.TargetWeightKg))
 				fix = "or less (on an assist stack less assist is heavier)"
+			} else if loaded := loadedImplements(f.MovementImplements[e.PatternID]); len(loaded) > 0 && (*e.TargetWeightKg == 0 || e.Implement == bodyweight) {
+				// A load of nothing, or on bodyweight, drops the whole load; say which
+				// implements carry one.
+				fix += " on " + strings.Join(loaded, " or ") + "; bodyweight alone carries no load"
 			}
 			add(Error, "reduction", fmt.Sprintf("day %d slot %d", d.DayNumber, ei+1),
 				"%s %s %s with nothing asking for it: one bad session or pain holds the load, and only two sessions in a row "+
 					"that were hard or not completed, with no pain, may come down one step. "+
 					"Set targetWeightKg to %s %s; to ease off without a reason, hold the load and lower the reps",
 				e.PatternID, verb, moved, kg(last.LoadKg), fix)
+		}
+	}
+	return out
+}
+
+const bodyweight = "bodyweight"
+
+// loadedImplements is the implements a movement can carry a load on, in their
+// listed order: everything but bodyweight.
+func loadedImplements(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if n != bodyweight {
+			out = append(out, n)
 		}
 	}
 	return out

@@ -3,6 +3,7 @@ package dayctx
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -344,9 +345,10 @@ func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.Plan
 
 // earned is rule 3's trigger read off a movement's rows, oldest first: every
 // set of the latest row reached the top of its prescribed range, or some did
-// and every set of the row before did, at whatever load that was. It states
-// the arithmetic only; whether the load steps is still the agent's call, with
-// difficulty, pain and notes. A row with no target cannot meet either clause.
+// and every set of the row before did, that row at the same load on the same
+// implement as the latest. It states the arithmetic only; whether the load
+// steps is still the agent's call, with difficulty, pain and notes. A row with
+// no target cannot meet either clause.
 func earned(rows []store.Digest) bool {
 	if len(rows) == 0 {
 		return false
@@ -358,8 +360,24 @@ func earned(rows []store.Digest) bool {
 	if !some || len(rows) < 2 {
 		return false
 	}
-	prev, _ := atTop(rows[len(rows)-2])
+	last, before := rows[len(rows)-1], rows[len(rows)-2]
+	if !sameSetup(last, before) {
+		return false
+	}
+	prev, _ := atTop(before)
 	return prev
+}
+
+// sameSetup says whether two rows were lifted at the same load on the same
+// implement; a load or implement named on one row only is not the same.
+func sameSetup(a, b store.Digest) bool {
+	if (a.CarriedLoadKg == nil) != (b.CarriedLoadKg == nil) || (a.Implement == nil) != (b.Implement == nil) {
+		return false
+	}
+	if a.CarriedLoadKg != nil && math.Abs(*a.CarriedLoadKg-*b.CarriedLoadKg) > 1e-9 {
+		return false
+	}
+	return a.Implement == nil || *a.Implement == *b.Implement
 }
 
 // atTop says whether every set of a row reached the top of the range it was

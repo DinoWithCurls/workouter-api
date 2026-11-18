@@ -114,7 +114,7 @@ func TestV2DropsNothing(t *testing.T) {
 			"NEW, never trained (M5): dip (arms; assist_stack; a first session starts at 60 assist or more, below bodyweight 91), front_raise (shoulders; dumbbell, pin_stack), shrug (shoulders; dumbbell, barbell)\n",
 			"away 2 weeks, last pain-free 7.5 |", "away 1 week, last pain-free 10 |", "away 2 weeks, never without pain |",
 			// P4's return load leads the allowed load, as the gate takes it
-			"| return at 7.5 (P4); 10; 12.5 not earned\n", "| return at 10 (P4); 12.5, or 15 earned\n",
+			"| return at 7.5 (P4); 10; 12.5 not earned\n", "| return at 10 (P4); 12.5; 15 not earned\n",
 			"| return at 10 (P4, never without pain); 10; 15 not earned\n",
 			"BLOCKED (do not prescribe; not a swap): cable_crossover (no-crossover), upright_row (neck-block)\n",
 			"EXCLUDED now (drop; not a swap): dumbbell_fly\n",

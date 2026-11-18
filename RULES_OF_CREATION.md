@@ -39,7 +39,7 @@ Hold the load and take the step once the reps reach the top of the range.
 **3. Reps are the primary evidence, and the trigger is the TOP of the range.**
 Reps land in the log as a by-product of training at all, so they are the honest
 signal. Take the step when every set reached the top of the rep range (a single
-number is its own top), or when some did and every set did the week before.
+number is its own top), or when some did and every set did the session before at this load.
 Below that, hold and work the reps. Difficulty is self-reported and often
 missing: let it sharpen the step (`easy` at the top, take the rung; `hard`, work
 the reps), never let its absence block one.

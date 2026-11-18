@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -832,6 +833,49 @@ func TestAReductionNamesTheLoadThatPasses(t *testing.T) {
 	}
 	if strings.Contains(msg, "assist") {
 		t.Errorf("a plain implement's refusal talks about assist: %q", msg)
+	}
+}
+
+// A movement with a loaded and an unloaded implement: a drop to nothing, or onto
+// bodyweight, is told which implements carry the load. An ordinary drop keeps
+// the plain text.
+func TestAReductionToBodyweightNamesTheImplementsThatCarryTheLoad(t *testing.T) {
+	const plain = "Set targetWeightKg to %s or more; to ease off"
+	f := gym()
+	f.Movements["calf_raise"] = true
+	f.MovementImplements["calf_raise"] = []string{"bodyweight", "dumbbell", "barbell"}
+	f.Movements["plank"] = true
+	f.MovementImplements["plank"] = []string{"bodyweight"}
+	for _, c := range []struct {
+		name, id, lastImpl, implement string
+		last, load                    float64
+		want                          string
+	}{
+		{"onto bodyweight", "calf_raise", "bodyweight", "bodyweight", 15, 0,
+			"Set targetWeightKg to 15kg or more on dumbbell or barbell; bodyweight alone carries no load; to ease off"},
+		{"to zero on a loaded implement", "calf_raise", "dumbbell", "dumbbell", 15, 0,
+			"Set targetWeightKg to 15kg or more on dumbbell or barbell; bodyweight alone carries no load; to ease off"},
+		{"an ordinary drop", "calf_raise", "dumbbell", "dumbbell", 10, 7.5, fmt.Sprintf(plain, "10kg")},
+		{"a drop to bodyweight with a load above zero", "calf_raise", "bodyweight", "bodyweight", 15, 5,
+			"Set targetWeightKg to 15kg or more on dumbbell or barbell; bodyweight alone carries no load; to ease off"},
+		{"no loaded implement to name", "plank", "bodyweight", "bodyweight", 15, 0, fmt.Sprintf(plain, "15kg")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f.LastCarried = map[string]Carried{c.id: {LoadKg: c.last, Implement: c.lastImpl}}
+			p := slot(5, model.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implement})
+			var msg string
+			for _, x := range Plan(p, 5, f) {
+				if x.Check == "reduction" {
+					msg = x.Message
+				}
+			}
+			if !strings.Contains(msg, c.want) {
+				t.Errorf("reduction message: want %q in %q", c.want, msg)
+			}
+			if strings.Count(msg, "bodyweight alone") > 1 {
+				t.Errorf("the implements are named twice: %q", msg)
+			}
+		})
 	}
 }
 
