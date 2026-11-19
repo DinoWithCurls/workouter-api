@@ -140,15 +140,39 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 	}
 }
 
-// The column offers a step with "or" only where it is earned; a step that is
-// on the ladder but not earned is named as not earned, and the carried facts
-// the gate warns from say the same as the hint.
+// An earned step is told as an instruction, parallel to the not-earned mark, and
+// is never offered with "or"; the checker reads the old wording as a miss.
+func TestEarnedStepIsAnInstruction(t *testing.T) {
+	h, ok := hintFixture().Hint("seated_chest_press")
+	if !ok || !h.Earned {
+		t.Fatalf("Hint = %+v, %v, want an earned step", h, ok)
+	}
+	col, note := h.text()
+	if want := "20; 25 earned: step up"; col != want || note != "" {
+		t.Fatalf("column = %q, note = %q, want %q and no note", col, note, want)
+	}
+	if strings.Contains(col, ", or 25") {
+		t.Errorf("column %q offers the earned step with \"or\"", col)
+	}
+	if got := hintMisses(h, col); len(got) != 0 {
+		t.Errorf("the right wording has misses: %v", got)
+	}
+	old := "20, or 25 earned"
+	got := strings.Join(hintMisses(h, old), "\n")
+	if !strings.Contains(got, `lacks "; 25 earned: step up"`) || !strings.Contains(got, `has ", or 25"`) {
+		t.Errorf("the old wording %q gave misses %q, want it to lack the instruction and to have the offer", old, got)
+	}
+}
+
+// The column tells an earned step to be taken and names a step that is on the
+// ladder but not earned as not earned, and the carried facts the gate warns
+// from say the same as the hint.
 func TestHintColumnWordsTheStep(t *testing.T) {
 	ctx := hintFixture()
 	for _, c := range []struct {
 		id, want string
 	}{
-		{"seated_chest_press", "20, or 25 earned"},
+		{"seated_chest_press", "20; 25 earned: step up"},
 		{"pec_deck_fly", "25; 30 not earned, or lower"},
 	} {
 		h, ok := ctx.Hint(c.id)
