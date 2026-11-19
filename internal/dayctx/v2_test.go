@@ -101,7 +101,7 @@ func TestV2DropsNothing(t *testing.T) {
 			"KEEP: last week's day 1, in its order; sets carry over\n",
 			"movement | muscle | implement | sets | last range | last sessions, oldest first | allowed load\n",
 			// a step earned, and one allowed back under a hold (and its tag)
-			"rear_delt_fly | shoulders | pin_stack | x3 | 12-15 | w4d1 15 15/15/15 easy (asked 10) · w5d1 20 15/15/15 easy | 20, or 25 earned\n",
+			"rear_delt_fly | shoulders | pin_stack | x3 | 12-15 | w4d1 15 15/15/15 easy (asked 10) · w5d1 20 15/15/15 easy | 20; 25 earned: step up\n",
 			"| 30, or 35 (ASKED; allowed back under the hold, not earned)\n",
 			// a light issue, with "or lower"
 			"| 5, or lower (light: elbow-light)\n",
@@ -261,8 +261,9 @@ func TestCheckV2SeesWhatIsDropped(t *testing.T) {
 		{"a line told twice", strings.Replace(text, line("rear_delt_fly"), line("rear_delt_fly")+line("rear_delt_fly"), 1), nil, "rear_delt_fly"},
 		{"a tag dropped", strings.Replace(text, "| 20 (shoulder-flare)\n", "| 20\n", 1), nil, "tag"},
 		{"the ASKED tag dropped", strings.Replace(text, "(ASKED; allowed back", "(allowed back", 1), nil, "ASKED"},
-		{"Up and Last swapped", strings.Replace(text, "| 20, or 25 earned\n", "| 25, or 20 earned\n", 1), nil, "rear_delt_fly"},
-		{"earned dropped", strings.Replace(text, "20, or 25 earned", "20, or 25", 1), nil, "earned"},
+		{"Up and Last swapped", strings.Replace(text, "| 20; 25 earned: step up\n", "| 25; 20 earned: step up\n", 1), nil, "rear_delt_fly"},
+		{"earned dropped", strings.Replace(text, "20; 25 earned: step up", "20; 25", 1), nil, "earned"},
+		{"earned said as an offer", strings.Replace(text, "20; 25 earned: step up", "20, or 25 earned", 1), nil, "25"},
 		{"not earned said as an offer", strings.Replace(text, "pec_deck_fly | chest | pin_stack | 12-15 | w3d1 20 15/15/15 moderate · w5d4 25 12/12/10 hard later | 25; 30 not earned", "pec_deck_fly | chest | pin_stack | 12-15 | w3d1 20 15/15/15 moderate · w5d4 25 12/12/10 hard later | 25, or 30", 1), nil, "30"},
 		{"or lower dropped", strings.Replace(text, "| 5, or lower (light", "| 5 (light", 1), nil, "lower"},
 		{"the hold-back wording dropped", strings.Replace(text, "(ASKED; allowed back under the hold, not earned)", "(ASKED)", 1), nil, "allowed back"},

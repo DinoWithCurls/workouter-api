@@ -578,8 +578,11 @@ func hintMisses(h Hint, col string) []string {
 	switch {
 	case h.Up == 0:
 		forbid(", or 0")
-	case h.HoldBack || h.Earned:
+	case h.HoldBack:
 		need(", or " + trimFloat(h.Up))
+	case h.Earned:
+		need("; " + trimFloat(h.Up) + " earned: step up")
+		forbid(", or " + trimFloat(h.Up))
 	default:
 		need("; " + trimFloat(h.Up) + " not earned")
 		forbid(", or " + trimFloat(h.Up))
@@ -588,9 +591,6 @@ func hintMisses(h Hint, col string) []string {
 		need("allowed back under the hold, not earned")
 	} else {
 		forbid("allowed back")
-	}
-	if h.Earned {
-		need(" earned")
 	}
 	if h.Floor {
 		forbid("or lower")
