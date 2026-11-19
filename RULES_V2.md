@@ -30,7 +30,7 @@ M5 A NEW movement: its lightest sensible rung and a wide range, to find the work
 
 # Reps and implement
 R1 Compounds (presses, rows, pulldowns, leg press, squats) 8-10 or 8-12; accessories and isolation 10-12 or 12-15. Never above 15 unless an open issue or their note asks for light and high.
-R2 Earned with reps past the top: step up (L3), keep the range. If their note wanted the extra reps, hold and use their range.
+R2 Where the line says earned, step up (L3) and keep the range. If their note wanted the extra reps, hold and use their range.
 R3 At a load held or lower, the range's top is at least the fewest reps done last time.
 R4 Keep the implement the history shows, and name it on the slot.
 
