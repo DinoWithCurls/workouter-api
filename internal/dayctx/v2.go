@@ -59,7 +59,7 @@ func (c *Context) StaticBlock() string {
 // functions v1 works the same facts out with, and the text with it.
 type DayFacts struct {
 	Day, Week, Budget int
-	// Size is what the task line asks for; SizeNote is why it is not the budget.
+	// Size is what the task line asks for; SizeNote says it is last week's, not the budget.
 	Size        int
 	SizeNote    string
 	Label, Type string

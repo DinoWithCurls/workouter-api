@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -346,7 +347,13 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 			mine = append(mine, f)
 		}
 	}
-	if lo, hi := a.Week.SizeRange(day); hi > 0 && (len(args.Exercises) < lo || len(args.Exercises) > hi) {
+	lo, hi := a.Week.SizeRange(day)
+	if hi > 0 {
+		// The range decides a day's size, so the validator's budget warning would
+		// come back as a demand for the smaller day.
+		mine = slices.DeleteFunc(mine, func(f validate.Finding) bool { return f.Check == "session-budget" })
+	}
+	if hi > 0 && (len(args.Exercises) < lo || len(args.Exercises) > hi) {
 		holds := fmt.Sprint(lo)
 		if lo != hi {
 			// Both ends are known, and Size is last week's, so the other end is the budget.

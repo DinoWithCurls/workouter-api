@@ -78,7 +78,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"DAY 4 of week 5: Push, 1 exercises (last week's size; the budget is 5).",
+		"DAY 4 of week 5: Push, 1 exercises, as last week.",
 		// The anchor, by week and day, from the plans before the target only.
 		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
 		// Never-trained is a marker in the table, not a list of its own.
@@ -854,8 +854,8 @@ func TestTheTaskLineAsksForTheSize(t *testing.T) {
 		last, budget int
 		note         string
 	}{
-		{"last week over the budget", 6, 5, " (last week's size; the budget is 5)"},
-		{"last week under the budget", 7, 8, " (last week's size; the budget is 8)"},
+		{"last week over the budget", 6, 5, ", as last week"},
+		{"last week under the budget", 7, 8, ", as last week"},
 		{"the same size", 5, 5, ""},
 		{"no last week", 0, 5, ""},
 		{"no budget", 6, 0, ""},
