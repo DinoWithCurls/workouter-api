@@ -47,8 +47,40 @@ func (c *Context) Days() []int {
 	return out
 }
 
-// Budget is how many exercises a day holds.
+// Budget is how many exercises the profile gives a day.
 func (c *Context) Budget(day int) int { return c.budget[day] }
+
+// Size is how many exercises a day's message asks for: the size of last week's
+// same day, else the budget.
+func (c *Context) Size(day int) int {
+	if n := len(c.lastWeekExercises(day)); n > 0 {
+		return n
+	}
+	return c.budget[day]
+}
+
+// SizeRange is the sizes a submitted day may have: from the smaller to the
+// larger of last week's size and the budget, ignoring either when it is 0.
+// 0, 0 when neither is known.
+func (c *Context) SizeRange(day int) (lo, hi int) {
+	last, budget := len(c.lastWeekExercises(day)), c.budget[day]
+	switch {
+	case last == 0:
+		return budget, budget
+	case budget == 0:
+		return last, last
+	}
+	return min(last, budget), max(last, budget)
+}
+
+// sizeNote says why a day's size is not its budget: "" when they agree or
+// there is no budget.
+func (c *Context) sizeNote(day int) string {
+	if size, budget := c.Size(day), c.budget[day]; budget > 0 && size != budget {
+		return fmt.Sprintf(" (last week's size; the budget is %d)", budget)
+	}
+	return ""
+}
 
 // Candidates is every movement a day may use: its day type's muscle groups,
 // excluded movements removed, read from the store on every run. A movement
@@ -120,7 +152,7 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	}
 	hist = kept
 	var b strings.Builder
-	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises.\n", day, c.target, c.Label(day), c.budget[day])
+	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises%s.\n", day, c.target, c.Label(day), c.Size(day), c.sizeNote(day))
 	if c.FirstWeek() {
 		b.WriteString(firstWeekLine)
 		if slots, ok := firstWeekSlots[c.split[day]]; ok {
@@ -544,7 +576,7 @@ func (c *Context) lastWeek(day int, decided []model.PlanDay) string {
 		s += "; excluded now, drop them (not a swap): " + strings.Join(gone, ", ")
 	}
 	if free := c.freeDrops(day, c.forcedOut()); free > 0 {
-		s += fmt.Sprintf("; this day holds %d, so %d of them may go without counting", c.budget[day], free)
+		s += fmt.Sprintf("; if this day goes down to its budget of %d, %d of them may go without counting", c.budget[day], free)
 	}
 	n := c.swapsMade(day, decided)
 	if k := MaxSwapsPerWeek - n; k > 0 {

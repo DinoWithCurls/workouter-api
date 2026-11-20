@@ -31,6 +31,8 @@ type week struct {
 	free int
 	// label is what Label answers; "" is Push.
 	label string
+	// last is last week's size for the day; 0 is none. The budget is 2.
+	last int
 	// noHistory is the movements get_history has nothing for.
 	noHistory map[string]bool
 	// firstWeek is what FirstWeek answers.
@@ -49,9 +51,20 @@ var names = map[string]string{"incline_chest_press": "Incline Chest Press", "lat
 func (w *week) Target() int      { return 5 }
 func (w *week) FirstWeek() bool  { return w.firstWeek }
 func (w *week) Label(int) string { return labelOrPush(w.label) }
-func (w *week) Budget(int) int   { return 2 }
-func (w *week) Rules() string    { return "RULES" }
-func (w *week) System() string   { return "RULES" }
+func (w *week) Size(int) int {
+	if w.last > 0 {
+		return w.last
+	}
+	return 2
+}
+func (w *week) SizeRange(int) (lo, hi int) {
+	if w.last == 0 {
+		return 2, 2
+	}
+	return min(w.last, 2), max(w.last, 2)
+}
+func (w *week) Rules() string  { return "RULES" }
+func (w *week) System() string { return "RULES" }
 func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
 	w.swapDays = days
 	dropped := w.swapDropped
@@ -840,6 +853,61 @@ func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
 			}
 			if tc.name == "too few exercises" && !hasFinding(findings, validate.Error, "shape") {
 				t.Errorf("findings %v, want a shape error", findings)
+			}
+		})
+	}
+}
+
+// A day may be last week's size or the budget, and nothing outside them; the
+// refusal names both numbers, last week's first, when they differ.
+func TestTheGateAcceptsLastWeeksSizeOrTheBudget(t *testing.T) {
+	f := facts()
+	for _, id := range []string{"seated_row", "leg_curl", "chest_fly"} {
+		f.Movements[id] = true
+		f.MovementImplements[id] = []string{"pin_stack"}
+	}
+	ids := []string{"lat_pulldown", "seated_row", "leg_curl", "chest_fly", "incline_chest_press"}
+	day := func(n int) string {
+		var parts []string
+		for _, id := range ids[:n] {
+			parts = append(parts, fmt.Sprintf(`{"patternId":%q,"targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}`, id))
+		}
+		return `{"exercises":[` + strings.Join(parts, ",") + `]}`
+	}
+	for _, tc := range []struct {
+		name string
+		last int // 0: no last week
+		n    int
+		want string // "" accepted
+	}{
+		{"no last week, the budget", 0, 2, ""},
+		{"no last week, one short", 0, 1, "has 1 exercises; this day holds 2"},
+		{"last week's size, over the budget", 4, 4, ""},
+		{"the budget, under last week's size", 4, 2, ""},
+		{"between the two", 4, 3, ""},
+		{"over last week's size", 4, 5, "has 5 exercises; this day holds 4 (last week) or 2 (the budget)"},
+		{"under both", 4, 1, "has 1 exercises; this day holds 4 (last week) or 2 (the budget)"},
+		{"last week's size, under the budget", 1, 1, ""},
+		{"over the budget, last week smaller", 1, 3, "has 3 exercises; this day holds 1 (last week) or 2 (the budget)"},
+		{"last week's size is the budget", 2, 3, "has 3 exercises; this day holds 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := agentWith(&script{}, &week{last: tc.last})
+			a.Facts = f
+			result, _, _, findings := a.Gate(1, nil, day(tc.n), true)
+			var shape []string
+			for _, f := range findings {
+				if f.Check == "shape" {
+					shape = append(shape, f.Message)
+				}
+			}
+			switch {
+			case tc.want == "" && len(shape) > 0:
+				t.Errorf("%d exercises refused for size: %v", tc.n, shape)
+			case tc.want != "" && (len(shape) != 1 || shape[0] != tc.want):
+				t.Errorf("shape findings %v, want exactly %q", shape, tc.want)
+			case tc.want != "" && !strings.Contains(result, tc.want):
+				t.Errorf("the refusal %q does not carry %q", result, tc.want)
 			}
 		})
 	}

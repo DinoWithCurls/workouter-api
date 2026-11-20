@@ -40,7 +40,8 @@ type Week interface {
 	FirstWeek() bool
 	Label(day int) string
 	MovementName(id string) string
-	Budget(day int) int
+	Size(day int) int
+	SizeRange(day int) (lo, hi int)
 	Swaps(day int, days []model.PlanDay) (int, []string)
 	Keep(day int) (ids []string, free int)
 	Rules() string
@@ -345,9 +346,15 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 			mine = append(mine, f)
 		}
 	}
-	if n := len(args.Exercises); n != a.Week.Budget(day) && a.Week.Budget(day) > 0 {
+	if lo, hi := a.Week.SizeRange(day); hi > 0 && (len(args.Exercises) < lo || len(args.Exercises) > hi) {
+		holds := fmt.Sprint(lo)
+		if lo != hi {
+			// Both ends are known, and Size is last week's, so the other end is the budget.
+			last := a.Week.Size(day)
+			holds = fmt.Sprintf("%d (last week) or %d (the budget)", last, lo+hi-last)
+		}
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "shape", Where: where,
-			Message: fmt.Sprintf("has %d exercises; this day holds %d", n, a.Week.Budget(day))})
+			Message: fmt.Sprintf("has %d exercises; this day holds %s", len(args.Exercises), holds)})
 	}
 	if total, dropped := a.Week.Swaps(day, week); total > dayctx.MaxSwapsPerWeek && len(dropped) > 0 {
 		// The refusal names what to keep as well as what went: told only the

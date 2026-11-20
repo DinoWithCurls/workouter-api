@@ -78,7 +78,7 @@ func TestDayContextStatesFactsNotVerdicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"DAY 4 of week 5: Push, 5 exercises.",
+		"DAY 4 of week 5: Push, 1 exercises (last week's size; the budget is 5).",
 		// The anchor, by week and day, from the plans before the target only.
 		"OPENED PUSH DAYS: w2 d1 lateral_raise; w3 d1 seated_chest_press, d4 seated_chest_press; w4 d1 seated_chest_press, d4 lateral_raise\n",
 		// Never-trained is a marker in the table, not a list of its own.
@@ -651,7 +651,7 @@ func TestAForcedDropAndASmallerDayAreNotCreditedTwice(t *testing.T) {
 func TestLastWeekSaysHowManyDropsAreFree(t *testing.T) {
 	c, ids := shrunkFixture()
 	head := "LAST WEEK, day 4: " + strings.Join(ids, " x3, ") + " x3" + setsCarry
-	free := "; this day holds 5, so 1 of them may go without counting"
+	free := "; if this day goes down to its budget of 5, 1 of them may go without counting"
 	if got, want := c.lastWeek(4, nil), head+free+swapsSoFar(0); got != want {
 		t.Errorf("shrunk day:\n got %q\nwant %q", got, want)
 	}
@@ -799,5 +799,88 @@ func TestAMovementBackFromPainMayReturnAtItsLastLoadWithoutPain(t *testing.T) {
 	}
 	if got := f.LastCarried["lateral_raise"].ReturnKg; got != 0 {
 		t.Errorf("lateral_raise hurt last week and is still done: ReturnKg %v, want 0 (pain holds)", got)
+	}
+}
+
+// sizedFixture is week 5 whose day 4 had `last` exercises in week 4 and whose
+// profile gives it `budget`; either may be 0 for none.
+func sizedFixture(last, budget int) *Context {
+	c := agentFixture()
+	ids := []string{"seated_chest_press", "dumbbell_fly", "lateral_raise", "lat_pulldown", "leg_press", "chin_up", "pec_deck_fly", "dip"}
+	if last > 0 {
+		c.plans[4] = model.Plan{Days: []model.PlanDay{keep(4, ids[:last]...)}}
+	} else {
+		c.plans[4] = model.Plan{}
+	}
+	c.budget = map[int]int{4: budget}
+	return c
+}
+
+// A day is asked for last week's size, and may be submitted at that size or at
+// the budget; a size that is not known leaves the other.
+func TestADaySizeFollowsLastWeekWithinTheBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		last, budget int
+		size, lo, hi int
+	}{
+		{"last week over the budget", 6, 5, 6, 5, 6},
+		{"last week under the budget", 7, 8, 7, 7, 8},
+		{"the same size", 5, 5, 5, 5, 5},
+		{"no last week", 0, 5, 5, 5, 5},
+		{"no budget", 6, 0, 6, 6, 6},
+		{"neither", 0, 0, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := sizedFixture(tc.last, tc.budget)
+			if got := c.Size(4); got != tc.size {
+				t.Errorf("Size = %d, want %d", got, tc.size)
+			}
+			if lo, hi := c.SizeRange(4); lo != tc.lo || hi != tc.hi {
+				t.Errorf("SizeRange = %d, %d; want %d, %d", lo, hi, tc.lo, tc.hi)
+			}
+			if got := c.Budget(4); got != tc.budget {
+				t.Errorf("Budget = %d, want the profile's %d", got, tc.budget)
+			}
+		})
+	}
+}
+
+// Both layouts ask for the day's size and say why it is not the budget; where
+// the two agree the line is the plain one.
+func TestTheTaskLineAsksForTheSize(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		last, budget int
+		note         string
+	}{
+		{"last week over the budget", 6, 5, " (last week's size; the budget is 5)"},
+		{"last week under the budget", 7, 8, " (last week's size; the budget is 8)"},
+		{"the same size", 5, 5, ""},
+		{"no last week", 0, 5, ""},
+		{"no budget", 6, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := sizedFixture(tc.last, tc.budget)
+			size := tc.budget
+			if tc.last > 0 {
+				size = tc.last
+			}
+			v1, err := c.DayContext(4, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := fmt.Sprintf("DAY 4 of week 5: Push, %d exercises%s.\n", size, tc.note); !strings.HasPrefix(v1, want) {
+				t.Errorf("v1 starts %q, want %q", strings.SplitN(v1, "\n", 2)[0], want)
+			}
+			c.prompt = PromptV2
+			v2, err := c.DayContext(4, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := fmt.Sprintf("Plan day 4 of week 5: Push, %d exercises%s. Then call submit_day.\n", size, tc.note); !strings.HasSuffix(v2, want) {
+				t.Errorf("v2 ends %q, want %q", v2[strings.LastIndex(v2[:len(v2)-1], "\n")+1:], want)
+			}
+		})
 	}
 }

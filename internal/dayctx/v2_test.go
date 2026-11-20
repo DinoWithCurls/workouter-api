@@ -44,7 +44,7 @@ func TestLoadRefusesAnUnknownPrompt(t *testing.T) {
 }
 
 // TestV1Unchanged holds v1 to what main produced: DayContext for the fixtures
-// (goldens captured from main, before any v2 edit, with these same fixtures) and
+// (goldens of v1's text for these same fixtures) and
 // a system message that is the rules and nothing else.
 func TestV1Unchanged(t *testing.T) {
 	raw, err := os.ReadFile("testdata/v1_golden.json")
@@ -118,7 +118,7 @@ func TestV2DropsNothing(t *testing.T) {
 			"| return at 10 (P4, never without pain); 10; 15 not earned\n",
 			"BLOCKED (do not prescribe; not a swap): cable_crossover (no-crossover), upright_row (neck-block)\n",
 			"EXCLUDED now (drop; not a swap): dumbbell_fly\n",
-			"Swaps left today: 2 (the week has used 0 of 2). 1 of KEEP may go without counting: this day holds 4.\n",
+			"Swaps left today: 2 (the week has used 0 of 2). 1 of KEEP may go without counting if the day goes down to its budget of 4.\n",
 			"New movements: at most 3 today (the week has used 0 of 3).\n",
 			"Open with seated_chest_press (M2: it has opened every push day for 2 weeks).\n",
 			// every flag of a session, and a note with the separators in it
@@ -149,7 +149,7 @@ func TestV2DropsNothing(t *testing.T) {
 			"New movements: none today; every movement must have history.\n",
 			"front_raise (shoulders; dumbbell, pin_stack; at most 5, set by day 1)",
 		},
-		"a smaller day than last week's":                           {"2 of KEEP may go without counting: this day holds 3."},
+		"a smaller day than last week's":                           {"2 of KEEP may go without counting if the day goes down to its budget of 3."},
 		"an opener that has stayed two weeks":                      {"KEEP: last week's day 4, in its order"},
 		"a hold asked light":                                       {"rear_delt_fly | shoulders | pin_stack | x3 | 12-15 | w4d1 15 15/15/15 easy (asked 10) · w5d1 20 15/15/15 easy | 20, or lower (light: ASKED)"},
 		"a person's hold on everything, one issue level hold only": {"(ASKED, shoulder-flare)", "(ASKED)"},
@@ -287,7 +287,7 @@ func TestCheckV2SeesWhatIsDropped(t *testing.T) {
 		{"the new list dropped", cut(line("NEW, never")), nil, "front_raise"},
 		{"the first assist dropped", strings.Replace(text, "; a first session starts at 60 assist or more, below bodyweight 91", "", 1), nil, "first assist"},
 		{"the swaps line dropped", cut(line("Swaps left")), nil, "swaps"},
-		{"the free drops dropped", strings.Replace(text, " 1 of KEEP may go without counting: this day holds 4.", "", 1), nil, "free drops"},
+		{"the free drops dropped", strings.Replace(text, " 1 of KEEP may go without counting if the day goes down to its budget of 4.", "", 1), nil, "free drops"},
 		{"the new-movement count dropped", cut(line("New movements")), nil, "new-movement"},
 		{"the opener dropped", cut(line("Open with")), nil, "opener"},
 		{"the task line dropped", cut(line("Plan day")), nil, "task line"},
