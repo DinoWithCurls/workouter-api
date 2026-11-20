@@ -59,7 +59,10 @@ func (c *Context) StaticBlock() string {
 // functions v1 works the same facts out with, and the text with it.
 type DayFacts struct {
 	Day, Week, Budget int
-	Label, Type       string
+	// Size is what the task line asks for; SizeNote is why it is not the budget.
+	Size        int
+	SizeNote    string
+	Label, Type string
 
 	FirstWeek  bool
 	FirstSlots string
@@ -221,7 +224,7 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 	cs := c.Constraints()
 	byID := c.lib.ByID()
 
-	d := DayFacts{Day: day, Week: c.target, Budget: c.budget[day], Label: c.Label(day), Type: c.split[day],
+	d := DayFacts{Day: day, Week: c.target, Budget: c.budget[day], Size: c.Size(day), SizeNote: c.sizeNote(day), Label: c.Label(day), Type: c.split[day],
 		FirstWeek: c.FirstWeek(), Ease: c.Ease()}
 	if d.FirstWeek {
 		d.FirstSlots = firstWeekSlots[c.split[day]]
@@ -659,7 +662,7 @@ func (d DayFacts) render() string {
 			b.WriteString("Swaps left today: none (the week has used both).")
 		}
 		if d.FreeDrops > 0 {
-			fmt.Fprintf(&b, " %d of KEEP may go without counting: this day holds %d.", d.FreeDrops, d.Budget)
+			fmt.Fprintf(&b, " %d of KEEP may go without counting if the day goes down to its budget of %d.", d.FreeDrops, d.Budget)
 		}
 		b.WriteString("\n")
 	}
@@ -714,7 +717,7 @@ func (d DayFacts) render() string {
 	if len(d.Excluded) > 0 {
 		b.WriteString("\nEXCLUDED now (drop; not a swap): " + strings.Join(d.Excluded, ", ") + "\n")
 	}
-	fmt.Fprintf(&b, "\nPlan day %d of week %d: %s, %d exercises. Then call submit_day.\n", d.Day, d.Week, d.Label, d.Budget)
+	fmt.Fprintf(&b, "\nPlan day %d of week %d: %s, %d exercises%s. Then call submit_day.\n", d.Day, d.Week, d.Label, d.Size, d.SizeNote)
 	return b.String()
 }
 

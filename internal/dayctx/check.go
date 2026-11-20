@@ -308,8 +308,8 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 			miss("swaps left none is not said the same in v1 and v2")
 		}
 		if free := c.freeDrops(day, c.forcedOut()); free > 0 {
-			if !strings.Contains(v1, fmt.Sprintf("this day holds %d, so %d of them may go without counting", c.budget[day], free)) ||
-				!strings.Contains(text, fmt.Sprintf("%d of KEEP may go without counting: this day holds %d.", free, c.budget[day])) {
+			if !strings.Contains(v1, fmt.Sprintf("if this day goes down to its budget of %d, %d of them may go without counting", c.budget[day], free)) ||
+				!strings.Contains(text, fmt.Sprintf("%d of KEEP may go without counting if the day goes down to its budget of %d.", free, c.budget[day])) {
 				miss("free drops %d is not said the same in v1 and v2", free)
 			}
 		} else if strings.Contains(text, "may go without counting") || strings.Contains(v1, "may go without counting") {
@@ -373,7 +373,7 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 	if (len(f.Same) > 0) != strings.Contains(text, "never copies it (M3)") {
 		miss("the variation line (M3) and the same-type days disagree")
 	}
-	if !strings.Contains(text, fmt.Sprintf("Plan day %d of week %d: %s, %d exercises. Then call submit_day.", day, c.target, c.Label(day), c.budget[day])) {
+	if !strings.Contains(text, fmt.Sprintf("Plan day %d of week %d: %s, %d exercises%s. Then call submit_day.", day, c.target, c.Label(day), c.Size(day), c.sizeNote(day))) {
 		miss("the task line is wrong")
 	}
 	return out
