@@ -51,6 +51,8 @@ type Week interface {
 	System() string
 	Candidates(day int) (movements, implements []string)
 	DayContext(day int, decided []model.PlanDay) (string, error)
+	// Loads is the load the day's lines give each movement they give one for.
+	Loads(day int, decided []model.PlanDay) map[string]string
 	MovementHistory(ctx context.Context, id string, weeks int) (string, error)
 }
 
@@ -362,6 +364,13 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 		}
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "shape", Where: where,
 			Message: fmt.Sprintf("has %d exercises; this day holds %s", len(args.Exercises), holds)})
+	}
+	loads := a.Week.Loads(day, decided)
+	for i, e := range args.Exercises {
+		if load, ok := loads[e.PatternID]; ok && e.TargetWeightKg == nil {
+			mine = append(mine, validate.Finding{Severity: validate.Error, Check: "no-load", Where: fmt.Sprintf("day %d slot %d", day, i+1),
+				Message: fmt.Sprintf("%s has no load; its line gives %s", e.PatternID, load)})
+		}
 	}
 	if total, dropped := a.Week.Swaps(day, week); total > dayctx.MaxSwapsPerWeek && len(dropped) > 0 {
 		// The refusal names what to keep as well as what went: told only the

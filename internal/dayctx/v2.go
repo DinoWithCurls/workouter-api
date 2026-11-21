@@ -359,6 +359,30 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 	return d, nil
 }
 
+// Loads is the load the day's lines give each movement, worded as the
+// allowed-load column words it. A movement whose column is "-" is not in it.
+func (c *Context) Loads(day int, decided []model.PlanDay) map[string]string {
+	d, err := c.dayFacts(day, decided)
+	if err != nil {
+		return nil
+	}
+	loads := map[string]string{}
+	add := func(id string, l LoadFact) {
+		if s, _ := l.load(); s != "-" {
+			loads[id] = s
+		}
+	}
+	for _, lines := range [][]DayLine{d.Keep, d.Could, d.Out} {
+		for _, l := range lines {
+			add(l.ID, l.Load)
+		}
+	}
+	for _, n := range d.New {
+		add(n.ID, LoadFact{Fixed: n.Fixed, FirstAssist: n.FirstAssist})
+	}
+	return loads
+}
+
 // shownImplements is the implement a line shows first (the one the hint names,
 // else the movement's first), then the others in gym-profile order.
 func shownImplements(all []string, first string) []string {
@@ -522,8 +546,23 @@ func (c *Context) historyV2(id string, rows []store.Digest) string {
 // Text is the allowed-load column: the load, then at most one parenthesised
 // group: the tags, comma-separated, then "; " and the explanatory phrases.
 func (l LoadFact) Text() string {
-	var s string
-	var notes []string
+	s, notes := l.load()
+	group := strings.Join(l.Tags, ", ")
+	if len(notes) > 0 {
+		if group != "" {
+			group += "; "
+		}
+		group += strings.Join(notes, "; ")
+	}
+	if group != "" {
+		s += " (" + group + ")"
+	}
+	return s
+}
+
+// load is the column's load, without its group, and the phrases the group
+// carries: "-" where the column gives none.
+func (l LoadFact) load() (s string, notes []string) {
 	bare := false // no load of its own: a return replaces it
 	switch {
 	case l.Fixed != nil:
@@ -557,17 +596,7 @@ func (l LoadFact) Text() string {
 	if l.PainHold {
 		notes = append(notes, painHoldTag)
 	}
-	group := strings.Join(l.Tags, ", ")
-	if len(notes) > 0 {
-		if group != "" {
-			group += "; "
-		}
-		group += strings.Join(notes, "; ")
-	}
-	if group != "" {
-		s += " (" + group + ")"
-	}
-	return s
+	return s, notes
 }
 
 // text is the hint as the allowed-load column words it, and the phrase that
