@@ -118,6 +118,9 @@ type LoadFact struct {
 	// FirstAssist is where a first assist session starts, when the movement is
 	// an assist stack and has no load to step from; 0 otherwise.
 	FirstAssist float64
+	// Bodyweight says the last session was bodyweight alone, at 0, and nothing
+	// above gives a load: the column says 0 where it would say "-".
+	Bodyweight bool
 	// Tags is ASKED, then ids sorted: the constraints and pins that apply.
 	Tags []string
 	// Return is where a movement out for pain comes back (P4), when the gate
@@ -302,6 +305,7 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 				l.Load.FirstAssist = v
 			}
 		}
+		l.Load.Bodyweight = l.Load.Hint == nil && l.Load.Fixed == nil && l.Load.FirstAssist == 0 && c.bodyweightAtZero(id)
 		l.Load.Tags = c.loadTags(id, f, cs)
 		if p, ok := parked[id]; ok && p.WeeksAway == 0 {
 			l.Load.PainHold = true
@@ -371,6 +375,25 @@ func shownImplements(all []string, first string) []string {
 		}
 	}
 	return out
+}
+
+// bodyweightAtZero is whether the movement's last session was bodyweight alone
+// at 0: a recorded load of 0, on the bodyweight implement (the row's, else the
+// movement's only one). Cardio at 0 is not this.
+func (c *Context) bodyweightAtZero(id string) bool {
+	n := len(c.hist[id])
+	if n == 0 {
+		return false
+	}
+	last := c.hist[id][n-1]
+	if last.CarriedLoadKg == nil || *last.CarriedLoadKg != 0 {
+		return false
+	}
+	if last.Implement != nil {
+		return *last.Implement == "bodyweight"
+	}
+	im := c.gym.Movements[id]
+	return len(im) == 1 && im[0] == "bodyweight"
 }
 
 // loadTags is what limits a movement, for its allowed-load column: ASKED where
@@ -501,6 +524,7 @@ func (c *Context) historyV2(id string, rows []store.Digest) string {
 func (l LoadFact) Text() string {
 	var s string
 	var notes []string
+	bare := false // no load of its own: a return replaces it
 	switch {
 	case l.Fixed != nil:
 		w := "at most "
@@ -518,11 +542,13 @@ func (l LoadFact) Text() string {
 	case l.FirstAssist > 0:
 		s = "assist at least " + trimFloat(l.FirstAssist)
 		notes = append(notes, "a first session")
+	case l.Bodyweight:
+		s, bare = "0", true
 	default:
-		s = "-"
+		s, bare = "-", true
 	}
 	if l.Return != nil {
-		if s == "-" {
+		if bare {
 			s = l.Return.text()
 		} else {
 			s = l.Return.text() + "; " + s
