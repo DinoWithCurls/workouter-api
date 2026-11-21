@@ -73,11 +73,12 @@ func (c *Context) SizeRange(day int) (lo, hi int) {
 	return min(last, budget), max(last, budget)
 }
 
-// sizeNote says why a day's size is not its budget: "" when they agree or
-// there is no budget.
+// sizeNote says a day's size is not its budget but last week's: "" when they
+// agree or there is no budget. It does not name the budget, which the model
+// reads as the size to plan.
 func (c *Context) sizeNote(day int) string {
 	if size, budget := c.Size(day), c.budget[day]; budget > 0 && size != budget {
-		return fmt.Sprintf(" (last week's size; the budget is %d)", budget)
+		return ", as last week"
 	}
 	return ""
 }

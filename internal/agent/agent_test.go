@@ -33,6 +33,8 @@ type week struct {
 	label string
 	// last is last week's size for the day; 0 is none. The budget is 2.
 	last int
+	// noRange makes SizeRange answer 0, 0: no size is known.
+	noRange bool
 	// noHistory is the movements get_history has nothing for.
 	noHistory map[string]bool
 	// firstWeek is what FirstWeek answers.
@@ -58,6 +60,9 @@ func (w *week) Size(int) int {
 	return 2
 }
 func (w *week) SizeRange(int) (lo, hi int) {
+	if w.noRange {
+		return 0, 0
+	}
 	if w.last == 0 {
 		return 2, 2
 	}
@@ -325,7 +330,7 @@ func TestARefusalCarriesTheWarningsAndTheFixedDayPassesSilently(t *testing.T) {
 	f.ExercisesPerDay = map[int]int{1: 1} // a two-exercise day 1 trips session-budget
 	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
 	s := &script{replies: []any{calls("submit_day", offRung), calls("submit_day", good)}}
-	a := agentWith(s, &week{})
+	a := agentWith(s, &week{noRange: true})
 	a.Facts = f
 	got, err := a.Plan(context.Background(), 1, nil)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
@@ -350,7 +355,7 @@ func TestAfterTheWarningRoundANewCheckPassesSilently(t *testing.T) {
 	f.ExercisesPerDay = map[int]int{4: 1}
 	lighter := strings.Replace(good, `"targetWeightKg":7.5`, `"targetWeightKg":5`, 1)
 	s := &script{replies: []any{calls("submit_day", lighter), calls("submit_day", good)}}
-	a := agentWith(s, &week{})
+	a := agentWith(s, &week{noRange: true})
 	a.Facts = f
 	got, err := a.Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
@@ -826,7 +831,7 @@ func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
 		{"off the rungs", 1, nil, facts(), &week{}, offRung, false, true, "day 1 slot 2"},
 		{"not JSON", 1, nil, facts(), &week{}, `{"exercises":`, false, true, "refused: arguments are not valid JSON"},
 		{"warnings on a passing day", 4, copied, facts(), &week{}, good, false, false, "not stored yet. It passes every check, with these warnings"},
-		{"warnings beside a refusal", 1, nil, oneDay, &week{}, offRung, false, true, "Warnings, not refusals"},
+		{"warnings beside a refusal", 1, nil, oneDay, &week{noRange: true}, offRung, false, true, "Warnings, not refusals"},
 		{"swaps over the allowance", 2, []model.PlanDay{{DayNumber: 1, Label: "Push"}}, facts(),
 			&week{swapTotal: 3, swapDropped: []string{"dumbbell_fly"}, keep: []string{"dumbbell_fly", "lateral_raise"}}, good, false, true, "keep last week's day 2: dumbbell_fly, lateral_raise"},
 	} {
@@ -858,22 +863,30 @@ func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
 	}
 }
 
-// A day may be last week's size or the budget, and nothing outside them; the
-// refusal names both numbers, last week's first, when they differ.
-func TestTheGateAcceptsLastWeeksSizeOrTheBudget(t *testing.T) {
+// sizedFacts is the facts with five movements a day can be made of.
+func sizedFacts() validate.Facts {
 	f := facts()
 	for _, id := range []string{"seated_row", "leg_curl", "chest_fly"} {
 		f.Movements[id] = true
 		f.MovementImplements[id] = []string{"pin_stack"}
 	}
+	return f
+}
+
+// sizedDay is a day of n exercises from sizedFacts.
+func sizedDay(n int) string {
 	ids := []string{"lat_pulldown", "seated_row", "leg_curl", "chest_fly", "incline_chest_press"}
-	day := func(n int) string {
-		var parts []string
-		for _, id := range ids[:n] {
-			parts = append(parts, fmt.Sprintf(`{"patternId":%q,"targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}`, id))
-		}
-		return `{"exercises":[` + strings.Join(parts, ",") + `]}`
+	var parts []string
+	for _, id := range ids[:n] {
+		parts = append(parts, fmt.Sprintf(`{"patternId":%q,"targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}`, id))
 	}
+	return `{"exercises":[` + strings.Join(parts, ",") + `]}`
+}
+
+// A day may be last week's size or the budget, and nothing outside them; the
+// refusal names both numbers, last week's first, when they differ.
+func TestTheGateAcceptsLastWeeksSizeOrTheBudget(t *testing.T) {
+	f, day := sizedFacts(), sizedDay
 	for _, tc := range []struct {
 		name string
 		last int // 0: no last week
@@ -908,6 +921,37 @@ func TestTheGateAcceptsLastWeeksSizeOrTheBudget(t *testing.T) {
 				t.Errorf("shape findings %v, want exactly %q", shape, tc.want)
 			case tc.want != "" && !strings.Contains(result, tc.want):
 				t.Errorf("the refusal %q does not carry %q", result, tc.want)
+			}
+		})
+	}
+}
+
+// Where a size range decides the day, the validator's budget warning does not
+// go back to the model: a day at last week's size, over the budget, is accepted
+// on its first submit. With no range the same day is held for the warning.
+func TestTheBudgetWarningStaysWithTheSizeRange(t *testing.T) {
+	f := sizedFacts()
+	f.ExercisesPerDay = map[int]int{1: 2}
+	for _, tc := range []struct {
+		name   string
+		week   *week
+		warned bool
+	}{
+		{"last week's size over the budget", &week{last: 4}, false},
+		{"no size range", &week{noRange: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := agentWith(&script{}, tc.week)
+			a.Facts = f
+			result, accepted, _, findings := a.Gate(1, nil, sizedDay(4), true)
+			if got := hasFinding(findings, validate.Warn, "session-budget"); got != tc.warned {
+				t.Errorf("session-budget finding present = %v, want %v: %v", got, tc.warned, findings)
+			}
+			if got := strings.Contains(result, "session budget"); got != tc.warned {
+				t.Errorf("gate told %q, want the budget warning present = %v", result, tc.warned)
+			}
+			if accepted == tc.warned {
+				t.Errorf("accepted = %v, want %v (a warned day is held for its round)", accepted, !tc.warned)
 			}
 		})
 	}
