@@ -39,6 +39,10 @@ type week struct {
 	noHistory map[string]bool
 	// firstWeek is what FirstWeek answers.
 	firstWeek bool
+	// loads is what Loads answers; loadsDay and loadsDecided are what it was asked.
+	loads        map[string]string
+	loadsDay     int
+	loadsDecided []model.PlanDay
 }
 
 func labelOrPush(label string) string {
@@ -97,6 +101,10 @@ func (w *week) MovementHistory(_ context.Context, id string, n int) (string, err
 		return "no history", nil
 	}
 	return fmt.Sprintf("HISTORY %s %d", id, n), nil
+}
+func (w *week) Loads(day int, decided []model.PlanDay) map[string]string {
+	w.loadsDay, w.loadsDecided = day, decided
+	return w.loads
 }
 
 func facts() validate.Facts {
@@ -1015,5 +1023,80 @@ func TestAnUnearnedStepComesBackAsAWarning(t *testing.T) {
 				t.Errorf("the kept day has lat_pulldown at %v, want 30 (submitted again as it was)", w)
 			}
 		})
+	}
+}
+
+// bodyweightFacts adds a bodyweight movement, whose ladder starts at 0, and a
+// timed one with no ladder: the validator takes a null load on either.
+func bodyweightFacts() validate.Facts {
+	f := facts()
+	f.Movements["hanging_knee_raise"], f.Movements["plank"] = true, true
+	f.MovementImplements["hanging_knee_raise"] = []string{"bodyweight"}
+	f.MovementImplements["plank"] = []string{"cardio"}
+	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0}, BeyondStep: 2.5}
+	f.Implements["cardio"] = model.Implement{Rungs: []float64{0}}
+	return f
+}
+
+// withSecond is the day with its second exercise given, as JSON.
+func withSecond(id, load string) string {
+	return fmt.Sprintf(`{"exercises":[
+	{"patternId":"lat_pulldown","targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"},
+	{"patternId":%q,"targetSets":3,"targetReps":"12-15","targetWeightKg":%s}]}`, id, load)
+}
+
+// A null load is refused where the day's line gives a load, and only there.
+func TestAMissingLoadIsRefusedWhereTheLineGivesOne(t *testing.T) {
+	loads := map[string]string{"hanging_knee_raise": "0"}
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want string // "" accepted
+	}{
+		{"null where the line gives 0", withSecond("hanging_knee_raise", "null"), "day 1 slot 2: hanging_knee_raise has no load; its line gives 0"},
+		{"0 where the line gives 0", withSecond("hanging_knee_raise", "0"), ""},
+		{"null where the line gives none", withSecond("plank", "null"), ""},
+		{"a number where the line gives none", withSecond("plank", "0"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := agentWith(&script{}, &week{loads: loads})
+			a.Facts = bodyweightFacts()
+			result, accepted, _, findings := a.Gate(1, nil, tc.raw, true)
+			if tc.want == "" {
+				if !accepted || hasFinding(findings, validate.Error, "no-load") {
+					t.Errorf("accepted=%v, findings %v, want accepted with no no-load error", accepted, findings)
+				}
+				return
+			}
+			if accepted || !hasFinding(findings, validate.Error, "no-load") || !strings.Contains(result, tc.want) {
+				t.Errorf("accepted=%v, result %q, want a no-load refusal saying %q", accepted, result, tc.want)
+			}
+		})
+	}
+}
+
+// The loads are the day's own, read with the days decided before it.
+func TestTheLoadsAreAskedForTheDayWithTheDaysDecided(t *testing.T) {
+	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: []model.PlanExercise{{PatternID: "lat_pulldown"}}}}
+	w := &week{}
+	a := agentWith(&script{}, w)
+	a.Facts = bodyweightFacts()
+	a.Gate(2, decided, withSecond("plank", "0"), true)
+	if w.loadsDay != 2 || len(w.loadsDecided) != 1 || w.loadsDecided[0].DayNumber != 1 {
+		t.Errorf("Loads was asked for day %d with %v, want day 2 with day 1 decided", w.loadsDay, w.loadsDecided)
+	}
+}
+
+// The refusal is one repair round: the model sends the load and the day passes.
+func TestAMissingLoadIsRepairedInOneRound(t *testing.T) {
+	s := &script{replies: []any{calls("submit_day", withSecond("hanging_knee_raise", "null")), calls("submit_day", withSecond("hanging_knee_raise", "0"))}}
+	a := agentWith(s, &week{loads: map[string]string{"hanging_knee_raise": "0"}})
+	a.Facts = bodyweightFacts()
+	got, err := a.Plan(context.Background(), 1, nil)
+	if err != nil || !got.Accepted || len(s.got) != 2 {
+		t.Fatalf("accepted=%v calls=%d err=%v, want accepted=true calls=2 err=nil", got.Accepted, len(s.got), err)
+	}
+	if res := got.Turns[0].Result; !strings.HasPrefix(res, "refused") || !strings.Contains(res, "its line gives 0") {
+		t.Errorf("the first turn was told %q, want a refusal saying its line gives 0", res)
 	}
 }

@@ -279,7 +279,13 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 				miss("%s: v2 has a load and v1's LOADS line has none", id)
 			}
 		} else {
-			if !strings.HasPrefix(loadCol, "-") && !strings.HasPrefix(loadCol, "assist at least") {
+			_, first := validate.FirstAssist(id, facts)
+			switch {
+			case c.bodyweightAtZero(id) && !first:
+				if c.wantReturn(id, cols[2], parked[id], list == "OUT FOR PAIN", facts) == "" && !strings.HasPrefix(loadCol, "0") {
+					miss("%s: bodyweight at 0 last session, and the load column says %q", id, loadCol)
+				}
+			case !strings.HasPrefix(loadCol, "-") && !strings.HasPrefix(loadCol, "assist at least"):
 				miss("%s: no hint, and the load column says %q", id, loadCol)
 			}
 			if _, ok := loads[id]; ok {

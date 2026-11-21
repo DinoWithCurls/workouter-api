@@ -124,6 +124,7 @@ var checkPhrase = map[string]string{
 	"load":          "%s has no load",
 	"mid-week-rise": "the load on %s rises inside the week",
 	"movement":      "%s isn't allowed on this day",
+	"no-load":       "%s has no load",
 	"pain-override": "the load on %s is above what an open issue allows",
 	"reduction":     "the load on %s drops for no reason",
 	"reps":          "the reps on %s are not valid",

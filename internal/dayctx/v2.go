@@ -118,6 +118,9 @@ type LoadFact struct {
 	// FirstAssist is where a first assist session starts, when the movement is
 	// an assist stack and has no load to step from; 0 otherwise.
 	FirstAssist float64
+	// Bodyweight says the last session was bodyweight alone, at 0, and nothing
+	// above gives a load: the column says 0 where it would say "-".
+	Bodyweight bool
 	// Tags is ASKED, then ids sorted: the constraints and pins that apply.
 	Tags []string
 	// Return is where a movement out for pain comes back (P4), when the gate
@@ -302,6 +305,7 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 				l.Load.FirstAssist = v
 			}
 		}
+		l.Load.Bodyweight = l.Load.Hint == nil && l.Load.Fixed == nil && l.Load.FirstAssist == 0 && c.bodyweightAtZero(id)
 		l.Load.Tags = c.loadTags(id, f, cs)
 		if p, ok := parked[id]; ok && p.WeeksAway == 0 {
 			l.Load.PainHold = true
@@ -355,6 +359,30 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 	return d, nil
 }
 
+// Loads is the load the day's lines give each movement, worded as the
+// allowed-load column words it. A movement whose column is "-" is not in it.
+func (c *Context) Loads(day int, decided []model.PlanDay) map[string]string {
+	d, err := c.dayFacts(day, decided)
+	if err != nil {
+		return nil
+	}
+	loads := map[string]string{}
+	add := func(id string, l LoadFact) {
+		if s, _ := l.load(); s != "-" {
+			loads[id] = s
+		}
+	}
+	for _, lines := range [][]DayLine{d.Keep, d.Could, d.Out} {
+		for _, l := range lines {
+			add(l.ID, l.Load)
+		}
+	}
+	for _, n := range d.New {
+		add(n.ID, LoadFact{Fixed: n.Fixed, FirstAssist: n.FirstAssist})
+	}
+	return loads
+}
+
 // shownImplements is the implement a line shows first (the one the hint names,
 // else the movement's first), then the others in gym-profile order.
 func shownImplements(all []string, first string) []string {
@@ -371,6 +399,25 @@ func shownImplements(all []string, first string) []string {
 		}
 	}
 	return out
+}
+
+// bodyweightAtZero is whether the movement's last session was bodyweight alone
+// at 0: a recorded load of 0, on the bodyweight implement (the row's, else the
+// movement's only one). Cardio at 0 is not this.
+func (c *Context) bodyweightAtZero(id string) bool {
+	n := len(c.hist[id])
+	if n == 0 {
+		return false
+	}
+	last := c.hist[id][n-1]
+	if last.CarriedLoadKg == nil || *last.CarriedLoadKg != 0 {
+		return false
+	}
+	if last.Implement != nil {
+		return *last.Implement == "bodyweight"
+	}
+	im := c.gym.Movements[id]
+	return len(im) == 1 && im[0] == "bodyweight"
 }
 
 // loadTags is what limits a movement, for its allowed-load column: ASKED where
@@ -499,8 +546,24 @@ func (c *Context) historyV2(id string, rows []store.Digest) string {
 // Text is the allowed-load column: the load, then at most one parenthesised
 // group: the tags, comma-separated, then "; " and the explanatory phrases.
 func (l LoadFact) Text() string {
-	var s string
-	var notes []string
+	s, notes := l.load()
+	group := strings.Join(l.Tags, ", ")
+	if len(notes) > 0 {
+		if group != "" {
+			group += "; "
+		}
+		group += strings.Join(notes, "; ")
+	}
+	if group != "" {
+		s += " (" + group + ")"
+	}
+	return s
+}
+
+// load is the column's load, without its group, and the phrases the group
+// carries: "-" where the column gives none.
+func (l LoadFact) load() (s string, notes []string) {
+	bare := false // no load of its own: a return replaces it
 	switch {
 	case l.Fixed != nil:
 		w := "at most "
@@ -518,11 +581,13 @@ func (l LoadFact) Text() string {
 	case l.FirstAssist > 0:
 		s = "assist at least " + trimFloat(l.FirstAssist)
 		notes = append(notes, "a first session")
+	case l.Bodyweight:
+		s, bare = "0", true
 	default:
-		s = "-"
+		s, bare = "-", true
 	}
 	if l.Return != nil {
-		if s == "-" {
+		if bare {
 			s = l.Return.text()
 		} else {
 			s = l.Return.text() + "; " + s
@@ -531,17 +596,7 @@ func (l LoadFact) Text() string {
 	if l.PainHold {
 		notes = append(notes, painHoldTag)
 	}
-	group := strings.Join(l.Tags, ", ")
-	if len(notes) > 0 {
-		if group != "" {
-			group += "; "
-		}
-		group += strings.Join(notes, "; ")
-	}
-	if group != "" {
-		s += " (" + group + ")"
-	}
-	return s
+	return s, notes
 }
 
 // text is the hint as the allowed-load column words it, and the phrase that
