@@ -55,3 +55,43 @@ func TestScenariosUnderV2(t *testing.T) {
 		})
 	}
 }
+
+// A scenario with a second-day list: the profile key is read through the same
+// load as the stored profile, day 4 shows the rung under what day 1 fixed on
+// the listed movements and only those, and v1 says nothing of it.
+func TestSecondDayLightInAScenario(t *testing.T) {
+	v1rules := readRules(t)
+	v2rules, err := os.ReadFile("../../../RULES_V2.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := byID(t, "B16")
+	db := seeded(t, sc)
+	c, err := dayctx.Source{Rules: v2rules, DB: db, Prompt: "v2"}.Load(context.Background(), PersonID, sc.Week)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := c.DayContext(sc.day(), sc.decided())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"at most 30 (set by day 1); light: 25 x 12-15",
+		"at most 25 (set by day 1); light: 20 x 12-15",
+		"at most 10 (set by day 1)\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the day 4 message has no %q:\n%s", want, text)
+		}
+	}
+	if strings.Count(text, "x 12-15") != 2 {
+		t.Errorf("want a light option on the two listed movements and no other:\n%s", text)
+	}
+	c1, err := dayctx.Source{Rules: v1rules, DB: db}.Load(context.Background(), PersonID, sc.Week)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old, err := c1.DayContext(sc.day(), sc.decided()); err != nil || strings.Contains(old, "light: ") {
+		t.Errorf("v1 offers a light load, or fails: %v\n%s", err, old)
+	}
+}

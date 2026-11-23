@@ -54,6 +54,10 @@ type Context struct {
 	// weekState words differently from a planned day.
 	trained map[int]bool
 
+	// secondDayLight is the movements whose second day of a type may go a rung
+	// lighter: see SecondDayLight.
+	secondDayLight map[string]bool
+
 	// split is the day type by day number; split[0] is unused.
 	split []string
 	// budget is the session budget in exercises, by day number.
@@ -111,6 +115,9 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 		return nil, err
 	}
 	if c.excluded, err = ExcludedMovements(raw); err != nil {
+		return nil, err
+	}
+	if c.secondDayLight, err = SecondDayLight(raw, c.lib.ByID()); err != nil {
 		return nil, err
 	}
 	var p struct {
@@ -375,6 +382,9 @@ type fixedLoad struct {
 	Kg       float64
 	Inverted bool
 	Day      int
+	// Implement is the ladder the earlier day's slot is on; "" where it names
+	// none and the movement has several.
+	Implement string
 }
 
 // weekState is what a request needs from the days already decided this week:
@@ -468,22 +478,27 @@ func (c *Context) weekInfo(day int, ids map[string]bool, decided []model.PlanDay
 				continue
 			}
 			seen[e.PatternID] = true
-			w.Fixed = append(w.Fixed, fixedLoad{ID: e.PatternID, Kg: *e.TargetWeightKg, Inverted: c.inverted(e), Day: d.DayNumber})
+			w.Fixed = append(w.Fixed, fixedLoad{ID: e.PatternID, Kg: *e.TargetWeightKg, Inverted: c.inverted(e), Day: d.DayNumber, Implement: c.slotImplement(e)})
 		}
 	}
 	return w
 }
 
-// inverted is whether a slot's number runs backwards: the implement it names,
-// or the only one its movement has.
-func (c *Context) inverted(e model.PlanExercise) bool {
-	name := e.Implement
-	if name == "" {
-		if names := c.gym.Movements[e.PatternID]; len(names) == 1 {
-			name = names[0]
-		}
+// slotImplement is the implement a slot's number is on: the one it names, or
+// the only one its movement has, else "".
+func (c *Context) slotImplement(e model.PlanExercise) string {
+	if e.Implement != "" {
+		return e.Implement
 	}
-	return c.gym.Implements[name].Inverted
+	if names := c.gym.Movements[e.PatternID]; len(names) == 1 {
+		return names[0]
+	}
+	return ""
+}
+
+// inverted is whether a slot's number runs backwards.
+func (c *Context) inverted(e model.PlanExercise) bool {
+	return c.gym.Implements[c.slotImplement(e)].Inverted
 }
 
 // Facts is what internal/validate checks this week's days against, from the same

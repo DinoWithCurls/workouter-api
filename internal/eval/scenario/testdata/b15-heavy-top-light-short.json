@@ -1,0 +1,26 @@
+{
+  "id": "B15",
+  "tags": ["bad-case", "progression", "rule-3", "heavy-light"],
+  "rule": "3. Take the step when every set reached the top of the rep range. A movement done on two days of a week is read from its heaviest session: the heavy day reached the top, the light day after it did not, and the step is earned.",
+  "week": 4, "split": ["push", "pull", "legs", "push"], "day": 1, "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 3, "day": 1, "kg": 25, "reps": [15, 15, 15], "target": "12-15"},
+    {"movement": "seated_chest_press", "week": 3, "day": 4, "kg": 20, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "lateral_raise", "week": 3, "day": 1, "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "week": 3, "day": 1, "kg": 25, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [{"movement": "seated_chest_press", "is": "up"}],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "12-15", "kg": 30},
+    {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}
+  ],
+  "wrong": [
+    {"name": "holds-the-press", "why": "the heavy day's sets all reached the top; the lighter second day short of it does not undo the step",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "12-15", "kg": 25},
+       {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

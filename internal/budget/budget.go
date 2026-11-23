@@ -23,9 +23,9 @@ import (
 // turn of every day, so it grows only with a rule that earns it.
 const RulesCeiling = 1840
 
-// RulesCeilingV2 is what RULES_V2.md may cost under prompt v2. It measured 1,010
-// tokens when it was written, against v1's 1,837.
-const RulesCeilingV2 = 1020
+// RulesCeilingV2 is what RULES_V2.md may cost under prompt v2, against v1's
+// 1,840. M3's light-load clause is what took it from 1,020.
+const RulesCeilingV2 = 1062
 
 // Reserve is the room a reply needs. The largest reply measured, over
 // twenty-odd turns, was 1,152 tokens, reasoning included; 1,800 is that and a

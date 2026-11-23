@@ -138,8 +138,8 @@ type Digest struct {
 	// allows it for the movement.
 	Implement *string
 	// TopLoadKg is the heaviest load carried in the week on the same implement
-	// as the row's exposure; CarriedLoadKg is the last. They differ when a week
-	// has a heavy and a light day of one movement.
+	// as the row's exposure. The row shows the week's heaviest exposure, so it
+	// is CarriedLoadKg except on an assist stack, where it is the largest number.
 	TopLoadKg *float64
 	// ImplementOutgrown says the exposure named an implement today's library
 	// refuses, so Implement is nil and the load's basis is unknown.

@@ -292,6 +292,26 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 				miss("%s: v1's LOADS line has a load and v2 has none", id)
 			}
 		}
+		// The light option: on the listed movements' second day, one rung under the
+		// fixed load, and nowhere else.
+		wantLight := ""
+		if p, ok := parked[id]; fixed != nil && !(ok && p.WeeksAway == 0) {
+			var hint *Hint
+			if h, ok := c.hint(id, facts); ok {
+				hint = &h
+			}
+			if kg := c.lightLoad(day, id, LoadFact{Fixed: fixed, Hint: hint}); kg > 0 {
+				wantLight = "; " + lightText(kg)
+				if kg >= fixed.Kg {
+					miss("%s: the light load %s is not under the fixed %s", id, trimFloat(kg), trimFloat(fixed.Kg))
+				}
+			}
+		}
+		if hasLight := lightOption.MatchString(loadCol); wantLight != "" && !strings.HasSuffix(loadCol, wantLight) {
+			miss("%s: the light option %q is not at the end of %q", id, wantLight, loadCol)
+		} else if wantLight == "" && hasLight {
+			miss("%s: offers a light load it should not: %q", id, loadCol)
+		}
 		if n := strings.Count(strings.TrimPrefix(loadCol, wantRet(c, id, cols[2], parked[id], list == "OUT FOR PAIN", facts)), "("); n > 1 {
 			miss("%s: %d parenthesised groups in %q, want at most one", id, n, loadCol)
 		}
@@ -673,6 +693,10 @@ func splitQuoted(s, sep string) []string {
 	}
 	return append(out, s[start:])
 }
+
+// lightOption matches the light option of an allowed-load column; the `light:`
+// tag of a constraint has an id after it, not a load.
+var lightOption = regexp.MustCompile(`; light: [0-9.]+ x 12-15$`)
 
 // fixedFor is the load an earlier day of the week fixed for a movement, or nil.
 func fixedFor(c *Context, day int, decided []model.PlanDay, id string) *fixedLoad {

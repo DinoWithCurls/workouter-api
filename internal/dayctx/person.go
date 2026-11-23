@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"workouter-api/internal/model"
 )
 
 // Person renders the part of the profile a generator can act on; the raw
@@ -87,6 +89,9 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 			"cannot be prescribed, so 'do not suggest' is a rule with nothing to bind to",
 		"excludedMovements": "code owns it — excluded movements are filtered out of the " +
 			"library block, so the model never sees one to prescribe",
+		"secondDayLight": "code owns it — which movements may go a rung lighter on the second " +
+			"day of a type. The day's line offers the light load on those and no other, so " +
+			"the model is told per line and never given the list to apply",
 	}
 	known := map[string]bool{
 		"body": true, "goals": true, "schedule": true, "availability": true,
@@ -256,6 +261,36 @@ func ExcludedMovements(raw []byte) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, e := range p.Excluded {
 		out[e.PatternID] = true
+	}
+	return out, nil
+}
+
+// SecondDayLight is the patternIds that may go one rung lighter, at 12-15, on
+// the second day of a type. Like ExcludedMovements it is read out of the profile
+// by the builder and applied to the day's lines, not sent: the line carries the
+// light load on these movements only, and the rule says to take it where a line
+// gives it. An id that is not a movement is an error, so a typo cannot leave a
+// movement quietly level.
+func SecondDayLight(raw []byte, byID map[string]model.Pattern) (map[string]bool, error) {
+	var p struct {
+		Light struct {
+			PatternIDs []string `json:"patternIds"`
+		} `json:"secondDayLight"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("person: %w", err)
+	}
+	out := map[string]bool{}
+	var unknown []string
+	for _, id := range p.Light.PatternIDs {
+		if _, ok := byID[id]; !ok {
+			unknown = append(unknown, id)
+		}
+		out[id] = true
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return nil, fmt.Errorf("person: secondDayLight names %s, not in the library", strings.Join(unknown, ", "))
 	}
 	return out, nil
 }

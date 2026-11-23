@@ -46,6 +46,7 @@ func main() {
 		phase  = flag.String("phase", "", "the kind of week: build, or ease for a lighter one; empty is the week's own, else build")
 		dry    = flag.Bool("dry", false, "print the system prompt and day context with token counts; call nothing")
 		gate   = flag.String("gate", "", "a file of submit_day arguments, {\"exercises\":[...]}, for the one day in -days: print the text the model would be told, then GATE accepted, GATE refused or GATE warned, then each finding; no model, no key, nothing written. Exit 0 only when accepted; 1 when refused or when the loop would send its warning round back (GATE warned)")
+		pfile  = flag.String("profile", "", "a profile file read in place of the stored one, to try a change to it before it is stored; nothing is written")
 		warned = flag.Bool("warned", false, "with -gate: the day's warning round was already used, so warnings pass silently as the loop does after it")
 	)
 	flag.Parse()
@@ -71,7 +72,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "agent: -warned needs -gate")
 		os.Exit(2)
 	}
-	if err := run(*week, *days, *rules, pv, *effort, *maxOut, *turns, *budget, *prior, *phase, *gate, *sofar, *dry, *check, *warned); err != nil {
+	if err := run(*week, *days, *rules, pv, *effort, *maxOut, *turns, *budget, *prior, *phase, *gate, *pfile, *sofar, *dry, *check, *warned); err != nil {
 		// A day held at the gate has said so in its output.
 		if !errors.Is(err, errHeld) {
 			fmt.Fprintln(os.Stderr, "agent:", err)
@@ -96,6 +97,15 @@ func parseDays(list string) ([]int, error) {
 	return days, nil
 }
 
+// readProfile is the file -profile names, or nil where none is given and the
+// stored profile is used.
+func readProfile(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+	return os.ReadFile(path)
+}
+
 // checkGate is what -gate cannot be combined with: it is one day, and it
 // calls nothing.
 func checkGate(gate string, days []int, dry bool) error {
@@ -111,7 +121,7 @@ func checkGate(gate string, days []int, dry bool) error {
 	return nil
 }
 
-func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, budget int, prior, phase, gate string, sofar, dry, check, warned bool) error {
+func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, budget int, prior, phase, gate, profile string, sofar, dry, check, warned bool) error {
 	if sofar && prior != "" {
 		return fmt.Errorf("-sofar and -decided both say what is decided: use one")
 	}
@@ -139,7 +149,11 @@ func run(week int, dayList, rulesPath, prompt, effort string, maxOut, turns, bud
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: store.New(conn), Prompt: prompt}.Load(ctx, personID, week)
+	given, err := readProfile(profile)
+	if err != nil {
+		return err
+	}
+	c, err := dayctx.Source{Rules: rules, DB: store.New(conn), Profile: given, Prompt: prompt}.Load(ctx, personID, week)
 	if err != nil {
 		return err
 	}

@@ -31,8 +31,8 @@ func TestTheRulesFitTheirCeilingV2(t *testing.T) {
 		t.Fatalf("the v2 rules cost %d tokens, %d over the ceiling: want at most %d", n, n-RulesCeilingV2, RulesCeilingV2)
 	}
 	r := Report{Week: 7, Rules: RulesCeilingV2 + 1, Reserve: Reserve, Prompt: "v2"}
-	if want := "the rules cost 1021 tokens, 1 over their ceiling"; r.OK() || r.Problem() != want || !strings.Contains(r.String(), "ceiling 1020") {
-		t.Fatalf("a v2 report one token over: OK %v, problem %q, want %q at 1020", r.OK(), r.Problem(), want)
+	if want := "the rules cost 1063 tokens, 1 over their ceiling"; r.OK() || r.Problem() != want || !strings.Contains(r.String(), "ceiling 1062") {
+		t.Fatalf("a v2 report one token over: OK %v, problem %q, want %q at 1062", r.OK(), r.Problem(), want)
 	}
 	if r.Rules = RulesCeilingV2; !r.OK() || strings.Contains(r.String(), "OVER") {
 		t.Fatalf("rules at their ceiling are refused: %q", r.Problem())
