@@ -1,13 +1,16 @@
 name: CI
 
-# Three jobs, each a gate a deploy can depend on:
+# Four jobs; the first three are gates a deploy can depend on:
 #   check   formatting, vet, staticcheck, govulncheck
 #   test    unit tests under the race detector
 #   deploy  the deploy kit on a stock Ubuntu 24.04 VM, the runner itself: set
 #           it up twice, build a release, install it, check the service as the
 #           phone sees it, survive a restart and a crash, upgrade, roll back a
 #           broken release, restore a backup. The arm64 binary Oracle's VM runs
-#           is started under QEMU. Only the ssh pipe in ship.sh is not covered.
+#           is started under QEMU. The account CI ships with is tried too: it can
+#           install a release and nothing else.
+#   ship    on a push to main, once the three above pass: builds the release and
+#           sends it to the VM over Tailscale SSH, as that locked account.
 
 on:
   pull_request:
@@ -83,7 +86,7 @@ jobs:
           go-version-file: go.mod
 
       - name: The scripts are valid shell
-        run: shellcheck deploy/setup.sh deploy/install.sh deploy/ship.sh deploy/release.sh deploy/backup.sh deploy/wctl
+        run: shellcheck deploy/setup.sh deploy/install.sh deploy/ship.sh deploy/release.sh deploy/backup.sh deploy/wctl deploy/receive.sh deploy/install-release.sh
 
       # The image ships PostgreSQL 16; left in place, setup's 17 would take port
       # 5433 and the socket URL would reach the wrong server.
@@ -176,6 +179,69 @@ jobs:
             expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
           done
 
+      # What CI's account can do on the VM: receive a release, and nothing else.
+      - name: CI's account is locked to receiving a release
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          cd /
+          recv=/usr/local/sbin/workouter-receive
+          getent passwd workouter-deploy | grep -q ":$recv\$"
+          # Not a release, or not a command at all: refused, and the env file stays unread.
+          if sudo -u workouter-deploy "$recv" 2>"$RUNNER_TEMP/err.txt"; then echo "no command: accepted"; exit 1; fi
+          [ "$(cat "$RUNNER_TEMP/err.txt")" = "receive: this account only installs releases" ]
+          if out=$(sudo -u workouter-deploy "$recv" -c 'cat /etc/workouter-api.env' </dev/null 2>&1); then echo "empty stdin: accepted"; exit 1; fi
+          echo "$out"
+          if echo "$out" | grep -q WORKOUTER_APP_KEY; then echo "the env file was printed"; exit 1; fi
+          # sudo gives it one command.
+          sudo -l -U workouter-deploy | tee "$RUNNER_TEMP/sudo.txt"
+          [ "$(grep -c NOPASSWD "$RUNNER_TEMP/sudo.txt")" = 1 ]
+          grep -q 'NOPASSWD: /usr/local/sbin/workouter-install$' "$RUNNER_TEMP/sudo.txt"
+
+      - name: A release that is not exactly the release's files is refused
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          cd /
+          recv=/usr/local/sbin/workouter-receive
+          good=$(cat /opt/workouter-api/REVISION)
+          for kind in extra link subdir missing; do
+            bad="$RUNNER_TEMP/bad-$kind"
+            rm -rf "$bad"
+            cp -r "$RUNNER_TEMP/rel" "$bad"
+            case $kind in
+              extra) echo x >"$bad/extra" ;;
+              link) ln -sf /etc/workouter-api.env "$bad/token" ;;
+              subdir) mkdir "$bad/sub" ;;
+              missing) rm "$bad/dbmigrate" ;;
+            esac
+            if tar -C "$bad" -czf - . | sudo -u workouter-deploy "$recv" -c ship 2>"$RUNNER_TEMP/err.txt"; then echo "$kind: accepted"; exit 1; fi
+            cat "$RUNNER_TEMP/err.txt"
+            grep -q '^receive: ' "$RUNNER_TEMP/err.txt"
+            expect 200 /healthz
+            [ "$(cat /opt/workouter-api/REVISION)" = "$good" ] || { echo "$kind: REVISION changed"; exit 1; }
+          done
+          # The root side checks again, on its own copy.
+          for kind in extra link; do
+            if sudo /usr/local/sbin/workouter-install "$RUNNER_TEMP/bad-$kind"; then echo "workouter-install $kind: accepted"; exit 1; fi
+          done
+          [ "$(cat /opt/workouter-api/REVISION)" = "$good" ]
+          expect 200 /healthz
+
+      # The path CI takes: a second release, a different commit, through the locked account.
+      - name: A release goes in through CI's account
+        run: |
+          . "$RUNNER_TEMP/expect.sh"
+          cd "$GITHUB_WORKSPACE"
+          old=$(cat /opt/workouter-api/REVISION)
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q --allow-empty -m "second release"
+          deploy/release.sh "$RUNNER_TEMP/rel2"
+          cd /
+          tar -C "$RUNNER_TEMP/rel2" -czf - . | sudo -u workouter-deploy /usr/local/sbin/workouter-receive -c ship
+          expect 200 /healthz
+          expect 200 /v1/library -H "Authorization: Bearer $APP_KEY:ci-device-1"
+          [ "$(cat /opt/workouter-api/REVISION)" = "$(cat "$RUNNER_TEMP/rel2/REVISION")" ]
+          [ "$(cat /opt/workouter-api/REVISION)" != "$old" ]
+          [ "$(cat /opt/workouter-api/previous/REVISION)" = "$old" ]
+
       - name: A backup restores
         run: |
           cd /
@@ -202,3 +268,51 @@ jobs:
         run: |
           journalctl -u workouter-api -n 100 --no-pager || true
           journalctl -u postgresql@17-main -n 50 --no-pager || true
+
+  # Ships main to the VM. Guards, each one visible here:
+  #   push to main only: never a pull request, never a manual run
+  #   after check, test and deploy have passed
+  #   no secret: Tailscale trusts this job's GitHub identity token (id-token),
+  #     which its side ties to this repository's main branch
+  #   actions and the Tailscale client pinned
+  #   on the VM the account is locked to installing a release (deploy/receive.sh)
+  # Until Tailscale's side is set up TS_CLIENT_ID is empty, and the job is
+  # skipped rather than red.
+  ship:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TS_CLIENT_ID != ''
+    needs: [check, test, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: ship
+      cancel-in-progress: false
+    env:
+      ARCH: ${{ vars.VM_ARCH || 'amd64' }}
+      VM_HOST: ${{ vars.VM_HOST || 'workouter-vm' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          version: 1.104.7
+          ping: ${{ env.VM_HOST }}
+      - name: Build the release and send it
+        run: |
+          deploy/release.sh "$RUNNER_TEMP/rel"
+          # Plain ssh to Tailscale SSH: the tailnet has already authenticated the VM's node,
+          # so its host key is taken on first sight, into a file of this run only.
+          tar -C "$RUNNER_TEMP/rel" -czf - . | ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "workouter-deploy@$VM_HOST" ship
+      - name: The service answers
+        if: vars.API_URL != ''
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: curl -fsS --retry 5 --retry-delay 2 --retry-all-errors "$API_URL/healthz"

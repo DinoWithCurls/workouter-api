@@ -35,6 +35,27 @@ id workouter >/dev/null 2>&1 ||
 install -d -m 755 /opt/workouter-api
 install -d -o postgres -g postgres -m 700 /var/backups/workouter
 
+# CI's account. Its login shell is workouter-receive, which can only receive a
+# release and have workouter-install, the one thing sudo lets it run, put it in
+# place. No password, no other shell. The home exists because sshd and
+# Tailscale SSH need one to log the account in.
+here=$(cd "$(dirname "$0")" && pwd)
+for f in receive.sh install-release.sh; do
+  [ -f "$here/$f" ] || { echo "setup: $f is not next to setup.sh; copy deploy/ whole, or both files" >&2; exit 1; }
+done
+install -m 755 -o root -g root "$here/receive.sh" /usr/local/sbin/workouter-receive
+install -m 755 -o root -g root "$here/install-release.sh" /usr/local/sbin/workouter-install
+id workouter-deploy >/dev/null 2>&1 ||
+  useradd --system --home-dir /var/lib/workouter-deploy --no-create-home --shell /usr/local/sbin/workouter-receive workouter-deploy
+[ "$(getent passwd workouter-deploy | cut -d: -f7)" = /usr/local/sbin/workouter-receive ] ||
+  usermod --shell /usr/local/sbin/workouter-receive workouter-deploy
+install -d -o workouter-deploy -g workouter-deploy -m 700 /var/lib/workouter-deploy
+sudoers=$(mktemp)
+echo 'workouter-deploy ALL=(root) NOPASSWD: /usr/local/sbin/workouter-install' >"$sudoers"
+visudo -cqf "$sudoers"
+install -m 440 -o root -g root "$sudoers" /etc/sudoers.d/workouter-deploy
+rm -f "$sudoers"
+
 # The database, owned by the service's role. Peer authentication over the local
 # socket: the OS user is the credential, so no database password exists anywhere.
 # C collation, as in development, so ordering never follows the host's locale.

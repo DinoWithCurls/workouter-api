@@ -7,10 +7,12 @@ Oracle Always Free Ampere A1 VM on Ubuntu 24.04; it runs unchanged on any Ubuntu
 
 | file | runs on | what it does |
 |---|---|---|
-| `setup.sh` | VM, once | swap, PostgreSQL 17, the `workouter` user and database, `/etc/workouter-api.env` |
+| `setup.sh` | VM, once | swap, PostgreSQL 17, the `workouter` user and database, `/etc/workouter-api.env`, CI's locked account |
 | `release.sh` | Mac, CI | builds a commit into a directory: three binaries, the rules, these files |
 | `ship.sh` | Mac | `release.sh`, then copies it to the VM and runs `install.sh` there |
 | `install.sh` | VM | installs a release, migrates, restarts, checks `/healthz`, rolls back if it fails |
+| `receive.sh` | VM | the login shell of `workouter-deploy`, CI's account: takes a release on stdin and nothing else |
+| `install-release.sh` | VM | what `receive.sh` runs as root through sudo: checks a release again and runs `install.sh` |
 | `workouter-api.service` | VM | the API on 127.0.0.1:8080, read-only to the disk |
 | `workouter-backup.timer` | VM | a nightly `pg_dump` (`backup.sh`), 14 days kept |
 | `wctl` | VM | `cmd/token` and `cmd/dbmigrate` as the service runs them |
@@ -29,7 +31,7 @@ Host workouter-vm
 ## 2. Set it up (VM)
 
 ```sh
-scp deploy/setup.sh workouter-vm:
+scp deploy/setup.sh deploy/receive.sh deploy/install-release.sh workouter-vm:
 ssh workouter-vm 'sudo bash setup.sh'
 ```
 
@@ -78,6 +80,43 @@ release and its rollback, so a change to this folder is tested before it reaches
 
 Then: `ssh workouter-vm sudo wctl token -list`. Revoke any live token the restored data carried
 (`sudo wctl token -revoke <name>`): while one is live, no phone can enrol.
+
+## Shipping from GitHub
+
+A push to `main` that passes `check`, `test` and `deploy` ships itself: the `ship` job in
+`.github/workflows/ci.yml` builds the release and sends it to the VM over Tailscale SSH.
+`deploy/ship.sh` from the Mac stays as the fallback. The job is skipped, not red, until
+`TS_CLIENT_ID` is set.
+
+The one-time steps, in order:
+
+1. Tailscale admin, access controls: tags `tag:ci` and `tag:workouter`, both in `tagOwners`
+   with you as the owner.
+   A tagged node is no longer a member, so if `nodeAttrs` gives `funnel` to
+   `autogroup:member` only, add `tag:workouter` to that target, or Funnel stops.
+2. A grant: `tag:ci` to `tag:workouter` on `tcp:22` only.
+   The default policy's allow-all rule (`src` `*`) covers tagged nodes too, so CI would reach
+   every device: narrow its `src` to `autogroup:member`.
+3. An `ssh` rule: `src` `tag:ci`, `dst` `tag:workouter`, `users` `["workouter-deploy"]`,
+   `action` `accept`.
+4. A federated identity (workload identity) for GitHub: issuer GitHub, subject
+   `repo:<owner>/<repo>:ref:refs/heads/main`, scope `auth_keys` (write), tag `tag:ci`. It
+   gives a client ID and an audience.
+5. On the VM: `sudo tailscale set --ssh --advertise-tags=tag:workouter`, then run
+   `setup.sh` again (step 2 above) to create the account.
+6. GitHub, the repository's Actions variables (variables, not secrets: there is no secret):
+   `TS_CLIENT_ID` and `TS_AUDIENCE`; optionally `API_URL` (the Funnel URL, for a health check
+   from outside), `VM_HOST` (default `workouter-vm`) and `VM_ARCH` (default `amd64`, Oracle's E2 Micro; `arm64`
+   for its A1).
+
+What the guards are, and what they are not. The job runs only on a push to `main`, after the
+other three jobs; only it has `id-token: write`, and Tailscale's side accepts the identity
+only from `main` of this repository; the actions and the Tailscale client are pinned. On the
+VM, CI is `workouter-deploy`, whose login shell is `receive.sh`: it ignores the command CI
+sends, takes one gzipped tar, refuses anything that is not exactly the files `release.sh`
+writes, and hands it to `install-release.sh`, the only thing sudo lets that account run.
+So CI cannot get a shell or read a file on the VM. But a release is installed as root: whoever
+can make a run on `main` produce a release controls the VM. The guards above are what limit that.
 
 ## 6. The phone
 
