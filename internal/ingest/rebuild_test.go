@@ -181,7 +181,8 @@ func TestRebuildWritesARowForEachMovementsWeek(t *testing.T) {
 		{SlotID: "w1-fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 9), PerformedOrder: 2, Implement: "pin_stack"},
 	}}}})
 	// Week 2: leg press on two days (heavy, then light at 90 after a 95 first set),
-	// the light day's log naming no implement.
+	// the light day's log naming no implement. Its last set is under the plan's 95,
+	// so the row is that day's, not the heavy one.
 	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{
 		{DayNumber: 1, Exercises: []model.PlanExercise{
 			{SlotID: "w2-lp1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(105), Implement: "plate_loaded"},
@@ -205,10 +206,10 @@ func TestRebuildWritesARowForEachMovementsWeek(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 9] diff=- note=- pw=30 pr=12-15 drop=false later=false pain=false site=- slope=-1.500 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=hard note="slow eccentric" pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 face_pull d1 load=20 top=20 impl=pin_stack reps=[12] diff=moderate note=- pw=25 pr=12-15 drop=true later=false pain=false site=- slope=- n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 leg_press d3 load=90 top=105 impl=plate_loaded reps=[10 9 8] diff=easy note="felt heavy | easier today" pw=95 pr=10-12 drop=true later=true pain=false site=- slope=-1.000 n=2 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 9] diff=- note=- pw=30 pr=12-15 drop=false later=false pain=false site=- slope=-1.500 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=hard note="slow eccentric" pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 face_pull d1 load=20 top=20 impl=pin_stack reps=[12] diff=moderate note=- pw=25 pr=12-15 drop=true later=false pain=false site=- slope=- n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 leg_press d3 load=90 top=105 impl=plate_loaded reps=[10 9 8] diff=easy note="felt heavy | easier today" pw=95 pr=10-12 drop=true later=true pain=false site=- slope=-1.000 n=2 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=4 skipped=0 swapped=0 dropped=2 collapsed=1 outcome=0 withImpl=4 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -225,9 +226,9 @@ func TestRebuildUpToLeavesLaterWeeksAlone(t *testing.T) {
 	c := rebuild(t, db, 2, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 leg_press d1 load=102.5 top=102.5 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w3 leg_press d1 load=110 top=110 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 leg_press d1 load=102.5 top=102.5 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w3 leg_press d1 load=110 top=110 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -239,8 +240,8 @@ func TestRebuildUpToOnAFreshStoreWritesNoLaterWeek(t *testing.T) {
 	c := rebuild(t, db, 2, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -259,8 +260,8 @@ func TestRebuildDryRunCountsAndWritesNothing(t *testing.T) {
 	}
 	before := rows(t, db)
 	sameLines(t, "rows", before,
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 
 	// Over rows already there: the log changes, the dry run sees it and leaves them be.
 	lift(t, db, 2, "leg_press", 90, "plate_loaded")
@@ -289,8 +290,8 @@ func TestRebuildTwiceGivesTheSameRowsAndCounts(t *testing.T) {
 	}
 	sameLines(t, "rows after a rerun", rows(t, db), firstRows...)
 	sameLines(t, "rows", firstRows,
-		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note="hurts a bit" pw=- pr=8-10 drop=false later=false pain=true site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note="hurts a bit" pw=- pr=8-10 drop=false later=false pain=true site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, second, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=["week 1 d1  leg_press                  site not named hurts a bit"]`)
 }
 
@@ -309,7 +310,7 @@ func TestRebuildDeletesTheRowOfAMovementTakenOutOfAWeek(t *testing.T) {
 	if got := rows(t, db); len(got) != 2 {
 		t.Fatalf("setup wrote %d rows, want 2: %v", len(got), got)
 	}
-	legRow := `w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`
+	legRow := `w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`
 
 	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{legDone}}}})
 	c := rebuild(t, db, 0, false)
@@ -334,7 +335,7 @@ func TestRebuildAPlanWithNoLogIsNotSkippedWork(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -349,8 +350,8 @@ func TestRebuildALogWithNoPlanIsOffPlanWork(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w3 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=true`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w3 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=true`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -375,9 +376,9 @@ func TestRebuildOffPlanSwappedAndSkippedWork(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 lateral_raise d1 load=10 top=10 impl=dumbbell reps=[12 12 10] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=true`,
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w1 shrug d1 load=15 top=15 impl=- reps=[12 12 12] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=true`)
+		`w1 lateral_raise d1 load=10 top=10 impl=dumbbell reps=[12 12 10] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=true`,
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w1 shrug d1 load=15 top=15 impl=- reps=[12 12 12] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=true`)
 	sameCounts(t, c, `written=3 skipped=3 swapped=1 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -404,9 +405,9 @@ func TestRebuildAssistStackDropsRunBackwards(t *testing.T) {
 				impl = c.impl
 			}
 			sameLines(t, "rows", rows(t, db),
-				`w1 assisted_pull d1 load=40 top=40 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-				`w2 assisted_pull d1 load=45 top=45 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-				`w3 assisted_pull d1 load=35 top=35 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+				`w1 assisted_pull d1 load=40 top=40 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+				`w2 assisted_pull d1 load=45 top=45 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+				`w3 assisted_pull d1 load=35 top=35 impl=`+impl+` reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 			sameCounts(t, counts, fmt.Sprintf(`written=3 skipped=0 swapped=0 dropped=1 collapsed=0 outcome=0 withImpl=%d orphans=map[] unknown=map[] outgrown=map[] pains=[]`, c.withImpl))
 		})
 	}
@@ -429,8 +430,8 @@ func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
 		c := rebuild(t, db, 0, false)
 
 		sameLines(t, "rows", rows(t, db),
-			`w1 leg_press d4 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-			`w2 leg_press d1 load=90 top=90 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+			`w1 leg_press d4 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+			`w2 leg_press d1 load=90 top=90 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 		sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=1 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 	})
 
@@ -444,9 +445,9 @@ func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
 
 		c := rebuild(t, db, 0, false)
 
-		// The planned slot is built first, so the off-plan set is the row's last.
+		// The planned slot is built first and is the heavier, so it is the row.
 		sameLines(t, "rows", rows(t, db),
-			`w1 leg_press d1 load=95 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=2 v=6 outgrown=false incomplete=false offplan=true`)
+			`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=2 v=7 outgrown=false incomplete=false offplan=false`)
 		sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=1 collapsed=1 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 	})
 }
@@ -474,7 +475,7 @@ func TestRebuildOrphansHaveNoRowAndDoNotFailTheRun(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=1 orphans=map[ghost:1 ghost_unlogged:1] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -524,7 +525,7 @@ func TestRebuildPainsAreListedWithTheirSite(t *testing.T) {
 			up = r
 		}
 	}
-	if want := `w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note="knee pain on the way down" pw=- pr=8-10 drop=false later=false pain=true site=knee slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`; up != want {
+	if want := `w2 leg_press d1 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note="knee pain on the way down" pw=- pr=8-10 drop=false later=false pain=true site=knee slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`; up != want {
 		t.Errorf("row:\n got: %s\nwant: %s", up, want)
 	}
 }
@@ -557,21 +558,21 @@ func TestRebuildPainNoteIsCutAboveSixtyFourCharacters(t *testing.T) {
 	}
 }
 
-// The row is the last exposure's, off-plan or not, whatever the first one was.
-func TestRebuildAWeekEndingOffPlanIsMarkedOffPlan(t *testing.T) {
+// The row is the heaviest exposure's, off-plan or not, whatever the first one was.
+func TestRebuildAWeekShowingOffPlanWorkIsMarkedOffPlan(t *testing.T) {
 	db := newDB(t)
 	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
 		{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
 	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{
 		{DayNumber: 1, Exercises: []model.LogExercise{{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"}}},
-		{DayNumber: 3, Exercises: []model.LogExercise{{PatternID: "leg_press", SetsLogged: sets(95, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}},
+		{DayNumber: 3, Exercises: []model.LogExercise{{PatternID: "leg_press", SetsLogged: sets(105, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}},
 	}})
 
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 leg_press d3 load=95 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=- drop=true later=false pain=false site=- slope=-1.000 n=2 v=6 outgrown=false incomplete=false offplan=true`)
-	sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=1 collapsed=1 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
+		`w1 leg_press d3 load=105 top=105 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=- drop=false later=false pain=false site=- slope=-1.000 n=2 v=7 outgrown=false incomplete=false offplan=true`)
+	sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=0 collapsed=1 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
 func TestRebuildAnOutcomeInTheDifficultyIsKeptAsIncomplete(t *testing.T) {
@@ -589,8 +590,8 @@ func TestRebuildAnOutcomeInTheDifficultyIsKeptAsIncomplete(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 9] diff=hard note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=-1.500 n=1 v=6 outgrown=false incomplete=true offplan=false`,
-		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 6] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-4.000 n=1 v=6 outgrown=false incomplete=true offplan=false`)
+		`w1 face_pull d1 load=25 top=25 impl=pin_stack reps=[12 12 9] diff=hard note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=-1.500 n=1 v=7 outgrown=false incomplete=true offplan=false`,
+		`w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 6] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-4.000 n=1 v=7 outgrown=false incomplete=true offplan=false`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=1 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -618,14 +619,14 @@ func TestRebuildCountsImplementsTheLibraryDoesNotAllow(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 curl d1 load=10 top=10 impl=- reps=[10 10 10] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=true incomplete=false offplan=false`,
-		`w1 face_pull d1 load=25 top=25 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w1 lateral_raise d1 load=8 top=8 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w1 pushdown d1 load=20 top=20 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 curl d1 load=10 top=10 impl=- reps=[10 10 10] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=true incomplete=false offplan=false`,
-		`w2 face_pull d1 load=25 top=25 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 lateral_raise d1 load=8 top=8 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 pushdown d1 load=20 top=20 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 curl d1 load=10 top=10 impl=- reps=[10 10 10] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=true incomplete=false offplan=false`,
+		`w1 face_pull d1 load=25 top=25 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w1 lateral_raise d1 load=8 top=8 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w1 pushdown d1 load=20 top=20 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 curl d1 load=10 top=10 impl=- reps=[10 10 10] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=true incomplete=false offplan=false`,
+		`w2 face_pull d1 load=25 top=25 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 lateral_raise d1 load=8 top=8 impl=- reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 pushdown d1 load=20 top=20 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=10-12 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	// face_pull names none anywhere and is not counted; pushdown takes the plan's.
 	sameCounts(t, c, `written=8 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[kettlebell:2] outgrown=map[w1 curl@pin_stack:1 w2 curl@pin_stack:1] pains=[]`)
 }
@@ -640,8 +641,8 @@ func TestRebuildComparesLoadsAsTheyStandWhenNoImplementIsRecorded(t *testing.T) 
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 curl d1 load=20 top=20 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 curl d1 load=15 top=15 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 curl d1 load=20 top=20 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 curl d1 load=15 top=15 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=1 collapsed=0 outcome=0 withImpl=0 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -662,8 +663,8 @@ func TestRebuildASetWithNoLoadCarriesNoneAndResetsNothing(t *testing.T) {
 	c := rebuild(t, db, 0, false)
 
 	sameLines(t, "rows", rows(t, db),
-		`w1 curl d3 load=- top=20 impl=- reps=[12 10] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=-2.000 n=2 v=6 outgrown=false incomplete=false offplan=false`,
-		`w2 curl d1 load=15 top=15 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=6 outgrown=false incomplete=false offplan=false`)
+		`w1 curl d3 load=- top=20 impl=- reps=[12 10] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=-2.000 n=2 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 curl d1 load=15 top=15 impl=- reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=true later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`)
 	sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=1 collapsed=1 outcome=0 withImpl=0 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }
 
@@ -762,4 +763,42 @@ func TestRebuildErrors(t *testing.T) {
 		sameCounts(t, c, `written=2 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=2 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 		sameLines(t, "rows", rows(t, db), before...)
 	})
+}
+
+// A heavy day that hit the top of its range and a light day that did not: the
+// row is the heavy day's, so rule 3 reads the reps that reached the top. Two
+// days at one load show the later; a movement done once is as it was; a second
+// day the person lowered below its plan is the row.
+func TestRebuildShowsTheHeavyDayOfAHeavyAndLightWeek(t *testing.T) {
+	db := newDB(t)
+	slot := func(w, day int, load float64, target string) model.PlanDay {
+		return model.PlanDay{DayNumber: day, Exercises: []model.PlanExercise{
+			{SlotID: fmt.Sprintf("w%dd%d", w, day), PatternID: "pushdown", TargetSets: 3, TargetReps: target, TargetWeightKg: kg(load), Implement: "pin_stack"}}}
+	}
+	done := func(w, day int, load float64, reps ...int) model.LogDay {
+		return model.LogDay{DayNumber: day, Exercises: []model.LogExercise{
+			{SlotID: fmt.Sprintf("w%dd%d", w, day), PatternID: "pushdown", SetsLogged: sets(load, reps...), Implement: "pin_stack"}}}
+	}
+	// Week 1: heavy 25 at the top of 12-15, then light 20 short of it.
+	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{slot(1, 1, 25, "12-15"), slot(1, 4, 20, "12-15")}})
+	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{done(1, 1, 25, 15, 15, 15), done(1, 4, 20, 13, 12, 12)}})
+	// Week 2: the same load on both days.
+	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{slot(2, 1, 25, "12-15"), slot(2, 4, 25, "12-15")}})
+	put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{done(2, 1, 25, 15, 15, 15), done(2, 4, 25, 13, 12, 12)}})
+	// Week 3: one day.
+	put(t, db, 3, "plan", model.Plan{Week: 3, Days: []model.PlanDay{slot(3, 1, 30, "12-15")}})
+	put(t, db, 3, "log", model.Log{Week: 3, Days: []model.LogDay{done(3, 1, 30, 12, 12, 12)}})
+	// Week 4: the second day was planned at 30 and lifted at 25, the person
+	// lowering it: the row is where they ended, not the 30.
+	put(t, db, 4, "plan", model.Plan{Week: 4, Days: []model.PlanDay{slot(4, 1, 30, "12-15"), slot(4, 4, 30, "12-15")}})
+	put(t, db, 4, "log", model.Log{Week: 4, Days: []model.LogDay{done(4, 1, 30, 12, 12, 11), done(4, 4, 25, 12, 12, 12)}})
+
+	c := rebuild(t, db, 0, false)
+
+	sameLines(t, "rows", rows(t, db),
+		`w1 pushdown d1 load=25 top=25 impl=pin_stack reps=[15 15 15] diff=- note=- pw=- pr=12-15 drop=true later=false pain=false site=- slope=0.000 n=2 v=7 outgrown=false incomplete=false offplan=false`,
+		`w2 pushdown d4 load=25 top=25 impl=pin_stack reps=[13 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=-0.500 n=2 v=7 outgrown=false incomplete=false offplan=false`,
+		`w3 pushdown d1 load=30 top=30 impl=pin_stack reps=[12 12 12] diff=- note=- pw=- pr=12-15 drop=false later=false pain=false site=- slope=0.000 n=1 v=7 outgrown=false incomplete=false offplan=false`,
+		`w4 pushdown d4 load=25 top=30 impl=pin_stack reps=[12 12 12] diff=- note=- pw=30 pr=12-15 drop=true later=false pain=false site=- slope=0.000 n=2 v=7 outgrown=false incomplete=false offplan=false`)
+	sameCounts(t, c, `written=4 skipped=0 swapped=0 dropped=2 collapsed=3 outcome=0 withImpl=4 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 }

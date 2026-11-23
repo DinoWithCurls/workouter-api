@@ -97,8 +97,8 @@ type Carried struct {
 	LoadKg    float64
 	Implement string
 	// TopKg is the heaviest load of that last week, on the same implement.
-	// LoadKg is the last session's, which on a heavy/light split is the light
-	// one. A step is counted from TopKg. Zero means "same as LoadKg".
+	// LoadKg is the heaviest session's, the one the history row shows. A step
+	// is counted from TopKg. Zero means "same as LoadKg".
 	TopKg float64
 	// Outgrown says the history named an implement the library no longer
 	// allows, so the number's basis is unknown and no load is compared to it.

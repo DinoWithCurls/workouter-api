@@ -112,3 +112,55 @@ func TestDroppedStillCountsAnyExposureInTheWeek(t *testing.T) {
 		t.Errorf("a load that fell on day 1 and held on day 4: dropped = %v, want true for the week", got[2].dropped)
 	}
 }
+
+// A week's row shows its heaviest exposure on the implement the last one was
+// lifted on: the smallest number on an assist stack, the later of two equal,
+// and the last where the last carried no load.
+func TestHeaviestIsTheWeeksHeaviestLoadOnTheLastsImplement(t *testing.T) {
+	on := func(e digest.Exposure, impl string) digest.Exposure { e.Implement = impl; return e }
+	asked := func(e digest.Exposure, kg float64) digest.Exposure { e.Prescribed = &kg; return e }
+	noLoad := digest.Exposure{Week: 1, Day: 5, Reps: []int{10}}
+	for _, c := range []struct {
+		name string
+		id   string
+		exs  []digest.Exposure
+		want int
+	}{
+		{"one session", "leg_press", []digest.Exposure{ex(1, 1, 100, 0)}, 0},
+		{"heavy then light", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), ex(1, 4, 90, 0)}, 0},
+		{"light then heavy", "leg_press", []digest.Exposure{ex(1, 1, 90, 0), ex(1, 4, 100, 0)}, 1},
+		{"heaviest in the middle", "leg_press", []digest.Exposure{ex(1, 1, 90, 0), ex(1, 3, 100, 0), ex(1, 5, 95, 0)}, 1},
+		{"two at the same load: the last", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), ex(1, 4, 100, 0)}, 1},
+		{"three at the top: the last of them", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), ex(1, 3, 100, 0), ex(1, 5, 90, 0)}, 1},
+		{"a last session lowered below its plan: the last", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), asked(ex(1, 4, 90, 0), 100)}, 1},
+		{"a light day that met its plan: the heavy one", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), asked(ex(1, 4, 90, 0), 90)}, 0},
+		{"a last session lifted over its plan is still the lighter", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), asked(ex(1, 4, 90, 0), 80)}, 0},
+		{"an assist stack lowered below its plan: more assist, the last", "assisted_pull", []digest.Exposure{ex(1, 1, 40, 0), asked(ex(1, 4, 50, 0), 40)}, 1},
+		{"an assist stack, two at the same assist: the last", "assisted_pull", []digest.Exposure{ex(1, 1, 40, 0), ex(1, 4, 40, 0)}, 1},
+		{"an assist stack: the least assist is the heavier", "assisted_pull", []digest.Exposure{ex(1, 1, 40, 0), ex(1, 4, 50, 0)}, 0},
+		{"another implement is not compared", "curl", []digest.Exposure{on(ex(1, 1, 20, 0), "plate_loaded"), on(ex(1, 4, 10, 0), "dumbbell")}, 1},
+		{"the last carried no load", "leg_press", []digest.Exposure{ex(1, 1, 100, 0), noLoad}, 1},
+		{"an earlier one carried none", "leg_press", []digest.Exposure{noLoad, ex(1, 4, 90, 0)}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := heaviest(c.id, c.exs, gym); got != c.want {
+				t.Errorf("heaviest = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// The later flag describes the exposure the row shows, which is no longer
+// always the week's last.
+func TestLaterFollowsTheHeavierExposureNotTheLast(t *testing.T) {
+	// Week 1's heavy day came later in its session than the exposure before it
+	// (none); week 2's heavy day came first, and its light day later.
+	got := flagWeeks("leg_press", []digest.Exposure{ex(1, 1, 100, 1), ex(2, 1, 100, 1), ex(2, 4, 90, 3)}, gym)
+	if got[2].later || got[2].shown != 0 {
+		t.Errorf("week 2: later = %v, shown = %d, want the heavy day, not later", got[2].later, got[2].shown)
+	}
+	got = flagWeeks("leg_press", []digest.Exposure{ex(1, 1, 100, 1), ex(2, 1, 100, 4), ex(2, 4, 90, 1)}, gym)
+	if !got[2].later || got[2].shown != 0 {
+		t.Errorf("week 2: later = %v, shown = %d, want the heavy day, later than week 1's", got[2].later, got[2].shown)
+	}
+}

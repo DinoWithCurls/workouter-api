@@ -182,3 +182,42 @@ func TestLimitsDropAHoldAfterItsWeek(t *testing.T) {
 		}
 	}
 }
+
+// The second-day list is the person's: code reads it, the model is never sent
+// it, and a movement that is not in the library is an error, not a silent gap.
+func TestSecondDayLightIsReadNotRendered(t *testing.T) {
+	library := map[string]model.Pattern{"seated_chest_press": {}, "seated_cable_row": {}}
+	base := `"body": {"heightCm": 180, "weightKg": 80, "trainingAge": "two years"}`
+	with := []byte(`{` + base + `, "secondDayLight": {"patternIds": ["seated_chest_press", "seated_cable_row"], "note": "go one rung lighter on the second day"}}`)
+	without := []byte(`{` + base + `}`)
+
+	got, err := Person(with, 7)
+	if err != nil {
+		t.Fatalf("the key is refused as unruled: %v", err)
+	}
+	if plain, _ := Person(without, 7); got != plain {
+		t.Errorf("the key changes what the model is sent:\n%s\nagainst\n%s", got, plain)
+	}
+	for _, leak := range []string{"seated_chest_press", "one rung lighter"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the model is sent %q:\n%s", leak, got)
+		}
+	}
+	if _, err := personSections(with, 7); err != nil {
+		t.Errorf("personSections refuses the key: %v", err)
+	}
+
+	list, err := SecondDayLight(with, library)
+	if err != nil || len(list) != 2 || !list["seated_chest_press"] || !list["seated_cable_row"] {
+		t.Errorf("SecondDayLight = %v, %v; want both movements", list, err)
+	}
+	if list, err := SecondDayLight(without, library); err != nil || len(list) != 0 {
+		t.Errorf("a profile without the key: SecondDayLight = %v, %v; want none", list, err)
+	}
+
+	typo := []byte(`{"secondDayLight": {"patternIds": ["triceps_pushdwn", "seated_chest_press", "seated_chest_pres"]}}`)
+	if _, err := SecondDayLight(typo, library); err == nil ||
+		!strings.Contains(err.Error(), "seated_chest_pres, triceps_pushdwn") || strings.Contains(err.Error(), "seated_chest_press,") {
+		t.Errorf("a typo: err = %v, want it to name seated_chest_pres and triceps_pushdwn only", err)
+	}
+}

@@ -1,9 +1,27 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestProfileFlagReadsTheFileOrLeavesTheStoredOne(t *testing.T) {
+	if got, err := readProfile(""); got != nil || err != nil {
+		t.Errorf("no -profile: got %q, %v; want nil, nil", got, err)
+	}
+	path := filepath.Join(t.TempDir(), "profile.json")
+	if err := os.WriteFile(path, []byte(`{"goals":["x"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readProfile(path); string(got) != `{"goals":["x"]}` || err != nil {
+		t.Errorf("a file: got %q, %v", got, err)
+	}
+	if _, err := readProfile(filepath.Join(t.TempDir(), "none.json")); err == nil {
+		t.Error("a missing file: want an error, got none")
+	}
+}
 
 func TestGateTakesOneDayAndNoDry(t *testing.T) {
 	for _, tc := range []struct {

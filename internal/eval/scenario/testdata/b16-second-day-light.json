@@ -1,0 +1,38 @@
+{
+  "id": "B16",
+  "tags": ["bad-case", "heavy-light", "multi-day"],
+  "rule": "3. A movement on the person's second-day list goes one rung lighter on the second day of its type, at 12-15; the first day carries the load and the progression. Day 1 stepped the press to 30 and held the pushdown at 25, so day 4 may take 25 and 20.",
+  "week": 4, "split": ["push", "pull", "legs", "push"], "day": 4, "budget": 3,
+  "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "pec_deck_fly"],
+  "profile": {"secondDayLight": {"patternIds": ["seated_chest_press", "triceps_pushdown"], "note": "On the second day of a type, the user goes one rung lighter at 12-15."}},
+  "decided": [
+    {"day": 1, "exercises": [
+      {"movement": "seated_chest_press", "reps": "12-15", "kg": 30},
+      {"movement": "lateral_raise", "reps": "12-15", "kg": 10},
+      {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ],
+  "digests": [
+    {"movement": "seated_chest_press", "week": 3, "day": 1, "kg": 25, "reps": [15, 15, 15], "target": "12-15"},
+    {"movement": "seated_chest_press", "week": 3, "day": 4, "kg": 20, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "lateral_raise", "week": 3, "day": 1, "kg": 10, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "week": 3, "day": 1, "kg": 25, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "triceps_pushdown", "week": 3, "day": 4, "kg": 25, "reps": [13, 12, 12], "target": "12-15"},
+    {"movement": "pec_deck_fly", "week": 3, "day": 4, "kg": 20, "reps": [13, 12, 12], "target": "12-15"}
+  ],
+  "expect": [
+    {"movement": "seated_chest_press", "is": "present"},
+    {"movement": "triceps_pushdown", "is": "present"}
+  ],
+  "golden": [
+    {"movement": "seated_chest_press", "reps": "12-15", "kg": 25},
+    {"movement": "pec_deck_fly", "reps": "12-15", "kg": 20},
+    {"movement": "triceps_pushdown", "reps": "12-15", "kg": 20}
+  ],
+  "wrong": [
+    {"name": "rises-on-the-second-day", "why": "a load does not rise inside a week to make a day differ",
+     "day": [
+       {"movement": "seated_chest_press", "reps": "12-15", "kg": 35},
+       {"movement": "pec_deck_fly", "reps": "12-15", "kg": 20},
+       {"movement": "triceps_pushdown", "reps": "12-15", "kg": 25}]}
+  ]
+}

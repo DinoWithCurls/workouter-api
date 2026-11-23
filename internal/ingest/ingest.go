@@ -150,9 +150,11 @@ func performed(exs []digest.Exposure, c *Counts) []digest.Exposure {
 }
 
 // weekRow is the digest row for one movement in one week. exs is that week's
-// exposures, oldest first.
+// exposures, oldest first. The row shows one of them, the heaviest (f.shown):
+// a week with a heavy day and a light day is read, for the step and for rule
+// 3, from the heavy one.
 func weekRow(id string, w int, exs []digest.Exposure, f weekFlags, src source, c *Counts) store.Digest {
-	last := exs[len(exs)-1]
+	row := exs[f.shown]
 	if len(exs) > 1 {
 		c.Collapsed++
 	}
@@ -174,46 +176,47 @@ func weekRow(id string, w int, exs []digest.Exposure, f weekFlags, src source, c
 			where = "site not named"
 		}
 		c.Pains = append(c.Pains,
-			fmt.Sprintf("week %d d%d  %-26s %-14s %s", w, last.Day, id, where, firstLine(note)))
+			fmt.Sprintf("week %d d%d  %-26s %-14s %s", w, row.Day, id, where, firstLine(note)))
 	}
 
-	diff, incomplete := outcome(last, c)
-	impl, outgrown := storedImplement(id, w, last, src.gym, c)
+	diff, incomplete := outcome(row, c)
+	impl, outgrown := storedImplement(id, w, row, src.gym, c)
 
-	day := last.Day
+	day := row.Day
 	return store.Digest{
 		Week:               w,
 		MovementID:         id,
 		Day:                &day,
-		CarriedLoadKg:      last.WeightKg,
+		CarriedLoadKg:      row.WeightKg,
 		Implement:          nilIfEmpty(impl),
-		TopLoadKg:          topLoad(exs, last.Implement),
+		TopLoadKg:          topLoad(exs, row.Implement),
 		ImplementOutgrown:  outgrown,
 		Incomplete:         incomplete,
-		Reps:               last.Reps,
+		Reps:               row.Reps,
 		Difficulty:         nilIfEmpty(diff),
 		Note:               nilIfEmpty(note),
-		PrescribedWeightKg: last.Prescribed,
-		PrescribedReps:     nilIfEmpty(prescribedReps(src.plans, w, last.Day, id)),
+		PrescribedWeightKg: row.Prescribed,
+		PrescribedReps:     nilIfEmpty(prescribedReps(src.plans, w, row.Day, id)),
 		Dropped:            dropped,
 		Later:              f.later,
 		PainFlag:           painFlag,
 		PainSite:           nilIfEmpty(site),
-		RepSlope:           classify.Slope(last.Reps),
+		RepSlope:           classify.Slope(row.Reps),
 		Exposures:          len(exs),
 		// 3: rows carry the implement. 4: and the outcome. 5: and off-plan.
-		// 6: and whether it came later in the session.
-		DigestVersion: 6,
+		// 6: and whether it came later in the session. 7: and the row shows
+		// the week's heaviest exposure, not its last.
+		DigestVersion: 7,
 		// Marked when the exposure whose load the row carries was
 		// off-plan. Off-plan work is history like any other: an unplanned
 		// lateral raise can carry the shoulder-pain note.
-		OffPlan: last.OffPlan,
+		OffPlan: row.OffPlan,
 	}
 }
 
-func outcome(last digest.Exposure, c *Counts) (diff string, incomplete bool) {
-	diff = last.Difficulty
-	incomplete = last.Incomplete
+func outcome(row digest.Exposure, c *Counts) (diff string, incomplete bool) {
+	diff = row.Difficulty
+	incomplete = row.Incomplete
 	if diff == "couldn't complete" {
 		// An outcome wearing a difficulty. The CHECK on this column
 		// only knows easy/moderate/hard, so the outcome is kept in
@@ -225,16 +228,16 @@ func outcome(last digest.Exposure, c *Counts) (diff string, incomplete bool) {
 	return diff, incomplete
 }
 
-func storedImplement(id string, w int, last digest.Exposure, gym model.GymProfile, c *Counts) (impl string, outgrown bool) {
-	// The implement of the LAST exposure, because that is the exposure
-	// whose load the row carries -- an earlier session's implement would
-	// describe a different number.
+func storedImplement(id string, w int, row digest.Exposure, gym model.GymProfile, c *Counts) (impl string, outgrown bool) {
+	// The implement of the exposure the row shows, because that is the
+	// exposure whose load the row carries -- another session's implement
+	// would describe a different number.
 	//
 	// History is read in today's library, not the one the week was
 	// logged under. The library evolves, and a line naming an implement
 	// the movement can no longer use would tell the agent to keep
 	// something the validator refuses.
-	impl = last.Implement
+	impl = row.Implement
 	if impl != "" {
 		if _, ok := gym.Implements[impl]; !ok {
 			c.UnknownImplements[impl]++
@@ -255,11 +258,13 @@ func storedImplement(id string, w int, last digest.Exposure, gym model.GymProfil
 type weekFlags struct {
 	// dropped: any exposure in the week was lighter than the one before it.
 	dropped bool
-	// later: the exposure the row shows (the week's last) was done later in its
-	// session than the one before it. Not "any": the row carries that one's
-	// load and reps, and a flag from another session would describe a number
-	// the line does not show.
+	// later: the exposure the row shows was done later in its session than the
+	// one before it. Not "any": the row carries that one's load and reps, and a
+	// flag from another session would describe a number the line does not show.
 	later bool
+	// shown is the place, among the week's exposures, of the one the row shows:
+	// see heaviest.
+	shown int
 }
 
 // flagWeeks judges each exposure against the one before it, across weeks. all
@@ -274,18 +279,31 @@ type weekFlags struct {
 // Later needs a recorded order on both sides; a missing one is not later.
 func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]weekFlags {
 	out := map[int]weekFlags{}
+	// The exposure each week's row shows, by its place in all.
+	shown := map[int]int{}
+	for start := 0; start < len(all); {
+		end := start + 1
+		for end < len(all) && all[end].Week == all[start].Week {
+			end++
+		}
+		i := heaviest(id, all[start:end], gym)
+		shown[all[start].Week] = start + i
+		out[all[start].Week] = weekFlags{shown: i}
+		start = end
+	}
 	var prev *float64
 	var prevImpl string
 	var prevOrder int
-	for _, e := range all {
+	for i, e := range all {
 		impl := implementOf(id, e, gym)
 		f := out[e.Week]
 		if (prevImpl == "" || impl == "" || prevImpl == impl) &&
 			classify.Dropped(prev, e.WeightKg, gym.Implements[impl].Inverted) {
 			f.dropped = true
 		}
-		// Overwritten by each exposure in the week, so the last one decides.
-		f.later = prevOrder > 0 && e.Order > prevOrder
+		if i == shown[e.Week] {
+			f.later = prevOrder > 0 && e.Order > prevOrder
+		}
 		out[e.Week] = f
 		if e.WeightKg != nil {
 			prev, prevImpl = e.WeightKg, impl
@@ -293,6 +311,39 @@ func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]w
 		prevOrder = e.Order
 	}
 	return out
+}
+
+// heaviest is the place of the exposure a week's row shows: the heaviest load
+// on the implement the week's last exposure was lifted on (on an inverted
+// implement the smallest number), the later of two equal. A heavy day and a
+// light day of one movement are both real; the week is read from the heavy one,
+// since that is the load the step and rule 3 are about. The exception is a last
+// exposure lifted lighter than its plan asked: that is the person lowering a
+// load, not a planned light day, and the row shows where they ended. exs is one
+// week's exposures, oldest first.
+func heaviest(id string, exs []digest.Exposure, gym model.GymProfile) int {
+	last := len(exs) - 1
+	if exs[last].WeightKg == nil {
+		return last
+	}
+	impl := implementOf(id, exs[last], gym)
+	inverted := gym.Implements[impl].Inverted
+	if p := exs[last].Prescribed; p != nil && ((inverted && *exs[last].WeightKg > *p) || (!inverted && *exs[last].WeightKg < *p)) {
+		return last
+	}
+	best := -1
+	for i, e := range exs {
+		if e.WeightKg == nil {
+			continue
+		}
+		if other := implementOf(id, e, gym); other != "" && impl != "" && other != impl {
+			continue
+		}
+		if best < 0 || (inverted && *e.WeightKg <= *exs[best].WeightKg) || (!inverted && *e.WeightKg >= *exs[best].WeightKg) {
+			best = i
+		}
+	}
+	return best
 }
 
 // implementOf is what an exposure's load was lifted on: the one recorded, else

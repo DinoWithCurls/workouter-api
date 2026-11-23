@@ -128,6 +128,9 @@ type LoadFact struct {
 	Return *ReturnFact
 	// PainHold says the last session had pain and the movement is not out yet.
 	PainHold bool
+	// Light is the load a second day of the type may take instead, one rung
+	// below Fixed, at 12-15; 0 for none.
+	Light float64
 }
 
 // ReturnFact is the load P4 returns a movement at: its last pain-free load, or
@@ -310,6 +313,11 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 		if p, ok := parked[id]; ok && p.WeeksAway == 0 {
 			l.Load.PainHold = true
 		}
+		// Pain last session holds the load, and a lighter one is not offered on
+		// top of it (P2).
+		if !l.Load.PainHold {
+			l.Load.Light = c.lightLoad(day, id, l.Load)
+		}
 		return l
 	}
 	for _, id := range members {
@@ -381,6 +389,24 @@ func (c *Context) Loads(day int, decided []model.PlanDay) map[string]string {
 		add(n.ID, LoadFact{Fixed: n.Fixed, FirstAssist: n.FirstAssist})
 	}
 	return loads
+}
+
+// lightLoad is the load a movement on the profile's second-day list may take on
+// its second day of a type: the rung below what the first day fixed, on the
+// implement the first day was on. 0 where the movement is not listed, the day
+// that fixed its load is not of this day's type (so this is not its second day),
+// the load is bodyweight or assist (an assist stack runs backwards), or there
+// is no rung below.
+func (c *Context) lightLoad(day int, id string, l LoadFact) float64 {
+	fx := l.Fixed
+	if !c.secondDayLight[id] || fx == nil || fx.Inverted || fx.Kg <= 0 || fx.Day <= 0 || c.split[fx.Day] != c.split[day] {
+		return 0
+	}
+	name := fx.Implement
+	if name == "" && l.Hint != nil {
+		name = l.Hint.Implement
+	}
+	return c.gym.Implements[name].Below(fx.Kg)
 }
 
 // shownImplements is the implement a line shows first (the one the hint names,
@@ -557,8 +583,14 @@ func (l LoadFact) Text() string {
 	if group != "" {
 		s += " (" + group + ")"
 	}
+	if l.Light > 0 {
+		s += "; " + lightText(l.Light)
+	}
 	return s
 }
+
+// lightText is the second day's option as the allowed-load column words it.
+func lightText(kg float64) string { return "light: " + trimFloat(kg) + " x 12-15" }
 
 // load is the column's load, without its group, and the phrases the group
 // carries: "-" where the column gives none.

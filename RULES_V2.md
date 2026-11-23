@@ -24,7 +24,7 @@ P5 Ease the load, not the week: an issue never drops days or lightens movements 
 # Movements
 M1 Keep last week's movements for this day (KEEP). Swap only as many as the day says are left, accessories and isolation only, from COULD COME IN or NEW, preferring one not done in 2-3 weeks. BLOCKED and EXCLUDED go; they, pain and holds do not count as swaps.
 M2 The opener stays 3-4 weeks.
-M3 A second day of the same type varies the first; it is never a copy, and a load does not rise to make it differ.
+M3 A second day of the same type varies the first; it is never a copy, and a load does not rise to make it differ. Where a movement's line gives a light load, the second day takes it, at 12-15: the first day carries the load and the progression. Where it gives none, the load stays level.
 M4 Order by this, not KEEP's order: never open with a never-first movement; then compound presses and pulls first, isolation and arms last.
 M5 A NEW movement: its lightest sensible rung and a wide range, to find the working load.
 
@@ -35,4 +35,4 @@ R3 At a load held or lower, the range's top is at least the fewest reps done las
 R4 Keep the implement the history shows, and name it on the slot.
 
 # Reading a session
-w6d4 20 15/12/12 x2 moderate = week 6 day 4, 20 kg, reps per set, 2 sessions that week (the last shown), difficulty. dropped = lighter than the session before. later = done later in the session than before. (asked N) = N was prescribed. @x = on implement x. Quotes are their note.
+w6d4 20 15/12/12 x2 moderate = week 6 day 4, 20 kg, reps per set, 2 sessions that week (the heaviest shown), difficulty. dropped = lighter than the session before. later = done later in the session than before. (asked N) = N was prescribed. @x = on implement x. Quotes are their note.
