@@ -307,10 +307,12 @@ jobs:
       - name: Build the release and send it
         run: |
           deploy/release.sh "$RUNNER_TEMP/rel"
+          # The runner's resolver does not know tailnet names, so Tailscale gives the address.
+          ip=$(sudo tailscale ip -4 "$VM_HOST")
           # Plain ssh to Tailscale SSH: the tailnet has already authenticated the VM's node,
           # so its host key is taken on first sight, into a file of this run only.
           tar -C "$RUNNER_TEMP/rel" -czf - . | ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "workouter-deploy@$VM_HOST" ship
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "workouter-deploy@$ip" ship
       - name: The service answers
         if: vars.API_URL != ''
         env:
