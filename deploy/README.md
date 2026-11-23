@@ -99,11 +99,13 @@ The one-time steps, in order:
    every device: narrow its `src` to `autogroup:member`.
 3. An `ssh` rule: `src` `tag:ci`, `dst` `tag:workouter`, `users` `["workouter-deploy"]`,
    `action` `accept`.
-4. A federated identity (workload identity) for GitHub: issuer GitHub, subject
-   `repo:<owner>/<repo>:ref:refs/heads/main`, scope `auth_keys` (write), tag `tag:ci`. It
-   gives a client ID and an audience.
-5. On the VM: `sudo tailscale set --ssh --advertise-tags=tag:workouter`, then run
-   `setup.sh` again (step 2 above) to create the account.
+4. A federated identity (workload identity) for GitHub: issuer GitHub, scope `auth_keys`
+   (write), tag `tag:ci`, and subject `<prefix>:ref:refs/heads/main`, where `<prefix>` is what
+   `gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix` prints
+   (with immutable subjects it carries the owner's and repository's IDs; a mismatch is a 403
+   at `tailscale up`). It gives a client ID and an audience.
+5. Machines, the VM's menu, Edit ACL tags: add `tag:workouter`. Then on the VM:
+   `sudo tailscale set --ssh`, and run `setup.sh` again (step 2 above) to create the account.
 6. GitHub, the repository's Actions variables (variables, not secrets: there is no secret):
    `TS_CLIENT_ID` and `TS_AUDIENCE`; optionally `API_URL` (the Funnel URL, for a health check
    from outside), `VM_HOST` (default `workouter-vm`) and `VM_ARCH` (default `amd64`, Oracle's E2 Micro; `arm64`
