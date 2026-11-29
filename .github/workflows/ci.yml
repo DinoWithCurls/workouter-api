@@ -1,6 +1,6 @@
 name: CI
 
-# Four jobs; the first three are gates a deploy can depend on:
+# Five jobs; the first three are gates a deploy can depend on:
 #   check   formatting, vet, staticcheck, govulncheck
 #   test    unit tests under the race detector
 #   deploy  the deploy kit on a stock Ubuntu 24.04 VM, the runner itself: set
@@ -11,6 +11,8 @@ name: CI
 #           install a release and nothing else.
 #   ship    on a push to main, once the three above pass: builds the release and
 #           sends it to the VM over Tailscale SSH, as that locked account.
+#   secrets gitleaks over the whole history, every branch: no key, token or
+#           private key in any commit.
 
 on:
   pull_request:
@@ -28,6 +30,8 @@ concurrency:
 
 env:
   GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.8.0
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
 jobs:
   check:
@@ -47,6 +51,23 @@ jobs:
       - run: go vet ./...
       - run: go tool -modfile=tools/go.mod staticcheck ./...
       - run: go run "$GOVULNCHECK" ./...
+
+  # The binary, pinned by checksum, rather than gitleaks' action. .gitleaksignore
+  # names the findings that are test values, one fingerprint each.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tgz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts=--all .
 
   test:
     runs-on: ubuntu-latest
@@ -309,12 +330,16 @@ jobs:
           deploy/release.sh "$RUNNER_TEMP/rel"
           # The runner's resolver does not know tailnet names, so Tailscale gives the address.
           ip=$(sudo tailscale ip -4 "$VM_HOST")
+          echo "::add-mask::$ip"
           # Plain ssh to Tailscale SSH: the tailnet has already authenticated the VM's node,
           # so its host key is taken on first sight, into a file of this run only.
-          tar -C "$RUNNER_TEMP/rel" -czf - . | ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+          tar -C "$RUNNER_TEMP/rel" -czf - . | ssh -o BatchMode=yes -o LogLevel=ERROR -o StrictHostKeyChecking=accept-new \
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "workouter-deploy@$ip" ship
+      # A secret, not a variable: run logs are public with the repo, and only a
+      # secret is masked in them.
       - name: The service answers
-        if: vars.API_URL != ''
         env:
-          API_URL: ${{ vars.API_URL }}
-        run: curl -fsS --retry 5 --retry-delay 2 --retry-all-errors "$API_URL/healthz"
+          API_URL: ${{ secrets.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then echo "no API_URL secret: skipped"; exit 0; fi
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors "$API_URL/healthz"

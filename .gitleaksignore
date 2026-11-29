@@ -1,0 +1,4 @@
+# Findings that are test values, not secrets. One gitleaks fingerprint per line.
+# A CI smoke test's fixed bearer, "ci-token", for a server started in the job.
+846c36ff4315492c9f8c33c383e82a4eeaeff8f7:.github/workflows/ci.yml:curl-auth-header:104
+846c36ff4315492c9f8c33c383e82a4eeaeff8f7:.github/workflows/ci.yml:curl-auth-header:111
