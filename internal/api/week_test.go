@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 const sixDays = `{"schedule":{"daysPerWeek":6,"split":["push","pull","legs","push","pull","legs","rest"]}}`
@@ -39,17 +39,17 @@ func TestTheWeekComesFromTheSplitNotThePlan(t *testing.T) {
 
 func TestWeekStates(t *testing.T) {
 	sch, _ := readSchedule([]byte(sixDays))
-	plan := &model.Plan{Days: []model.PlanDay{
-		{DayNumber: 1, Exercises: []model.PlanExercise{{PatternID: "a"}, {PatternID: "b"}}},
-		{DayNumber: 2, Exercises: []model.PlanExercise{{PatternID: "c"}}},
-		{DayNumber: 3, Exercises: []model.PlanExercise{{PatternID: "d"}}},
+	plan := &workout.Plan{Days: []workout.PlanDay{
+		{DayNumber: 1, Exercises: []workout.PlanExercise{{PatternID: "a"}, {PatternID: "b"}}},
+		{DayNumber: 2, Exercises: []workout.PlanExercise{{PatternID: "c"}}},
+		{DayNumber: 3, Exercises: []workout.PlanExercise{{PatternID: "d"}}},
 	}}
 	kg := 20.0
-	set := []model.LoggedSet{{WeightKg: &kg, Reps: 10}}
-	log := &model.Log{Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{{PatternID: "a", SetsLogged: set}}},
-		{DayNumber: 2, Exercises: []model.LogExercise{{PatternID: "c", SetsLogged: set}, {PatternID: "x", SetsLogged: set, Unplanned: true}}},
-		{DayNumber: 3, Exercises: []model.LogExercise{{PatternID: "d"}}},
+	set := []workout.LoggedSet{{WeightKg: &kg, Reps: 10}}
+	log := &workout.Log{Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{{PatternID: "a", SetsLogged: set}}},
+		{DayNumber: 2, Exercises: []workout.LogExercise{{PatternID: "c", SetsLogged: set}, {PatternID: "x", SetsLogged: set, Unplanned: true}}},
+		{DayNumber: 3, Exercises: []workout.LogExercise{{PatternID: "d"}}},
 	}}
 	// A job for every unplanned day has finished day 4 (failed, so it is not
 	// in the plan); day 5 failed yesterday too, but the job is on it now.
@@ -113,22 +113,22 @@ func TestADayPlanCarriesItsSlots(t *testing.T) {
 }
 
 func TestLogStateGoesBySlot(t *testing.T) {
-	pd := model.PlanDay{Exercises: []model.PlanExercise{{SlotID: "s1", PatternID: "leg_press"}, {SlotID: "s2", PatternID: "leg_press"}}}
+	pd := workout.PlanDay{Exercises: []workout.PlanExercise{{SlotID: "s1", PatternID: "leg_press"}, {SlotID: "s2", PatternID: "leg_press"}}}
 	kg := 100.0
-	one := model.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{{WeightKg: &kg, Reps: 10}}}
-	skipped := model.LogExercise{SlotID: "s2", PatternID: "leg_press", Outcome: "skipped", SetsLogged: []model.LoggedSet{}}
-	empty := model.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []model.LoggedSet{}}
+	one := workout.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []workout.LoggedSet{{WeightKg: &kg, Reps: 10}}}
+	skipped := workout.LogExercise{SlotID: "s2", PatternID: "leg_press", Outcome: "skipped", SetsLogged: []workout.LoggedSet{}}
+	empty := workout.LogExercise{SlotID: "s1", PatternID: "leg_press", SetsLogged: []workout.LoggedSet{}}
 	for _, c := range []struct {
 		name   string
-		logged []model.LogExercise
+		logged []workout.LogExercise
 		want   string
 	}{
-		{"one of two slots", []model.LogExercise{one}, "partial"},
-		{"one done, one skipped", []model.LogExercise{one, skipped}, "done"},
-		{"an entry with nothing in it", []model.LogExercise{empty}, "none"},
+		{"one of two slots", []workout.LogExercise{one}, "partial"},
+		{"one done, one skipped", []workout.LogExercise{one, skipped}, "done"},
+		{"an entry with nothing in it", []workout.LogExercise{empty}, "none"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := logState(pd, model.LogDay{Exercises: c.logged}); got != c.want {
+			if got := logState(pd, workout.LogDay{Exercises: c.logged}); got != c.want {
 				t.Errorf("logState = %q, want %q", got, c.want)
 			}
 		})

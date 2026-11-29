@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"workouter-api/internal/agent"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 // AgentPlanner is the Planner that runs the agent against the store.
@@ -30,7 +30,7 @@ type AgentPlanner struct {
 }
 
 func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) (int, error) {
-	c, err := dayctx.Source{Rules: p.Rules, DB: p.DB}.Load(ctx, PersonID, j.Week)
+	c, err := daycontext.Source{Rules: p.Rules, DB: p.DB}.Load(ctx, PersonID, j.Week)
 	if err != nil {
 		return 0, err
 	}
@@ -130,11 +130,11 @@ func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) 
 
 // decidedDays is what the job's days are planned against: the days of the
 // week already planned or trained. A backtest decides against nothing.
-func (p *AgentPlanner) decidedDays(ctx context.Context, c *dayctx.Context, j store.Job) ([]model.PlanDay, error) {
+func (p *AgentPlanner) decidedDays(ctx context.Context, c *daycontext.Week, j store.Job) ([]workout.PlanDay, error) {
 	// The days already in the week's plan are decided; the job's days are not.
-	var planDays []model.PlanDay
+	var planDays []workout.PlanDay
 	if raw, source, err := p.DB.WeekDoc(ctx, j.Week, "plan"); err == nil && (!store.Fixed(source) || j.Backtest) {
-		var plan model.Plan
+		var plan workout.Plan
 		if err := json.Unmarshal(raw, &plan); err != nil {
 			return nil, fmt.Errorf("week %d plan: %w", j.Week, err)
 		}
@@ -152,7 +152,7 @@ func (p *AgentPlanner) decidedDays(ctx context.Context, c *dayctx.Context, j sto
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	var decided []model.PlanDay
+	var decided []workout.PlanDay
 	if !j.Backtest {
 		log, err := p.weekLog(ctx, j.Week)
 		if err != nil {
@@ -199,7 +199,7 @@ func (p *AgentPlanner) loggedDays(ctx context.Context, week int) (map[int]bool, 
 }
 
 // weekLog is a week's stored log, nil when there is none.
-func (p *AgentPlanner) weekLog(ctx context.Context, week int) (*model.Log, error) {
+func (p *AgentPlanner) weekLog(ctx context.Context, week int) (*workout.Log, error) {
 	raw, _, err := p.DB.WeekDoc(ctx, week, "log")
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
@@ -207,7 +207,7 @@ func (p *AgentPlanner) weekLog(ctx context.Context, week int) (*model.Log, error
 	if err != nil {
 		return nil, err
 	}
-	var l model.Log
+	var l workout.Log
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return nil, fmt.Errorf("week %d log: %w", week, err)
 	}

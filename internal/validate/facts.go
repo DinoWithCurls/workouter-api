@@ -3,7 +3,7 @@ package validate
 import (
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // Facts is everything the checks query, assembled from the store and the person
@@ -14,7 +14,7 @@ type Facts struct {
 	// MovementImplements is what each movement can be loaded on.
 	MovementImplements map[string][]string
 	// Implements is the ladders. A load must land on a rung of one of them.
-	Implements map[string]model.Implement
+	Implements map[string]workout.Implement
 	// Excluded is patternIds that must never be prescribed.
 	Excluded map[string]bool
 	// NeverFirst is deferredInPractice: fine mid-session, never leading.

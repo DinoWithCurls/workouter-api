@@ -6,24 +6,24 @@ import (
 	"reflect"
 	"testing"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 func kg(v float64) *float64 { return &v }
 
-func ex(id string, load float64, implement string) model.PlanExercise {
-	return model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "10", TargetWeightKg: kg(load), Implement: implement}
+func ex(id string, load float64, implement string) workout.PlanExercise {
+	return workout.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "10", TargetWeightKg: kg(load), Implement: implement}
 }
 
-func day(n int, es ...model.PlanExercise) model.PlanDay {
-	return model.PlanDay{DayNumber: n, Exercises: es}
+func day(n int, es ...workout.PlanExercise) workout.PlanDay {
+	return workout.PlanDay{DayNumber: n, Exercises: es}
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 func TestRepeatIdenticalSamplesAgreeCompletely(t *testing.T) {
-	w := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, "")), day(2, ex("c", 5, ""))}
+	w := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, "")), day(2, ex("c", 5, ""))}
 	r := Repeat([]Sample{{Days: w, Complete: true}, {Days: w, Complete: true}, {Days: w, Complete: true}})
 	if r.Clean != 3 || !near(float64(r.WeekOverlap), 1) || !near(r.LoadAgreement(), 1) {
 		t.Fatalf("got clean=%d week=%v load=%v, want 3, 1, 1", r.Clean, r.WeekOverlap, r.LoadAgreement())
@@ -42,8 +42,8 @@ func TestRepeatIdenticalSamplesAgreeCompletely(t *testing.T) {
 
 // Two runs with the same prompt can share few movements on a day.
 func TestRepeatCountsOverlapAndLoads(t *testing.T) {
-	a := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 5, ""))}
-	b := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 25, ""), ex("d", 5, ""))}
+	a := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 5, ""))}
+	b := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 25, ""), ex("d", 5, ""))}
 	r := Repeat([]Sample{{Days: a, Complete: true}, {Days: b, Complete: true, Errors: 1}})
 	if r.Clean != 1 {
 		t.Errorf("clean = %d, want 1", r.Clean)
@@ -58,8 +58,8 @@ func TestRepeatCountsOverlapAndLoads(t *testing.T) {
 }
 
 func TestRepeatSkipsDaysASampleNeverReached(t *testing.T) {
-	full := []model.PlanDay{day(1, ex("a", 10, "")), day(3, ex("z", 10, ""))}
-	part := []model.PlanDay{day(1, ex("a", 10, ""))}
+	full := []workout.PlanDay{day(1, ex("a", 10, "")), day(3, ex("z", 10, ""))}
+	part := []workout.PlanDay{day(1, ex("a", 10, ""))}
 	r := Repeat([]Sample{{Days: full, Complete: true}, {Days: part}})
 	if r.Complete != 1 {
 		t.Errorf("complete = %d, want 1", r.Complete)
@@ -81,7 +81,7 @@ func facts() validate.Facts {
 			"assisted_pullup": {"assist_stack"},
 			"incline_press":   {"dumbbell", "pin_stack"},
 		},
-		Implements: map[string]model.Implement{
+		Implements: map[string]workout.Implement{
 			"pin_stack":    {},
 			"dumbbell":     {},
 			"assist_stack": {Inverted: true},
@@ -95,13 +95,13 @@ func facts() validate.Facts {
 }
 
 func TestCompareDirections(t *testing.T) {
-	real := []model.PlanDay{day(2,
+	real := []workout.PlanDay{day(2,
 		ex("lat_pulldown", 40, ""),           // 35 top -> 40: up
 		ex("assisted_pullup", 45, ""),        // less assist: harder, up
 		ex("incline_press", 20, "pin_stack"), // other ladder: no direction
 		ex("face_pull", 10, ""),              // never logged: new
 	)}
-	gen := []model.PlanDay{day(2,
+	gen := []workout.PlanDay{day(2,
 		ex("lat_pulldown", 35, ""),          // hold
 		ex("assisted_pullup", 55, ""),       // more assist: down
 		ex("incline_press", 10, "dumbbell"), // up
@@ -133,8 +133,8 @@ func TestCompareDirections(t *testing.T) {
 
 // A day the sample never reached is listed, and scored in none of the numbers.
 func TestCompareLeavesOutTheDaysTheSampleDidNotReach(t *testing.T) {
-	real := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 10, "")), day(2, ex("c", 10, ""))}
-	gen := []model.PlanDay{day(1, ex("a", 10, ""), ex("x", 10, ""))}
+	real := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 10, "")), day(2, ex("c", 10, ""))}
+	gen := []workout.PlanDay{day(1, ex("a", 10, ""), ex("x", 10, ""))}
 	b := Compare(5, gen, real, validate.Facts{})
 	if b.RealSlots != 2 || b.Recalled != 1 || !reflect.DeepEqual(b.NotReached, []int{2}) {
 		t.Errorf("real %d recalled %d not reached %v, want 2, 1 and [2]", b.RealSlots, b.Recalled, b.NotReached)
@@ -151,15 +151,15 @@ func TestCompareLeavesOutTheDaysTheSampleDidNotReach(t *testing.T) {
 // Keeping fewer of his movements cannot score higher: a movement not kept is a
 // miss in SameLoadOfReal, though it leaves SameLoad's denominator.
 func TestSameLoadOfRealCountsAMovementNotKeptAsAMiss(t *testing.T) {
-	real := []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}
+	real := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}
 	for _, c := range []struct {
 		name     string
-		gen      []model.PlanDay
+		gen      []workout.PlanDay
 		load, of float64
 	}{
-		{"all kept, one load wrong", []model.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 45, ""))}, 0.75, 0.75},
-		{"one kept at his load, the rest dropped", []model.PlanDay{day(1, ex("a", 10, ""))}, 1, 0.25},
-		{"nothing of his kept", []model.PlanDay{day(1, ex("x", 10, ""))}, math.NaN(), 0},
+		{"all kept, one load wrong", []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 45, ""))}, 0.75, 0.75},
+		{"one kept at his load, the rest dropped", []workout.PlanDay{day(1, ex("a", 10, ""))}, 1, 0.25},
+		{"nothing of his kept", []workout.PlanDay{day(1, ex("x", 10, ""))}, math.NaN(), 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := Compare(5, c.gen, real, validate.Facts{})

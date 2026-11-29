@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 // Week is a week as the app renders it. Its days come from the profile's
@@ -79,8 +79,8 @@ type planning struct {
 // weekView puts a week together from what is stored. plan and log may be nil;
 // job is nil when nothing is planning this week. attempts is, per day, whether
 // the latest attempt to plan it was accepted.
-func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model.Log, job *planning, attempts map[int]bool) Week {
-	planned := map[int]model.PlanDay{}
+func weekView(week int, phase string, sch schedule, plan *workout.Plan, log *workout.Log, job *planning, attempts map[int]bool) Week {
+	planned := map[int]workout.PlanDay{}
 	if plan != nil {
 		for _, d := range plan.Days {
 			if len(d.Exercises) > 0 {
@@ -88,7 +88,7 @@ func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model
 			}
 		}
 	}
-	logged := map[int]model.LogDay{}
+	logged := map[int]workout.LogDay{}
 	if log != nil {
 		for _, d := range log.Days {
 			logged[d.DayNumber] = d
@@ -126,7 +126,7 @@ func weekView(week int, phase string, sch schedule, plan *model.Plan, log *model
 // block, or an explicit skip), partial when something does short of that, and
 // none when nothing does. An entry answers its slot; one with no slot, or
 // against a slot the plan no longer has, answers its movement.
-func logState(pd model.PlanDay, ld model.LogDay) string {
+func logState(pd workout.PlanDay, ld workout.LogDay) string {
 	inPlan := planSlots(pd)
 	slots, movements := map[string]bool{}, map[string]bool{}
 	for _, e := range ld.Exercises {
@@ -202,11 +202,11 @@ func (s *Server) week(w http.ResponseWriter, r *http.Request) {
 
 // DayPlan is one day of a week's plan, each exercise with its slot id.
 type DayPlan struct {
-	Day         int                  `json:"day"`
-	Label       string               `json:"label"`
-	GeneratedAt string               `json:"generatedAt,omitempty"`
-	Source      string               `json:"source"`
-	Exercises   []model.PlanExercise `json:"exercises"`
+	Day         int                    `json:"day"`
+	Label       string                 `json:"label"`
+	GeneratedAt string                 `json:"generatedAt,omitempty"`
+	Source      string                 `json:"source"`
+	Exercises   []workout.PlanExercise `json:"exercises"`
 }
 
 func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
@@ -220,7 +220,7 @@ func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		var p model.Plan
+		var p workout.Plan
 		if err := json.Unmarshal(raw, &p); err != nil {
 			s.fail(w, fmt.Errorf("week %d plan: %w", week, err))
 			return
@@ -260,7 +260,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("a plan is at most %d bytes", maxPlan))
 		return
 	}
-	var p model.Plan
+	var p workout.Plan
 	switch {
 	case !json.Valid(raw):
 		writeErr(w, http.StatusBadRequest, "not JSON")
@@ -341,9 +341,9 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 
 // weekDocs is a week's plan, where it came from, and its log; nil where there
 // is none.
-func (s *Server) weekDocs(ctx context.Context, week int) (*model.Plan, string, *model.Log, error) {
-	var plan *model.Plan
-	var log *model.Log
+func (s *Server) weekDocs(ctx context.Context, week int) (*workout.Plan, string, *workout.Log, error) {
+	var plan *workout.Plan
+	var log *workout.Log
 	source := ""
 	for _, kind := range []string{"plan", "log"} {
 		raw, src, err := s.Store.WeekDoc(ctx, week, kind)

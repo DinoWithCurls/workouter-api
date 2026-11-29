@@ -4,20 +4,20 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func TestSetsThatDifferFromLastWeeksAreWarnedOncePerDay(t *testing.T) {
 	f := gym()
 	f.LastSets = map[int]map[string]int{1: {"lat_pulldown": 3, "leg_press": 3}, 2: {"lat_pulldown": 3}}
-	day := func(n int, sets ...int) model.PlanDay {
-		d := model.PlanDay{DayNumber: n}
+	day := func(n int, sets ...int) workout.PlanDay {
+		d := workout.PlanDay{DayNumber: n}
 		for i, id := range []string{"lat_pulldown", "leg_press"}[:len(sets)] {
-			d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id, TargetSets: sets[i], TargetReps: "8-10"})
+			d.Exercises = append(d.Exercises, workout.PlanExercise{PatternID: id, TargetSets: sets[i], TargetReps: "8-10"})
 		}
 		return d
 	}
-	sets := func(f Facts, ds ...model.PlanDay) []Finding {
+	sets := func(f Facts, ds ...workout.PlanDay) []Finding {
 		var out []Finding
 		for _, fd := range Days(ds, 7, f) {
 			if fd.Check == "sets" {

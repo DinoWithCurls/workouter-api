@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 type week struct {
@@ -21,7 +21,7 @@ type week struct {
 	// swaps is what Swaps answers; swapDays is the days it was asked about.
 	swapTotal   int
 	swapDropped []string
-	swapDays    []model.PlanDay
+	swapDays    []workout.PlanDay
 	// swapSeq, when set, is what each successive Swaps call drops, in place of
 	// swapDropped; the last entry repeats.
 	swapSeq   [][]string
@@ -42,7 +42,7 @@ type week struct {
 	// loads is what Loads answers; loadsDay and loadsDecided are what it was asked.
 	loads        map[string]string
 	loadsDay     int
-	loadsDecided []model.PlanDay
+	loadsDecided []workout.PlanDay
 }
 
 func labelOrPush(label string) string {
@@ -74,7 +74,7 @@ func (w *week) SizeRange(int) (lo, hi int) {
 }
 func (w *week) Rules() string  { return "RULES" }
 func (w *week) System() string { return "RULES" }
-func (w *week) Swaps(_ int, days []model.PlanDay) (int, []string) {
+func (w *week) Swaps(_ int, days []workout.PlanDay) (int, []string) {
 	w.swapDays = days
 	dropped := w.swapDropped
 	if len(w.swapSeq) > 0 {
@@ -87,7 +87,7 @@ func (w *week) Keep(int) ([]string, int) { return w.keep, w.free }
 func (w *week) Candidates(int) ([]string, []string) {
 	return []string{"incline_chest_press", "lat_pulldown"}, []string{"dumbbell", "pin_stack"}
 }
-func (w *week) DayContext(day int, decided []model.PlanDay) (string, error) {
+func (w *week) DayContext(day int, decided []workout.PlanDay) (string, error) {
 	w.ctxCalls++
 	return fmt.Sprintf("FACTS day %d, %d decided", day, len(decided)), nil
 }
@@ -102,7 +102,7 @@ func (w *week) MovementHistory(_ context.Context, id string, n int) (string, err
 	}
 	return fmt.Sprintf("HISTORY %s %d", id, n), nil
 }
-func (w *week) Loads(day int, decided []model.PlanDay) map[string]string {
+func (w *week) Loads(day int, decided []workout.PlanDay) map[string]string {
 	w.loadsDay, w.loadsDecided = day, decided
 	return w.loads
 }
@@ -111,7 +111,7 @@ func facts() validate.Facts {
 	return validate.Facts{
 		Movements:          map[string]bool{"lat_pulldown": true, "incline_chest_press": true},
 		MovementImplements: map[string][]string{"lat_pulldown": {"pin_stack"}, "incline_chest_press": {"dumbbell", "pin_stack"}},
-		Implements: map[string]model.Implement{
+		Implements: map[string]workout.Implement{
 			"pin_stack": {Rungs: []float64{5}, BeyondStep: 5},
 			"dumbbell":  {Rungs: []float64{2.5, 5, 7.5}, BeyondStep: 2.5},
 		},
@@ -289,9 +289,9 @@ func TestTheSameRefusalTwiceStops(t *testing.T) {
 }
 
 func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 	s := &script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}
 	got, err := agentWith(s, &week{}).Plan(context.Background(), 4, decided)
 	if err != nil || !got.Accepted || len(s.got) != 2 {
@@ -306,9 +306,9 @@ func TestWarningsGoBackOnceThenTheModelDecides(t *testing.T) {
 // On the last turn there is no turn left to answer the warnings, so a day that
 // passes is kept with them; one turn earlier it goes back first.
 func TestAWarnedDayOnTheLastTurnIsKept(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 
 	s := &script{replies: []any{calls("submit_day", good)}}
 	a := agentWith(s, &week{})
@@ -356,9 +356,9 @@ func TestARefusalCarriesTheWarningsAndTheFixedDayPassesSilently(t *testing.T) {
 // One warning round per day: a check that first trips after the round passes
 // silently, because a second round re-sends the whole day for a judgement call.
 func TestAfterTheWarningRoundANewCheckPassesSilently(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 	f := facts()
 	f.ExercisesPerDay = map[int]int{4: 1}
 	lighter := strings.Replace(good, `"targetWeightKg":7.5`, `"targetWeightKg":5`, 1)
@@ -562,7 +562,7 @@ func TestTurnsAreCapped(t *testing.T) {
 // A decided day's own findings are not this day's to fix: day 4 must not be
 // refused for a mistake on day 1 that nothing in day 4 can change.
 func TestOnlyThisDaysFindingsCount(t *testing.T) {
-	bad := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: []model.PlanExercise{
+	bad := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: []workout.PlanExercise{
 		{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "8", TargetWeightKg: kgp(37.5), Implement: "pin_stack"},
 	}}}
 	if validate.Errors(validate.Days(bad, 5, facts())) == 0 {
@@ -589,7 +589,7 @@ func TestOnlyThisDaysFindingsCount(t *testing.T) {
 // drops; one inside the allowance, or one that drops nothing itself because the
 // earlier days spent the swaps, is accepted.
 func TestSubmitRefusesASwapThatPassesTheWeeksAllowance(t *testing.T) {
-	earlier := []model.PlanDay{{DayNumber: 1, Label: "Push"}}
+	earlier := []workout.PlanDay{{DayNumber: 1, Label: "Push"}}
 	for _, tc := range []struct {
 		name    string
 		total   int
@@ -636,7 +636,7 @@ func TestASwapsRefusalSaysHowManyToKeepWhenTheDayMayDropSome(t *testing.T) {
 // Dropping a different movement on the next try is not the same mistake and
 // does not stop the day; dropping the same one twice is and does.
 func TestTwoSwapsRefusalsStopTheDayOnlyWhenTheDropIsTheSame(t *testing.T) {
-	earlier := []model.PlanDay{{DayNumber: 1, Label: "Push"}}
+	earlier := []workout.PlanDay{{DayNumber: 1, Label: "Push"}}
 	for _, tc := range []struct {
 		name string
 		seq  [][]string
@@ -712,9 +712,9 @@ func TestADayWithNoTypeIsPlanningItsNumber(t *testing.T) {
 // A day that passes with warnings goes back to the model once and is not yet
 // accepted, so it reports nothing until the second submit.
 func TestADayHeldBackForWarningsIsNotReportedAccepted(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 	var lines []string
 	a := agentWith(&script{replies: []any{calls("submit_day", good), calls("submit_day", good)}}, &week{})
 	a.Step = func(day int, text string) { lines = append(lines, text) }
@@ -727,7 +727,7 @@ func TestADayHeldBackForWarningsIsNotReportedAccepted(t *testing.T) {
 }
 
 func TestARefusalNamesWhatBrokeInTwoPhrasesAndCountsTheRest(t *testing.T) {
-	pd := model.PlanDay{DayNumber: 3, Exercises: []model.PlanExercise{{PatternID: "incline_chest_press"}, {PatternID: "lat_pulldown"}}}
+	pd := workout.PlanDay{DayNumber: 3, Exercises: []workout.PlanExercise{{PatternID: "incline_chest_press"}, {PatternID: "lat_pulldown"}}}
 	errf := func(check, where string) validate.Finding {
 		return validate.Finding{Severity: validate.Error, Check: check, Where: where, Message: "RAW MESSAGE FOR THE MODEL"}
 	}
@@ -770,7 +770,7 @@ func TestARefusalNamesWhatBrokeInTwoPhrasesAndCountsTheRest(t *testing.T) {
 func TestAcceptedStepCountsExercises(t *testing.T) {
 	var got string
 	a := &Agent{Week: &week{}, Step: func(_ int, text string) { got = text }}
-	a.acceptedStep(2, model.PlanDay{Exercises: make([]model.PlanExercise, 1)})
+	a.acceptedStep(2, workout.PlanDay{Exercises: make([]workout.PlanExercise, 1)})
 	if got != "Day 2 accepted: 1 exercise" {
 		t.Errorf("one exercise: got %q, want %q", got, "Day 2 accepted: 1 exercise")
 	}
@@ -816,9 +816,9 @@ func TestEveryRefusingCheckHasAPhrase(t *testing.T) {
 // A day planned elsewhere is told what the model would have been told: the
 // gate's text is the first turn's tool result, for every kind of outcome.
 func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	copied := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	copied := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 	offRung := strings.Replace(good, `"targetWeightKg":30`, `"targetWeightKg":37.5`, 1)
 	oneOnly := `{"exercises":[{"patternId":"lat_pulldown","targetSets":3,"targetReps":"8-10","targetWeightKg":30,"implement":"pin_stack"}]}`
 	oneDay := facts()
@@ -826,7 +826,7 @@ func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		day      int
-		decided  []model.PlanDay
+		decided  []workout.PlanDay
 		facts    validate.Facts
 		week     *week
 		raw      string
@@ -840,7 +840,7 @@ func TestGateTellsWhatThePlanLoopWouldTell(t *testing.T) {
 		{"not JSON", 1, nil, facts(), &week{}, `{"exercises":`, false, true, "refused: arguments are not valid JSON"},
 		{"warnings on a passing day", 4, copied, facts(), &week{}, good, false, false, "not stored yet. It passes every check, with these warnings"},
 		{"warnings beside a refusal", 1, nil, oneDay, &week{noRange: true}, offRung, false, true, "Warnings, not refusals"},
-		{"swaps over the allowance", 2, []model.PlanDay{{DayNumber: 1, Label: "Push"}}, facts(),
+		{"swaps over the allowance", 2, []workout.PlanDay{{DayNumber: 1, Label: "Push"}}, facts(),
 			&week{swapTotal: 3, swapDropped: []string{"dumbbell_fly"}, keep: []string{"dumbbell_fly", "lateral_raise"}}, good, false, true, "keep last week's day 2: dumbbell_fly, lateral_raise"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -976,9 +976,9 @@ func hasFinding(fs []validate.Finding, s validate.Severity, check string) bool {
 
 // With the warning round used, the same submission passes as it is.
 func TestGateAfterTheWarningRoundPassesTheDay(t *testing.T) {
-	var day1 struct{ Exercises []model.PlanExercise }
+	var day1 struct{ Exercises []workout.PlanExercise }
 	json.Unmarshal([]byte(good), &day1)
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: day1.Exercises}}
 	a := &Agent{Week: &week{}, Facts: facts()}
 	if r, ok, _, _ := a.Gate(4, decided, good, true); ok || !strings.HasPrefix(r, "not stored yet") {
 		t.Fatalf("round open: accepted=%v result %q, want held for its warnings", ok, r)
@@ -1033,8 +1033,8 @@ func bodyweightFacts() validate.Facts {
 	f.Movements["hanging_knee_raise"], f.Movements["plank"] = true, true
 	f.MovementImplements["hanging_knee_raise"] = []string{"bodyweight"}
 	f.MovementImplements["plank"] = []string{"cardio"}
-	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0}, BeyondStep: 2.5}
-	f.Implements["cardio"] = model.Implement{Rungs: []float64{0}}
+	f.Implements["bodyweight"] = workout.Implement{Rungs: []float64{0}, BeyondStep: 2.5}
+	f.Implements["cardio"] = workout.Implement{Rungs: []float64{0}}
 	return f
 }
 
@@ -1077,7 +1077,7 @@ func TestAMissingLoadIsRefusedWhereTheLineGivesOne(t *testing.T) {
 
 // The loads are the day's own, read with the days decided before it.
 func TestTheLoadsAreAskedForTheDayWithTheDaysDecided(t *testing.T) {
-	decided := []model.PlanDay{{DayNumber: 1, Label: "Push", Exercises: []model.PlanExercise{{PatternID: "lat_pulldown"}}}}
+	decided := []workout.PlanDay{{DayNumber: 1, Label: "Push", Exercises: []workout.PlanExercise{{PatternID: "lat_pulldown"}}}}
 	w := &week{}
 	a := agentWith(&script{}, w)
 	a.Facts = bodyweightFacts()

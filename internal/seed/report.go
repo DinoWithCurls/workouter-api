@@ -3,13 +3,14 @@ package seed
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
-	"workouter-api/internal/load"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // report is what the run learned. Printed at the end rather than streamed,
@@ -43,7 +44,7 @@ type report struct {
 
 // inspect reads the weeks without writing anything: orphaned patternIds, and
 // the counts of logged rows that are missing information.
-func inspect(lib model.Library, plans map[int]model.Plan, logs map[int]model.Log) report {
+func inspect(lib workout.Library, plans map[int]workout.Plan, logs map[int]workout.Log) report {
 	known := lib.ByID()
 	rep := report{orphans: map[string]map[string]int{}}
 
@@ -54,7 +55,7 @@ func inspect(lib model.Library, plans map[int]model.Plan, logs map[int]model.Log
 		rep.orphans[kind][id]++
 	}
 
-	for _, w := range load.SortedWeeks(plans) {
+	for _, w := range slices.Sorted(maps.Keys(plans)) {
 		for _, d := range plans[w].Days {
 			for _, e := range d.Exercises {
 				if _, ok := known[e.PatternID]; !ok {
@@ -64,7 +65,7 @@ func inspect(lib model.Library, plans map[int]model.Plan, logs map[int]model.Log
 		}
 	}
 
-	for _, w := range load.SortedWeeks(logs) {
+	for _, w := range slices.Sorted(maps.Keys(logs)) {
 		for _, d := range logs[w].Days {
 			for _, e := range d.Exercises {
 				if _, ok := known[e.PatternID]; !ok {

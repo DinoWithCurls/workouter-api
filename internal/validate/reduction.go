@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // reductions refuses a load going down for no stated reason.
@@ -26,7 +26,7 @@ import (
 // movement in the week still carries the load: that is a heavy day and a light
 // day, and the movement as a whole has not come down. Keeping triceps pushdown
 // at 30 on day 1 and adding a lighter one on day 4 is not a drop.
-func reductions(ds []model.PlanDay, week int, f Facts) []Finding {
+func reductions(ds []workout.PlanDay, week int, f Facts) []Finding {
 	if f.Ease {
 		return nil
 	}

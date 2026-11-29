@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/testdb"
+	"workouter-api/internal/workout"
 )
 
 // seedDB is a migrated database with one movement stored the way a first seed
@@ -33,20 +33,20 @@ func seedDB(t *testing.T) (context.Context, *pgx.Conn) {
 	return ctx, conn
 }
 
-func fileMovement(mod func(*model.Pattern)) (model.Library, model.GymProfile) {
-	p := model.Pattern{ID: "upright_row", Muscle: "delts", Name: "Upright Row",
+func fileMovement(mod func(*workout.Pattern)) (workout.Library, workout.GymProfile) {
+	p := workout.Pattern{ID: "upright_row", Muscle: "delts", Name: "Upright Row",
 		SpotIt: "a bar to the chin", Cues: []string{"old cue"}}
 	mod(&p)
-	return model.Library{Patterns: []model.Pattern{p}},
-		model.GymProfile{
-			Implements: map[string]model.Implement{"cable": {Label: "Cable", Basis: "stack", Rungs: []float64{10, 20}}},
+	return workout.Library{Patterns: []workout.Pattern{p}},
+		workout.GymProfile{
+			Implements: map[string]workout.Implement{"cable": {Label: "Cable", Basis: "stack", Rungs: []float64{10, 20}}},
 			Movements:  map[string][]string{"upright_row": {"cable"}},
 		}
 }
 
 func TestDisplayTextIsUpdatedFromTheFile(t *testing.T) {
 	ctx, conn := seedDB(t)
-	lib, gym := fileMovement(func(p *model.Pattern) {
+	lib, gym := fileMovement(func(p *workout.Pattern) {
 		p.Name = "Cable Upright Row"
 		p.Youtube = "https://youtu.be/x"
 		p.Cues = []string{"elbows lead", "no shrug"}
@@ -77,7 +77,7 @@ func TestDisplayTextIsUpdatedFromTheFile(t *testing.T) {
 
 func TestDisplayTextClearedInTheFileIsCleared(t *testing.T) {
 	ctx, conn := seedDB(t)
-	lib, _ := fileMovement(func(p *model.Pattern) { p.SpotIt = ""; p.Cues = nil })
+	lib, _ := fileMovement(func(p *workout.Pattern) { p.SpotIt = ""; p.Cues = nil })
 	lines, err := syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: spot_it, cues updated" {
 		t.Fatalf("report %q, %v, want [%q] and nil error", lines, err, "movement upright_row: spot_it, cues updated")
@@ -96,12 +96,12 @@ func TestMeaningDriftStillRefuses(t *testing.T) {
 	ctx, conn := seedDB(t)
 	for _, c := range []struct {
 		name string
-		mod  func(*model.Pattern)
+		mod  func(*workout.Pattern)
 		gym  []string
 		want string
 	}{
-		{"muscle", func(p *model.Pattern) { p.Muscle = "traps" }, []string{"cable"}, "movement upright_row: muscle stored"},
-		{"implements", func(*model.Pattern) {}, []string{"cable", "barbell"}, "movement upright_row: implements stored"},
+		{"muscle", func(p *workout.Pattern) { p.Muscle = "traps" }, []string{"cable"}, "movement upright_row: muscle stored"},
+		{"implements", func(*workout.Pattern) {}, []string{"cable", "barbell"}, "movement upright_row: implements stored"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lib, gym := fileMovement(c.mod)
@@ -113,7 +113,7 @@ func TestMeaningDriftStillRefuses(t *testing.T) {
 		})
 	}
 	// A cue change alongside a muscle change is still refused whole.
-	lib, gym := fileMovement(func(p *model.Pattern) { p.Muscle = "traps"; p.Cues = []string{"new"} })
+	lib, gym := fileMovement(func(p *workout.Pattern) { p.Muscle = "traps"; p.Cues = []string{"new"} })
 	if err := reportDrift(ctx, conn, lib, gym); err == nil {
 		t.Error("muscle drift passed when display text also differed: got err nil, want a refusal")
 	}
@@ -121,8 +121,8 @@ func TestMeaningDriftStillRefuses(t *testing.T) {
 
 func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	ctx, conn := seedDB(t)
-	variants := func(label string) map[string]model.RomVariant {
-		return map[string]model.RomVariant{
+	variants := func(label string) map[string]workout.RomVariant {
+		return map[string]workout.RomVariant{
 			"upright": {Label: label, Cues: []string{"tall"}},
 			"leaning": {Label: "Leaning", Cues: []string{"forward"}},
 		}
@@ -137,7 +137,7 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	}
 
 	// The stored movement has none; the file now gives it some.
-	lib, _ := fileMovement(func(p *model.Pattern) { p.RomVariants = variants("Upright"); p.DefaultRomVariant = "upright" })
+	lib, _ := fileMovement(func(p *workout.Pattern) { p.RomVariants = variants("Upright"); p.DefaultRomVariant = "upright" })
 	lines, err := syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants, default_rom_variant updated" {
 		t.Fatalf("report %q, %v, want [%q] and nil error", lines, err, "movement upright_row: rom_variants, default_rom_variant updated")
@@ -152,7 +152,10 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	}
 
 	// A changed label is updated and reported alone.
-	lib, _ = fileMovement(func(p *model.Pattern) { p.RomVariants = variants("Upright (triceps)"); p.DefaultRomVariant = "upright" })
+	lib, _ = fileMovement(func(p *workout.Pattern) {
+		p.RomVariants = variants("Upright (triceps)")
+		p.DefaultRomVariant = "upright"
+	})
 	lines, err = syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants updated" {
 		t.Fatalf("report %q, %v, want [%q] and nil error", lines, err, "movement upright_row: rom_variants updated")
@@ -162,7 +165,7 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	}
 
 	// Removed from the file, both go back to NULL.
-	lib, _ = fileMovement(func(*model.Pattern) {})
+	lib, _ = fileMovement(func(*workout.Pattern) {})
 	lines, err = syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants, default_rom_variant updated" {
 		t.Fatalf("report %q, %v, want [%q] and nil error", lines, err, "movement upright_row: rom_variants, default_rom_variant updated")
@@ -176,7 +179,7 @@ func TestRomVariantsJSON(t *testing.T) {
 	if got, err := romVariantsJSON(nil); got != nil || err != nil {
 		t.Errorf("none: got %v, %v, want nil and nil error", got, err)
 	}
-	got, err := romVariantsJSON(map[string]model.RomVariant{"a": {Label: "A", Cues: []string{"c"}}})
+	got, err := romVariantsJSON(map[string]workout.RomVariant{"a": {Label: "A", Cues: []string{"c"}}})
 	if err != nil || got == nil || *got != `{"a":{"label":"A","cues":["c"]}}` {
 		t.Errorf("one: got %v, %v, want %q and nil error", got, err, `{"a":{"label":"A","cues":["c"]}}`)
 	}

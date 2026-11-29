@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -56,7 +56,7 @@ func cuesJSON(cues []string) (string, error) {
 
 // romVariantsJSON is a movement's variants as the jsonb column holds them, or
 // nil (NULL) when it has none.
-func romVariantsJSON(v map[string]model.RomVariant) (*string, error) {
+func romVariantsJSON(v map[string]workout.RomVariant) (*string, error) {
 	if len(v) == 0 {
 		return nil, nil
 	}

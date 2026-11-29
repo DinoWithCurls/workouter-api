@@ -3,7 +3,7 @@ package validate
 import (
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // holdFacts is rear_delt_fly on a pin stack and assisted_pullup on an assist
@@ -16,7 +16,7 @@ func holdFacts(c map[string]Carried) Facts {
 	f.MovementImplements["rear_delt_fly"] = []string{"pin_stack"}
 	f.Movements["hip_abduction"] = true
 	f.MovementImplements["hip_abduction"] = []string{"pin_stack"}
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.Constraints = []Constraint{{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7}}
 	f.LastCarried = c
@@ -41,7 +41,7 @@ func TestAHoldsCeilingIsTheHeavierOfTheLastTwoWeeks(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := holdFacts(map[string]Carried{"rear_delt_fly": c.last})
-			p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
+			p := slot(7, workout.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
 			fs := Plan(p, 7, f)
 			if got := count(fs, "constraint"); got != c.want {
 				t.Errorf("%d constraint findings, want %d: %v", got, c.want, fs)
@@ -52,7 +52,7 @@ func TestAHoldsCeilingIsTheHeavierOfTheLastTwoWeeks(t *testing.T) {
 
 func TestTheHoldMessageNamesTheCeiling(t *testing.T) {
 	f := holdFacts(map[string]Carried{"rear_delt_fly": {LoadKg: 20, HoldKg: 25}})
-	p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(30), Implement: "pin_stack"})
+	p := slot(7, workout.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(30), Implement: "pin_stack"})
 	want := "rear_delt_fly at 30kg is above the 25kg it is held at; hold-all holds it"
 	for _, x := range Plan(p, 7, f) {
 		if x.Check == "constraint" && x.Message == want {
@@ -76,7 +76,7 @@ func TestAHoldsCeilingOnAnAssistStackIsTheSmallerNumber(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := holdFacts(map[string]Carried{"assisted_pullup": {LoadKg: 20, HoldKg: 15, Implement: "assist_stack"}})
-			p := slot(7, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
+			p := slot(7, workout.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
 			if got := count(Plan(p, 7, f), "constraint"); got != c.want {
 				t.Errorf("assist %v: %d findings, want %d", c.assist, got, c.want)
 			}
@@ -99,7 +99,7 @@ func TestOnlyAHoldReadsTheEarlierWeek(t *testing.T) {
 		{"the earlier week's load", 25, 1},
 	} {
 		t.Run("light, "+c.name, func(t *testing.T) {
-			p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
+			p := slot(7, workout.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(c.load), Implement: "pin_stack"})
 			if got := count(Plan(p, 7, f), "constraint"); got != c.want {
 				t.Errorf("light at %v: %d findings, want %d", c.load, got, c.want)
 			}
@@ -107,7 +107,7 @@ func TestOnlyAHoldReadsTheEarlierWeek(t *testing.T) {
 	}
 	f.Constraints = nil
 	f.HeldAt = map[string]Hold{"rear_delt_fly": {LoadKg: 20, SinceWeek: 5}}
-	p := slot(7, model.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(25), Implement: "pin_stack"})
+	p := slot(7, workout.PlanExercise{PatternID: "rear_delt_fly", TargetWeightKg: kgp(25), Implement: "pin_stack"})
 	if got := count(Plan(p, 7, f), "pain-override"); got != 1 {
 		t.Errorf("rule 4's ceiling: %d pain-override findings, want 1", got)
 	}

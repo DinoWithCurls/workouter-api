@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 const pasted = `{"week":8,"days":[
@@ -18,10 +18,10 @@ const pasted = `{"week":8,"days":[
 
 // withCheck is a server whose CheckPlan returns one error and records the
 // week and plan it was asked about.
-func withCheck(t *testing.T, asked *model.Plan) (*memStore, *httptest.Server) {
+func withCheck(t *testing.T, asked *workout.Plan) (*memStore, *httptest.Server) {
 	t.Helper()
 	m, _, srv, _ := setupWith(t, "", func(s *Server) {
-		s.CheckPlan = func(_ context.Context, week int, p model.Plan) ([]validate.Finding, error) {
+		s.CheckPlan = func(_ context.Context, week int, p workout.Plan) ([]validate.Finding, error) {
 			*asked = p
 			return []validate.Finding{{Severity: validate.Error, Check: "rung", Where: "day 1 pec_deck_fly", Message: "pec_deck_fly at 27kg is not a rung"}}, nil
 		}
@@ -66,7 +66,7 @@ func TestAPastedPlanIsRefusedOnlyWhenItIsNotAPlan(t *testing.T) {
 }
 
 func TestADryRunStoresNothingAndSaysWhatIsWrong(t *testing.T) {
-	var asked model.Plan
+	var asked workout.Plan
 	m, srv := withCheck(t, &asked)
 	c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan?dryRun=true", "", pasted)
 	if c != 200 || out["stored"] != nil {
@@ -89,7 +89,7 @@ func TestADryRunStoresNothingAndSaysWhatIsWrong(t *testing.T) {
 }
 
 func TestAPlanWithFindingsIsStillStored(t *testing.T) {
-	var asked model.Plan
+	var asked workout.Plan
 	m, srv := withCheck(t, &asked)
 	c, out, _ := call(t, srv, "PUT", "/v1/weeks/8/plan", "", pasted)
 	if c != 200 || out["stored"] != true || len(out["findings"].([]any)) != 1 {
@@ -143,7 +143,7 @@ func TestACoachDoesNotReplanAPastedWeek(t *testing.T) {
 // what needs it says so rather than 500, and the first PUT creates it.
 func TestAPasteWithNoProfileSaysSo(t *testing.T) {
 	m, _, srv, _ := setupWith(t, "", func(s *Server) {
-		s.CheckPlan = func(context.Context, int, model.Plan) ([]validate.Finding, error) {
+		s.CheckPlan = func(context.Context, int, workout.Plan) ([]validate.Finding, error) {
 			return nil, fmt.Errorf("person %q: %w", PersonID, store.ErrNotFound)
 		}
 	})

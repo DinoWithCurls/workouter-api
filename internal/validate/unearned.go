@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // unearnedSteps warns where a load steps up from what the movement last
@@ -15,7 +15,7 @@ import (
 //
 // A step that is only allowed (the hold's way back, HoldBack) is not judged,
 // and neither is a lighter week or a load some constraint already limits.
-func unearnedSteps(ds []model.PlanDay, week int, f Facts) []Finding {
+func unearnedSteps(ds []workout.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 	if f.Ease {

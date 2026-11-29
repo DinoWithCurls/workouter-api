@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 )
 
 // Every scenario's day is shown with nothing dropped, and get_history says a
@@ -15,7 +15,7 @@ func TestScenariosDropNothing(t *testing.T) {
 	for _, sc := range loadAll(t) {
 		t.Run(sc.ID, func(t *testing.T) {
 			db := seeded(t, sc)
-			c, err := dayctx.Source{Rules: rules, DB: db}.Load(context.Background(), PersonID, sc.Week)
+			c, err := daycontext.Source{Rules: rules, DB: db}.Load(context.Background(), PersonID, sc.Week)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -42,7 +42,7 @@ func TestScenariosDropNothing(t *testing.T) {
 func TestSecondDayLightInAScenario(t *testing.T) {
 	sc := byID(t, "B16")
 	db := seeded(t, sc)
-	c, err := dayctx.Source{Rules: readRules(t), DB: db}.Load(context.Background(), PersonID, sc.Week)
+	c, err := daycontext.Source{Rules: readRules(t), DB: db}.Load(context.Background(), PersonID, sc.Week)
 	if err != nil {
 		t.Fatal(err)
 	}

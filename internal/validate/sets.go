@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // setsChanged warns of a movement kept from last week's same day with a
@@ -14,7 +14,7 @@ import (
 // them afresh. A warning and not an error: a change can be judgement, a pain
 // note or a day that shrank. It does not apply where there is no last week to
 // compare with, or on a lighter week.
-func setsChanged(ds []model.PlanDay, f Facts) []Finding {
+func setsChanged(ds []workout.PlanDay, f Facts) []Finding {
 	if f.Ease {
 		return nil
 	}

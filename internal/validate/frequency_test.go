@@ -3,19 +3,19 @@ package validate
 import (
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func TestAMovementIsOnAtMostTwoDaysOfAWeek(t *testing.T) {
 	f := gym()
-	day := func(n int, ids ...string) model.PlanDay {
-		d := model.PlanDay{DayNumber: n}
+	day := func(n int, ids ...string) workout.PlanDay {
+		d := workout.PlanDay{DayNumber: n}
 		for _, id := range ids {
-			d.Exercises = append(d.Exercises, model.PlanExercise{PatternID: id})
+			d.Exercises = append(d.Exercises, workout.PlanExercise{PatternID: id})
 		}
 		return d
 	}
-	where := func(ds ...model.PlanDay) []string {
+	where := func(ds ...workout.PlanDay) []string {
 		var out []string
 		for _, fd := range Days(ds, 7, f) {
 			if fd.Check == "frequency" {

@@ -14,9 +14,9 @@ import (
 	"strings"
 
 	"workouter-api/internal/agent"
-	"workouter-api/internal/dayctx"
-	"workouter-api/internal/model"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/tokens"
+	"workouter-api/internal/workout"
 )
 
 // RulesCeiling is what RULES.md may cost: it is re-sent on every turn of every
@@ -78,7 +78,7 @@ func (r Report) String() string {
 }
 
 // Check measures week, or one past the last stored plan when week is 0.
-func Check(ctx context.Context, src dayctx.Source, personID string, week, reserve int) (Report, error) {
+func Check(ctx context.Context, src daycontext.Source, personID string, week, reserve int) (Report, error) {
 	plans, _, err := src.DB.Weeks(ctx)
 	if err != nil {
 		return Report{}, err
@@ -98,7 +98,7 @@ func Check(ctx context.Context, src dayctx.Source, personID string, week, reserv
 	}
 	r := Report{Week: week, Rules: tokens.Count(c.Rules()), Reserve: reserve}
 	for _, d := range c.Days() {
-		var others []model.PlanDay
+		var others []workout.PlanDay
 		for _, pd := range plans[latest].Days {
 			if pd.DayNumber != d {
 				others = append(others, pd)

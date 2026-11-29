@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func unearned(fs []Finding) []Finding {
@@ -21,7 +21,7 @@ func unearned(fs []Finding) []Finding {
 // hard or hurt. The warning says what would pass.
 func TestAStepUpWarnsUnlessRule3AllowsIt(t *testing.T) {
 	f := gym()
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.Movements["assisted_pullup"] = true
 	short := Carried{LoadKg: 30, Implement: "pin_stack", Reps: []int{12, 10, 8}, RepTop: 12}
@@ -62,7 +62,7 @@ func TestAStepUpWarnsUnlessRule3AllowsIt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f.Ease = c.ease
 			f.LastCarried = map[string]Carried{c.id: c.last}
-			e := model.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implm}
+			e := workout.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implm}
 			got := unearned(Plan(slot(7, e), 7, f))
 			if c.warning == "" {
 				if len(got) != 0 {
@@ -81,7 +81,7 @@ func TestAStepUpWarnsUnlessRule3AllowsIt(t *testing.T) {
 func TestAnUnearnedStepIsNotAnError(t *testing.T) {
 	f := gym()
 	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
-	e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
+	e := workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
 	if n := Errors(Plan(slot(7, e), 7, f)); n != 0 {
 		t.Errorf("%d errors for one unearned step, want 0", n)
 	}
@@ -93,7 +93,7 @@ func TestAStepTheHoldAllowsIsNotJudgedByTheReps(t *testing.T) {
 	f := gym()
 	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, HoldKg: 40, Implement: "pin_stack"}}
 	f.Constraints = []Constraint{{ID: "ask", Level: LevelHold, Movements: map[string]bool{"lat_pulldown": true}, FromWeek: 7}}
-	e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
+	e := workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
 	if got := unearned(Plan(slot(7, e), 7, f)); len(got) != 0 {
 		t.Errorf("a step back toward the hold's ceiling warned: %v", got)
 	}

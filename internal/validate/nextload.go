@@ -1,6 +1,6 @@
 package validate
 
-import "workouter-api/internal/model"
+import "workouter-api/internal/workout"
 
 // LoadChoice is a logged movement's loads as the checks read them: the last
 // load, one step on from it, and whether going below the last load is refused.
@@ -82,7 +82,7 @@ func NextLoad(id string, week int, f Facts) (LoadChoice, bool) {
 
 // heavierThan says whether a is a heavier load than b on the ladder: a bigger
 // number, or on an inverted ladder a smaller one.
-func heavierThan(a, b float64, im model.Implement) bool {
+func heavierThan(a, b float64, im workout.Implement) bool {
 	if im.Inverted {
 		return a < b-1e-9
 	}

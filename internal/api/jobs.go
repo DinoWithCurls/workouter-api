@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 // jobReq starts a job. Days empty is every training day the week has neither
@@ -42,7 +42,7 @@ const maxIdempotencyKey = 200
 // loggedDays is the days of a log with sets on them, or a cardio block done
 // without sets. Such a day is never planned again: its logged entries would
 // lose the slots they filled.
-func loggedDays(l *model.Log) map[int]bool {
+func loggedDays(l *workout.Log) map[int]bool {
 	out := map[int]bool{}
 	if l == nil {
 		return out

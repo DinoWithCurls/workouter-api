@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // reportDrift compares what the files say against what the store already holds,
@@ -20,17 +20,17 @@ import (
 //
 // A new row is not drift -- that is the additive case these tables are built
 // for, and the inserts handle it. Drift is a row that exists and differs.
-func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym model.GymProfile) error {
+func reportDrift(ctx context.Context, conn *pgx.Conn, lib workout.Library, gym workout.GymProfile) error {
 	var diffs []string
 
 	rows, err := conn.Query(ctx, `SELECT id, label, basis, rungs, beyond_step, inverted FROM implements`)
 	if err != nil {
 		return fmt.Errorf("drift check: %w", err)
 	}
-	stored := map[string]model.Implement{}
+	stored := map[string]workout.Implement{}
 	for rows.Next() {
 		var id string
-		var im model.Implement
+		var im workout.Implement
 		var beyond *float64
 		if err := rows.Scan(&id, &im.Label, &im.Basis, &im.Rungs, &beyond, &im.Inverted); err != nil {
 			rows.Close()
@@ -111,7 +111,7 @@ func reportDrift(ctx context.Context, conn *pgx.Conn, lib model.Library, gym mod
 // default_rom_variant) to what the file says, and returns one line per movement
 // changed. The trigger on `movements` lets these columns change; reportDrift
 // has already refused anything else.
-func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]string, error) {
+func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib workout.Library) ([]string, error) {
 	rows, err := conn.Query(ctx, `SELECT id, name, COALESCE(spot_it, ''), COALESCE(youtube, ''), cues, rom_variants, COALESCE(default_rom_variant, '') FROM movements`)
 	if err != nil {
 		return nil, fmt.Errorf("display text: %w", err)
@@ -119,7 +119,7 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib model.Library) ([]
 	type text struct {
 		name, spotIt, youtube string
 		cues                  []string
-		rom                   map[string]model.RomVariant
+		rom                   map[string]workout.RomVariant
 		defaultRom            string
 	}
 	stored := map[string]text{}

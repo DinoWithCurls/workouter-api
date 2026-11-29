@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 // DayLog is one day's log as the app sends and reads it.
@@ -26,15 +26,15 @@ type DayLog struct {
 // LogEntry is one exercise done. A null slotId is off-plan; insteadOf is the
 // slot an off-plan entry replaced.
 type LogEntry struct {
-	SlotID         *string           `json:"slotId"`
-	InsteadOf      string            `json:"insteadOf,omitempty"`
-	PatternID      string            `json:"patternId"`
-	Implement      string            `json:"implement,omitempty"`
-	Sets           []model.LoggedSet `json:"sets"`
-	Outcome        string            `json:"outcome"`
-	Difficulty     string            `json:"difficulty,omitempty"`
-	Notes          string            `json:"notes,omitempty"`
-	PerformedOrder int               `json:"performedOrder,omitempty"`
+	SlotID         *string             `json:"slotId"`
+	InsteadOf      string              `json:"insteadOf,omitempty"`
+	PatternID      string              `json:"patternId"`
+	Implement      string              `json:"implement,omitempty"`
+	Sets           []workout.LoggedSet `json:"sets"`
+	Outcome        string              `json:"outcome"`
+	Difficulty     string              `json:"difficulty,omitempty"`
+	Notes          string              `json:"notes,omitempty"`
+	PerformedOrder int                 `json:"performedOrder,omitempty"`
 }
 
 var (
@@ -50,7 +50,7 @@ const (
 // check is what is wrong with a log sent for the given day, in words for the
 // app, or "". slots is the day's plan by slot id; known is the library's
 // movement ids.
-func (l DayLog) check(day int, slots map[string]model.PlanExercise, known map[string]bool) string {
+func (l DayLog) check(day int, slots map[string]workout.PlanExercise, known map[string]bool) string {
 	if l.Day != day {
 		return fmt.Sprintf("day: the body says %d and the path says %d", l.Day, day)
 	}
@@ -120,11 +120,11 @@ func (l DayLog) check(day int, slots map[string]model.PlanExercise, known map[st
 }
 
 // stored is the day as the log document keeps it, which is what ingest reads.
-func (l DayLog) stored() model.LogDay {
-	d := model.LogDay{DayNumber: l.Day, LoggedAt: l.LoggedAt, BodyweightKg: l.BodyweightKg, Notes: l.Notes,
-		Exercises: make([]model.LogExercise, 0, len(l.Entries))}
+func (l DayLog) stored() workout.LogDay {
+	d := workout.LogDay{DayNumber: l.Day, LoggedAt: l.LoggedAt, BodyweightKg: l.BodyweightKg, Notes: l.Notes,
+		Exercises: make([]workout.LogExercise, 0, len(l.Entries))}
 	for _, e := range l.Entries {
-		x := model.LogExercise{
+		x := workout.LogExercise{
 			PatternID: e.PatternID, InsteadOf: e.InsteadOf, Implement: e.Implement, SetsLogged: e.Sets,
 			Outcome: e.Outcome, Difficulty: e.Difficulty, Notes: e.Notes, PerformedOrder: e.PerformedOrder,
 			// Derived from the outcome, for readers that go by these two.
@@ -133,7 +133,7 @@ func (l DayLog) stored() model.LogDay {
 			Unplanned:            e.SlotID == nil,
 		}
 		if x.SetsLogged == nil {
-			x.SetsLogged = []model.LoggedSet{}
+			x.SetsLogged = []workout.LoggedSet{}
 		}
 		if e.SlotID != nil {
 			x.SlotID = *e.SlotID
@@ -149,7 +149,7 @@ func (l DayLog) stored() model.LogDay {
 // an entry whose slot the plan no longer has (a pasted plan replaced the week):
 // the stored log keeps the id it was written with, and the entry is read as
 // filling its movement's slot, or as off-plan when the plan has none.
-func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
+func dayLogFrom(d workout.LogDay, plan workout.PlanDay) DayLog {
 	out := DayLog{Day: d.DayNumber, LoggedAt: d.LoggedAt, BodyweightKg: d.BodyweightKg, Notes: d.Notes,
 		Entries: make([]LogEntry, 0, len(d.Exercises))}
 	slots := planSlots(plan)
@@ -163,7 +163,7 @@ func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 		x := LogEntry{PatternID: e.PatternID, InsteadOf: e.InsteadOf, Implement: e.Implement, Sets: e.SetsLogged, Outcome: e.Outcome,
 			Difficulty: e.Difficulty, Notes: e.Notes, PerformedOrder: e.PerformedOrder}
 		if x.Sets == nil {
-			x.Sets = []model.LoggedSet{}
+			x.Sets = []workout.LoggedSet{}
 		}
 		if x.Outcome == "" {
 			switch {
@@ -198,7 +198,7 @@ func dayLogFrom(d model.LogDay, plan model.PlanDay) DayLog {
 }
 
 // planSlots is the slot ids a day's plan has.
-func planSlots(pd model.PlanDay) map[string]bool {
+func planSlots(pd workout.PlanDay) map[string]bool {
 	out := map[string]bool{}
 	for _, e := range pd.Exercises {
 		if e.SlotID != "" {
@@ -209,24 +209,24 @@ func planSlots(pd model.PlanDay) map[string]bool {
 }
 
 // planDay is the stored plan for one day, empty when there is none.
-func (s *Server) planDay(r *http.Request, week, day int) (model.PlanDay, error) {
+func (s *Server) planDay(r *http.Request, week, day int) (workout.PlanDay, error) {
 	raw, _, err := s.Store.WeekDoc(r.Context(), week, "plan")
 	if errors.Is(err, store.ErrNotFound) {
-		return model.PlanDay{}, nil
+		return workout.PlanDay{}, nil
 	}
 	if err != nil {
-		return model.PlanDay{}, err
+		return workout.PlanDay{}, err
 	}
-	var p model.Plan
+	var p workout.Plan
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return model.PlanDay{}, fmt.Errorf("week %d plan: %w", week, err)
+		return workout.PlanDay{}, fmt.Errorf("week %d plan: %w", week, err)
 	}
 	for _, d := range p.Days {
 		if d.DayNumber == day {
 			return d, nil
 		}
 	}
-	return model.PlanDay{}, nil
+	return workout.PlanDay{}, nil
 }
 
 func (s *Server) dayLog(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +243,7 @@ func (s *Server) dayLog(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	var d model.LogDay
+	var d workout.LogDay
 	if err := json.Unmarshal(raw, &d); err != nil {
 		s.fail(w, fmt.Errorf("week %d day %d log: %w", week, day, err))
 		return
@@ -281,7 +281,7 @@ func (s *Server) putDayLog(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	slots := map[string]model.PlanExercise{}
+	slots := map[string]workout.PlanExercise{}
 	for _, e := range pd.Exercises {
 		if e.SlotID != "" {
 			slots[e.SlotID] = e

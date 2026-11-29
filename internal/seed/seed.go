@@ -21,7 +21,6 @@ import (
 	"fmt"
 
 	"workouter-api/internal/config"
-	"workouter-api/internal/load"
 )
 
 const personID = "default"
@@ -38,28 +37,28 @@ type Options struct {
 
 // Run seeds the database named by DATABASE_URL and prints the report.
 func Run(o Options) error {
-	paths := load.Paths{Root: o.Root}
-	lib, err := load.Library(paths)
+	paths := dataPaths{Root: o.Root}
+	lib, err := readLibrary(paths)
 	if err != nil {
 		return fmt.Errorf("movement library: %w", err)
 	}
-	gym, err := load.GymProfile(paths)
+	gym, err := readGymProfile(paths)
 	if err != nil {
 		return fmt.Errorf("gym profile: %w", err)
 	}
-	profileRaw, err := load.UserProfile(paths)
+	profileRaw, err := readUserProfile(paths)
 	if err != nil {
 		return fmt.Errorf("user profile: %w", err)
 	}
 	if !json.Valid(profileRaw) {
 		return fmt.Errorf("user profile is not valid JSON")
 	}
-	files, err := load.WeekFiles(paths)
+	files, err := weekFiles(paths)
 	if err != nil {
 		return fmt.Errorf("weeks: %w", err)
 	}
 	files, untrained := trainedOnly(files)
-	plans, logs, err := load.Weeks(paths)
+	plans, logs, err := readWeeks(paths)
 	if err != nil {
 		return fmt.Errorf("weeks: %w", err)
 	}
@@ -222,14 +221,14 @@ func Run(o Options) error {
 // beside its week's log. A plan on disk with no log is a week not trained yet,
 // and loading it as 'migrated' would mark it trained, which refuses planning
 // it. It is returned by name, to be reported.
-func trainedOnly(files []load.WeekFile) ([]load.WeekFile, []string) {
+func trainedOnly(files []weekFile) ([]weekFile, []string) {
 	logged := map[int]bool{}
 	for _, f := range files {
 		if f.Kind == "log" {
 			logged[f.Week] = true
 		}
 	}
-	var keep []load.WeekFile
+	var keep []weekFile
 	var untrained []string
 	for _, f := range files {
 		if f.Kind == "plan" && !logged[f.Week] {

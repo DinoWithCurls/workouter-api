@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/testdb"
+	"workouter-api/internal/workout"
 )
 
 // newDB is a migrated database holding a small hand-written library: seven
@@ -68,10 +68,10 @@ func put(t *testing.T, db *store.DB, week int, kind string, doc any) {
 }
 
 // sets is working sets at one load, one per rep count.
-func sets(load float64, reps ...int) []model.LoggedSet {
-	out := make([]model.LoggedSet, len(reps))
+func sets(load float64, reps ...int) []workout.LoggedSet {
+	out := make([]workout.LoggedSet, len(reps))
 	for i, r := range reps {
-		out[i] = model.LoggedSet{WeightKg: kg(load), Reps: r}
+		out[i] = workout.LoggedSet{WeightKg: kg(load), Reps: r}
 	}
 	return out
 }
@@ -80,9 +80,9 @@ func sets(load float64, reps ...int) []model.LoggedSet {
 func lift(t *testing.T, db *store.DB, week int, pattern string, load float64, impl string) {
 	t.Helper()
 	slot := fmt.Sprintf("w%d-%s", week, pattern)
-	put(t, db, week, "plan", model.Plan{Week: week, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, week, "plan", workout.Plan{Week: week, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: slot, PatternID: pattern, TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(load), Implement: impl}}}}})
-	put(t, db, week, "log", model.Log{Week: week, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, week, "log", workout.Log{Week: week, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: slot, PatternID: pattern, SetsLogged: sets(load, 10, 9, 8), Implement: impl}}}}})
 }
 
@@ -172,34 +172,34 @@ func sameCounts(t *testing.T, c Counts, want string) {
 
 func TestRebuildWritesARowForEachMovementsWeek(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "w1-lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 		{SlotID: "w1-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(30), Implement: "pin_stack"},
 	}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "w1-lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), PerformedOrder: 1, Difficulty: "hard", Notes: "slow eccentric"},
 		{SlotID: "w1-fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 9), PerformedOrder: 2, Implement: "pin_stack"},
 	}}}})
 	// Week 2: leg press on two days (heavy, then light at 90 after a 95 first set),
 	// the light day's log naming no implement. Its last set is under the plan's 95,
 	// so the row is that day's, not the heavy one.
-	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{
-		{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 2, "plan", workout.Plan{Week: 2, Days: []workout.PlanDay{
+		{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: "w2-lp1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(105), Implement: "plate_loaded"},
 			{SlotID: "w2-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 		}},
-		{DayNumber: 3, Exercises: []model.PlanExercise{
+		{DayNumber: 3, Exercises: []workout.PlanExercise{
 			{SlotID: "w2-lp3", PatternID: "leg_press", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(95), Implement: "plate_loaded"},
 		}},
 	}})
-	put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 2, "log", workout.Log{Week: 2, Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "w2-lp1", PatternID: "leg_press", SetsLogged: sets(105, 10, 10, 9), PerformedOrder: 1, Difficulty: "hard", Notes: "felt heavy", Implement: "plate_loaded"},
 			{SlotID: "w2-fp", PatternID: "face_pull", SetsLogged: sets(20, 12), PerformedOrder: 2, Difficulty: "moderate"},
 		}},
-		{DayNumber: 3, Exercises: []model.LogExercise{
+		{DayNumber: 3, Exercises: []workout.LogExercise{
 			{SlotID: "w2-lp3", PatternID: "leg_press", PerformedOrder: 2, Difficulty: "easy", Notes: "easier today",
-				SetsLogged: []model.LoggedSet{{WeightKg: kg(95), Reps: 10}, {WeightKg: kg(90), Reps: 9}, {WeightKg: kg(90), Reps: 8}}},
+				SetsLogged: []workout.LoggedSet{{WeightKg: kg(95), Reps: 10}, {WeightKg: kg(90), Reps: 9}, {WeightKg: kg(90), Reps: 8}}},
 		}},
 	}})
 
@@ -272,11 +272,11 @@ func TestRebuildDryRunCountsAndWritesNothing(t *testing.T) {
 
 func TestRebuildTwiceGivesTheSameRowsAndCounts(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "k-lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 		{SlotID: "k-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 	}}}})
-	log := model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	log := workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "k-lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Notes: "hurts a bit"},
 		{SlotID: "k-fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12)},
 	}}}}
@@ -300,24 +300,24 @@ func TestRebuildTwiceGivesTheSameRowsAndCounts(t *testing.T) {
 // Taken out of the plan as well it is simply gone.
 func TestRebuildDeletesTheRowOfAMovementTakenOutOfAWeek(t *testing.T) {
 	db := newDB(t)
-	leg := model.PlanExercise{SlotID: "k-lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}
-	pull := model.PlanExercise{SlotID: "k-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"}
-	legDone := model.LogExercise{SlotID: "k-lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8)}
-	pullDone := model.LogExercise{SlotID: "k-fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12)}
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{leg, pull}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{legDone, pullDone}}}})
+	leg := workout.PlanExercise{SlotID: "k-lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}
+	pull := workout.PlanExercise{SlotID: "k-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"}
+	legDone := workout.LogExercise{SlotID: "k-lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8)}
+	pullDone := workout.LogExercise{SlotID: "k-fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12)}
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{leg, pull}}}})
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{legDone, pullDone}}}})
 	rebuild(t, db, 0, false)
 	if got := rows(t, db); len(got) != 2 {
 		t.Fatalf("setup wrote %d rows, want 2: %v", len(got), got)
 	}
 	legRow := `w1 leg_press d1 load=100 top=100 impl=plate_loaded reps=[10 9 8] diff=- note=- pw=- pr=8-10 drop=false later=false pain=false site=- slope=-1.000 n=1 v=7 outgrown=false incomplete=false offplan=false`
 
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{legDone}}}})
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{legDone}}}})
 	c := rebuild(t, db, 0, false)
 	sameLines(t, "rows with face_pull out of the log", rows(t, db), legRow)
 	sameCounts(t, c, `written=1 skipped=1 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
 
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{leg}}}})
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{leg}}}})
 	c = rebuild(t, db, 0, false)
 	sameLines(t, "rows with face_pull out of the plan too", rows(t, db), legRow)
 	sameCounts(t, c, `written=1 skipped=0 swapped=0 dropped=0 collapsed=0 outcome=0 withImpl=1 orphans=map[] unknown=map[] outgrown=map[] pains=[]`)
@@ -327,7 +327,7 @@ func TestRebuildAPlanWithNoLogIsNotSkippedWork(t *testing.T) {
 	db := newDB(t)
 	lift(t, db, 1, "leg_press", 100, "plate_loaded")
 	// Planned, not trained yet.
-	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 2, "plan", workout.Plan{Week: 2, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "w2-lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(105), Implement: "plate_loaded"},
 		{SlotID: "w2-fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 	}}}})
@@ -343,7 +343,7 @@ func TestRebuildAPlanWithNoLogIsNotSkippedWork(t *testing.T) {
 func TestRebuildALogWithNoPlanIsOffPlanWork(t *testing.T) {
 	db := newDB(t)
 	lift(t, db, 1, "leg_press", 100, "plate_loaded")
-	put(t, db, 3, "log", model.Log{Week: 3, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 3, "log", workout.Log{Week: 3, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{PatternID: "leg_press", SetsLogged: sets(105, 10, 9, 8), Implement: "plate_loaded", TargetReps: "8-10", TargetWeightKg: kg(110)},
 	}}}})
 
@@ -357,14 +357,14 @@ func TestRebuildALogWithNoPlanIsOffPlanWork(t *testing.T) {
 
 func TestRebuildOffPlanSwappedAndSkippedWork(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "filled", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 		{SlotID: "swapped", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 		{SlotID: "outcome", PatternID: "curl", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(10), Implement: "dumbbell"},
 		{SlotID: "nosets", PatternID: "assisted_pull", TargetSets: 3, TargetReps: "6-8", TargetWeightKg: kg(40), Implement: "assist_stack"},
 		{SlotID: "unlogged", PatternID: "pushdown", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(20), Implement: "pin_stack"},
 	}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "filled", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8)},
 		{PatternID: "lateral_raise", SetsLogged: sets(10, 12, 12, 10), Implement: "dumbbell", Unplanned: true, InsteadOf: "swapped"},
 		// Sets and still skipped: the outcome decides.
@@ -418,13 +418,13 @@ func TestRebuildAssistStackDropsRunBackwards(t *testing.T) {
 func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
 	t.Run("a later week on an earlier day", func(t *testing.T) {
 		db := newDB(t)
-		put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 4, Exercises: []model.PlanExercise{
+		put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 4, Exercises: []workout.PlanExercise{
 			{SlotID: "w1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
-		put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 4, Exercises: []model.LogExercise{
+		put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 4, Exercises: []workout.LogExercise{
 			{SlotID: "w1", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"}}}}})
-		put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		put(t, db, 2, "plan", workout.Plan{Week: 2, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: "w2", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(90), Implement: "plate_loaded"}}}}})
-		put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		put(t, db, 2, "log", workout.Log{Week: 2, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "w2", PatternID: "leg_press", SetsLogged: sets(90, 10, 9, 8), Implement: "plate_loaded"}}}}})
 
 		c := rebuild(t, db, 0, false)
@@ -437,9 +437,9 @@ func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
 
 	t.Run("two exposures on one day", func(t *testing.T) {
 		db := newDB(t)
-		put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: "w1", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
-		put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "w1", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"},
 			{PatternID: "leg_press", SetsLogged: sets(95, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}}}})
 
@@ -457,17 +457,17 @@ func TestRebuildOrdersExposuresByWeekThenDay(t *testing.T) {
 // logged is an orphan, not a skipped slot.
 func TestRebuildOrphansHaveNoRowAndDoNotFailTheRun(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 		{SlotID: "g1", PatternID: "ghost", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(20)},
 		{SlotID: "g2", PatternID: "ghost_unlogged", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(20)},
 	}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8)},
 			{SlotID: "g1", PatternID: "ghost", SetsLogged: sets(20, 10, 10, 10)},
 		}},
-		{DayNumber: 2, Exercises: []model.LogExercise{
+		{DayNumber: 2, Exercises: []workout.LogExercise{
 			{PatternID: "ghost", SetsLogged: sets(20, 10, 10, 10), Unplanned: true},
 		}},
 	}})
@@ -481,31 +481,31 @@ func TestRebuildOrphansHaveNoRowAndDoNotFailTheRun(t *testing.T) {
 
 func TestRebuildPainsAreListedWithTheirSite(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{
-		{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{
+		{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: "c1", PatternID: "curl", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(10), Implement: "dumbbell"},
 			{SlotID: "fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 			{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 			{SlotID: "pd", PatternID: "pushdown", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(20), Implement: "pin_stack"},
 		}},
-		{DayNumber: 3, Exercises: []model.PlanExercise{
+		{DayNumber: 3, Exercises: []workout.PlanExercise{
 			{SlotID: "c3", PatternID: "curl", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(10), Implement: "dumbbell"},
 		}},
 	}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "c1", PatternID: "curl", SetsLogged: sets(10, 10, 10, 9), Notes: "wrist pain"},
 			{SlotID: "fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12), Notes: "left shoulder hurt on the last rep"},
 			{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Notes: "hurts a bit"},
 			{SlotID: "pd", PatternID: "pushdown", SetsLogged: sets(20, 12, 12, 12), Notes: "elbow aches and the pain stays through every set, even the light ones"},
 		}},
-		{DayNumber: 3, Exercises: []model.LogExercise{
+		{DayNumber: 3, Exercises: []workout.LogExercise{
 			{SlotID: "c3", PatternID: "curl", SetsLogged: sets(10, 10, 10, 10), Notes: "ok now"},
 		}},
 	}})
-	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 2, "plan", workout.Plan{Week: 2, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "lp2", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(105), Implement: "plate_loaded"}}}}})
-	put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 2, "log", workout.Log{Week: 2, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "lp2", PatternID: "leg_press", SetsLogged: sets(105, 10, 9, 8), Notes: "knee pain on the way down"}}}}})
 
 	c := rebuild(t, db, 0, false)
@@ -533,13 +533,13 @@ func TestRebuildPainsAreListedWithTheirSite(t *testing.T) {
 // The report line keeps a note of 64 characters whole and cuts one of 65.
 func TestRebuildPainNoteIsCutAboveSixtyFourCharacters(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 		{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 	}}}})
 	whole := "knee pain" + strings.Repeat("x", 55)
 	long := whole + "x"
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12), Notes: whole},
 		{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Notes: long},
 	}}}})
@@ -561,11 +561,11 @@ func TestRebuildPainNoteIsCutAboveSixtyFourCharacters(t *testing.T) {
 // The row is the heaviest exposure's, off-plan or not, whatever the first one was.
 func TestRebuildAWeekShowingOffPlanWorkIsMarkedOffPlan(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"}}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"}}},
-		{DayNumber: 3, Exercises: []model.LogExercise{{PatternID: "leg_press", SetsLogged: sets(105, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}},
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Implement: "plate_loaded"}}},
+		{DayNumber: 3, Exercises: []workout.LogExercise{{PatternID: "leg_press", SetsLogged: sets(105, 10, 9, 8), Implement: "plate_loaded", Unplanned: true}}},
 	}})
 
 	c := rebuild(t, db, 0, false)
@@ -577,11 +577,11 @@ func TestRebuildAWeekShowingOffPlanWorkIsMarkedOffPlan(t *testing.T) {
 
 func TestRebuildAnOutcomeInTheDifficultyIsKeptAsIncomplete(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 		{SlotID: "fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 	}}}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 6), Difficulty: "couldn't complete"},
 		// The newer way of saying it: an outcome, with a real difficulty beside it.
 		{SlotID: "fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 9), Difficulty: "hard", Outcome: "incomplete"},
@@ -600,13 +600,13 @@ func TestRebuildAnOutcomeInTheDifficultyIsKeptAsIncomplete(t *testing.T) {
 func TestRebuildCountsImplementsTheLibraryDoesNotAllow(t *testing.T) {
 	db := newDB(t)
 	week := func(w int) {
-		put(t, db, w, "plan", model.Plan{Week: w, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		put(t, db, w, "plan", workout.Plan{Week: w, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: fmt.Sprint("lr", w), PatternID: "lateral_raise", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(8)},
 			{SlotID: fmt.Sprint("cu", w), PatternID: "curl", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(10)},
 			{SlotID: fmt.Sprint("pd", w), PatternID: "pushdown", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: kg(20), Implement: "pin_stack"},
 			{SlotID: fmt.Sprint("fp", w), PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25)},
 		}}}})
-		put(t, db, w, "log", model.Log{Week: w, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		put(t, db, w, "log", workout.Log{Week: w, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: fmt.Sprint("lr", w), PatternID: "lateral_raise", SetsLogged: sets(8, 12, 12, 12), Implement: "kettlebell"},
 			{SlotID: fmt.Sprint("cu", w), PatternID: "curl", SetsLogged: sets(10, 10, 10, 10), Implement: "pin_stack"},
 			{SlotID: fmt.Sprint("pd", w), PatternID: "pushdown", SetsLogged: sets(20, 12, 12, 12)},
@@ -650,13 +650,13 @@ func TestRebuildComparesLoadsAsTheyStandWhenNoImplementIsRecorded(t *testing.T) 
 // day's, and the next week's drop is judged against that day, not against nothing.
 func TestRebuildASetWithNoLoadCarriesNoneAndResetsNothing(t *testing.T) {
 	db := newDB(t)
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{
-		{DayNumber: 1, Exercises: []model.PlanExercise{{SlotID: "c1", PatternID: "curl", TargetSets: 2, TargetReps: "8-10", TargetWeightKg: kg(20)}}},
-		{DayNumber: 3, Exercises: []model.PlanExercise{{SlotID: "c3", PatternID: "curl", TargetSets: 2, TargetReps: "12-15"}}},
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{
+		{DayNumber: 1, Exercises: []workout.PlanExercise{{SlotID: "c1", PatternID: "curl", TargetSets: 2, TargetReps: "8-10", TargetWeightKg: kg(20)}}},
+		{DayNumber: 3, Exercises: []workout.PlanExercise{{SlotID: "c3", PatternID: "curl", TargetSets: 2, TargetReps: "12-15"}}},
 	}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{{SlotID: "c1", PatternID: "curl", SetsLogged: sets(20, 10, 10)}}},
-		{DayNumber: 3, Exercises: []model.LogExercise{{SlotID: "c3", PatternID: "curl", SetsLogged: []model.LoggedSet{{Reps: 12}, {Reps: 10}}}}},
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{{SlotID: "c1", PatternID: "curl", SetsLogged: sets(20, 10, 10)}}},
+		{DayNumber: 3, Exercises: []workout.LogExercise{{SlotID: "c3", PatternID: "curl", SetsLogged: []workout.LoggedSet{{Reps: 12}, {Reps: 10}}}}},
 	}})
 	lift(t, db, 2, "curl", 15, "")
 
@@ -682,7 +682,7 @@ func TestRebuildErrors(t *testing.T) {
 	// It is plans that are counted, so a store holding only logs reads as empty.
 	t.Run("logs but no plan", func(t *testing.T) {
 		db := newDB(t)
-		put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+		put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 			{PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8)}}}}})
 		c, err := Rebuild(context.Background(), db, 0, false)
 		if err == nil || !strings.Contains(err.Error(), "no weeks in the store") {
@@ -737,12 +737,12 @@ func TestRebuildErrors(t *testing.T) {
 	// counted; the delete before it is rolled back with the rest.
 	t.Run("a row the store refuses", func(t *testing.T) {
 		db := newDB(t)
-		put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+		put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 			{SlotID: "lp", PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kg(100), Implement: "plate_loaded"},
 			{SlotID: "fp", PatternID: "face_pull", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: kg(25), Implement: "pin_stack"},
 		}}}})
 		log := func(difficulty string) {
-			put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+			put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 				{SlotID: "lp", PatternID: "leg_press", SetsLogged: sets(100, 10, 9, 8), Difficulty: difficulty},
 				{SlotID: "fp", PatternID: "face_pull", SetsLogged: sets(25, 12, 12, 12), Difficulty: "hard"},
 			}}}})
@@ -771,27 +771,27 @@ func TestRebuildErrors(t *testing.T) {
 // day the person lowered below its plan is the row.
 func TestRebuildShowsTheHeavyDayOfAHeavyAndLightWeek(t *testing.T) {
 	db := newDB(t)
-	slot := func(w, day int, load float64, target string) model.PlanDay {
-		return model.PlanDay{DayNumber: day, Exercises: []model.PlanExercise{
+	slot := func(w, day int, load float64, target string) workout.PlanDay {
+		return workout.PlanDay{DayNumber: day, Exercises: []workout.PlanExercise{
 			{SlotID: fmt.Sprintf("w%dd%d", w, day), PatternID: "pushdown", TargetSets: 3, TargetReps: target, TargetWeightKg: kg(load), Implement: "pin_stack"}}}
 	}
-	done := func(w, day int, load float64, reps ...int) model.LogDay {
-		return model.LogDay{DayNumber: day, Exercises: []model.LogExercise{
+	done := func(w, day int, load float64, reps ...int) workout.LogDay {
+		return workout.LogDay{DayNumber: day, Exercises: []workout.LogExercise{
 			{SlotID: fmt.Sprintf("w%dd%d", w, day), PatternID: "pushdown", SetsLogged: sets(load, reps...), Implement: "pin_stack"}}}
 	}
 	// Week 1: heavy 25 at the top of 12-15, then light 20 short of it.
-	put(t, db, 1, "plan", model.Plan{Week: 1, Days: []model.PlanDay{slot(1, 1, 25, "12-15"), slot(1, 4, 20, "12-15")}})
-	put(t, db, 1, "log", model.Log{Week: 1, Days: []model.LogDay{done(1, 1, 25, 15, 15, 15), done(1, 4, 20, 13, 12, 12)}})
+	put(t, db, 1, "plan", workout.Plan{Week: 1, Days: []workout.PlanDay{slot(1, 1, 25, "12-15"), slot(1, 4, 20, "12-15")}})
+	put(t, db, 1, "log", workout.Log{Week: 1, Days: []workout.LogDay{done(1, 1, 25, 15, 15, 15), done(1, 4, 20, 13, 12, 12)}})
 	// Week 2: the same load on both days.
-	put(t, db, 2, "plan", model.Plan{Week: 2, Days: []model.PlanDay{slot(2, 1, 25, "12-15"), slot(2, 4, 25, "12-15")}})
-	put(t, db, 2, "log", model.Log{Week: 2, Days: []model.LogDay{done(2, 1, 25, 15, 15, 15), done(2, 4, 25, 13, 12, 12)}})
+	put(t, db, 2, "plan", workout.Plan{Week: 2, Days: []workout.PlanDay{slot(2, 1, 25, "12-15"), slot(2, 4, 25, "12-15")}})
+	put(t, db, 2, "log", workout.Log{Week: 2, Days: []workout.LogDay{done(2, 1, 25, 15, 15, 15), done(2, 4, 25, 13, 12, 12)}})
 	// Week 3: one day.
-	put(t, db, 3, "plan", model.Plan{Week: 3, Days: []model.PlanDay{slot(3, 1, 30, "12-15")}})
-	put(t, db, 3, "log", model.Log{Week: 3, Days: []model.LogDay{done(3, 1, 30, 12, 12, 12)}})
+	put(t, db, 3, "plan", workout.Plan{Week: 3, Days: []workout.PlanDay{slot(3, 1, 30, "12-15")}})
+	put(t, db, 3, "log", workout.Log{Week: 3, Days: []workout.LogDay{done(3, 1, 30, 12, 12, 12)}})
 	// Week 4: the second day was planned at 30 and lifted at 25, the person
 	// lowering it: the row is where they ended, not the 30.
-	put(t, db, 4, "plan", model.Plan{Week: 4, Days: []model.PlanDay{slot(4, 1, 30, "12-15"), slot(4, 4, 30, "12-15")}})
-	put(t, db, 4, "log", model.Log{Week: 4, Days: []model.LogDay{done(4, 1, 30, 12, 12, 11), done(4, 4, 25, 12, 12, 12)}})
+	put(t, db, 4, "plan", workout.Plan{Week: 4, Days: []workout.PlanDay{slot(4, 1, 30, "12-15"), slot(4, 4, 30, "12-15")}})
+	put(t, db, 4, "log", workout.Log{Week: 4, Days: []workout.LogDay{done(4, 1, 30, 12, 12, 11), done(4, 4, 25, 12, 12, 12)}})
 
 	c := rebuild(t, db, 0, false)
 

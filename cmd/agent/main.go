@@ -21,11 +21,11 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/config"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/tokens"
+	"workouter-api/internal/workout"
 )
 
 const personID = "default"
@@ -142,7 +142,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: store.New(conn), Profile: given}.Load(ctx, personID, week)
+	c, err := daycontext.Source{Rules: rules, DB: store.New(conn), Profile: given}.Load(ctx, personID, week)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		a.LLM = groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
 	}
 	stamp := time.Now().Format("20060102-150405")
-	var decided []model.PlanDay
+	var decided []workout.PlanDay
 	if prior != "" {
 		earlier, err := agent.ReadRun(prior)
 		if err != nil {
@@ -192,7 +192,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 		for _, d := range days {
 			mine[d] = true
 		}
-		var planDays []model.PlanDay
+		var planDays []workout.PlanDay
 		for _, d := range plan.Days {
 			if !mine[d.DayNumber] {
 				planDays = append(planDays, d)
@@ -272,7 +272,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 
 // gateDay puts one day through the gate and prints what the model would be
 // told, then the verdict and the findings.
-func gateDay(a *agent.Agent, day int, decided []model.PlanDay, raw string, warn bool) error {
+func gateDay(a *agent.Agent, day int, decided []workout.PlanDay, raw string, warn bool) error {
 	result, accepted, _, findings := a.Gate(day, decided, raw, warn)
 	fmt.Print(result)
 	if !strings.HasSuffix(result, "\n") {
@@ -297,8 +297,8 @@ func gateDay(a *agent.Agent, day int, decided []model.PlanDay, raw string, warn 
 
 // weekDocs is the week's stored plan (any source) and log; a missing one is
 // empty, and the log is nil.
-func weekDocs(ctx context.Context, db *store.DB, week int) (model.Plan, *model.Log, error) {
-	var plan model.Plan
+func weekDocs(ctx context.Context, db *store.DB, week int) (workout.Plan, *workout.Log, error) {
+	var plan workout.Plan
 	raw, _, err := db.WeekDoc(ctx, week, "plan")
 	if err == nil {
 		err = json.Unmarshal(raw, &plan)
@@ -306,7 +306,7 @@ func weekDocs(ctx context.Context, db *store.DB, week int) (model.Plan, *model.L
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return plan, nil, fmt.Errorf("week %d plan: %w", week, err)
 	}
-	var log model.Log
+	var log workout.Log
 	raw, _, err = db.WeekDoc(ctx, week, "log")
 	if errors.Is(err, store.ErrNotFound) {
 		return plan, nil, nil
@@ -323,7 +323,7 @@ func weekDocs(ctx context.Context, db *store.DB, week int) (model.Plan, *model.L
 // checkWeek is -check: for each day, the nothing-dropped assertions on the
 // store's own data, and a warning for any "rule N" in the static block, which
 // is his data and is not edited here.
-func checkWeek(c *dayctx.Context, days []int, decided []model.PlanDay) error {
+func checkWeek(c *daycontext.Week, days []int, decided []workout.PlanDay) error {
 	misses := 0
 	for _, d := range days {
 		for _, m := range c.Check(d, decided) {

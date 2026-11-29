@@ -16,9 +16,9 @@ import (
 
 	"workouter-api/internal/classify"
 	"workouter-api/internal/digest"
-	"workouter-api/internal/model"
 	"workouter-api/internal/note"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
 // Counts is what a rebuild did, for a report.
@@ -74,10 +74,10 @@ func Rebuild(ctx context.Context, db *store.DB, upTo int, dryRun bool) (Counts, 
 }
 
 type source struct {
-	plans map[int]model.Plan
-	logs  map[int]model.Log
+	plans map[int]workout.Plan
+	logs  map[int]workout.Log
 	known map[string]bool
-	gym   model.GymProfile
+	gym   workout.GymProfile
 }
 
 func readSource(ctx context.Context, db *store.DB) (source, error) {
@@ -228,7 +228,7 @@ func outcome(row digest.Exposure, c *Counts) (diff string, incomplete bool) {
 	return diff, incomplete
 }
 
-func storedImplement(id string, w int, row digest.Exposure, gym model.GymProfile, c *Counts) (impl string, outgrown bool) {
+func storedImplement(id string, w int, row digest.Exposure, gym workout.GymProfile, c *Counts) (impl string, outgrown bool) {
 	// The implement of the exposure the row shows, because that is the
 	// exposure whose load the row carries -- another session's implement
 	// would describe a different number.
@@ -277,7 +277,7 @@ type weekFlags struct {
 // (an assist stack) a bigger number is the lighter load.
 //
 // Later needs a recorded order on both sides; a missing one is not later.
-func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]weekFlags {
+func flagWeeks(id string, all []digest.Exposure, gym workout.GymProfile) map[int]weekFlags {
 	out := map[int]weekFlags{}
 	// The exposure each week's row shows, by its place in all.
 	shown := map[int]int{}
@@ -321,7 +321,7 @@ func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]w
 // exposure lifted lighter than its plan asked: that is the person lowering a
 // load, not a planned light day, and the row shows where they ended. exs is one
 // week's exposures, oldest first.
-func heaviest(id string, exs []digest.Exposure, gym model.GymProfile) int {
+func heaviest(id string, exs []digest.Exposure, gym workout.GymProfile) int {
 	last := len(exs) - 1
 	if exs[last].WeightKg == nil {
 		return last
@@ -348,7 +348,7 @@ func heaviest(id string, exs []digest.Exposure, gym model.GymProfile) int {
 
 // implementOf is what an exposure's load was lifted on: the one recorded, else
 // the movement's only one, else "".
-func implementOf(id string, e digest.Exposure, gym model.GymProfile) string {
+func implementOf(id string, e digest.Exposure, gym workout.GymProfile) string {
 	if e.Implement != "" {
 		return e.Implement
 	}
@@ -370,7 +370,7 @@ func joinNotes(exs []digest.Exposure) string {
 	return note.Clean(strings.Join(parts, " | "), note.Stored)
 }
 
-func prescribedReps(plans map[int]model.Plan, week, day int, id string) string {
+func prescribedReps(plans map[int]workout.Plan, week, day int, id string) string {
 	p, ok := plans[week]
 	if !ok {
 		return ""

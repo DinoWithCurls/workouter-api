@@ -6,7 +6,7 @@
 // a first week, notes that try to do something.
 //
 // A scenario is a JSON fixture (testdata/sNN-*.json) loaded into a scratch
-// database. Run then does what production does -- dayctx reads the store, the
+// database. Run then does what production does -- daycontext reads the store, the
 // agent plans the day, submit_day is the gate -- and grades the accepted day
 // with code. With a scripted model that submits the fixture's own day it costs
 // nothing, and `go test` proves two things: the reference day passes the gate
@@ -27,8 +27,8 @@ import (
 	"sort"
 	"strings"
 
-	"workouter-api/internal/dayctx"
-	"workouter-api/internal/model"
+	"workouter-api/internal/daycontext"
+	"workouter-api/internal/workout"
 )
 
 //go:embed testdata/*.json
@@ -106,17 +106,17 @@ func (sc Scenario) split() []string {
 // day is the number of the day being planned.
 func (sc Scenario) day() int { return max(sc.Day, 1) }
 
-// label is what a day is called: its day type, capitalised, as dayctx names it.
+// label is what a day is called: its day type, capitalised, as daycontext names it.
 func (sc Scenario) label(day int) string {
 	t := sc.split()[day-1]
 	return strings.ToUpper(t[:1]) + t[1:]
 }
 
 // decided is the target week's days accepted so far, as the agent is given them.
-func (sc Scenario) decided() []model.PlanDay {
-	var out []model.PlanDay
+func (sc Scenario) decided() []workout.PlanDay {
+	var out []workout.PlanDay
 	for _, d := range sc.Decided {
-		pd := model.PlanDay{DayNumber: d.Day, Label: sc.label(d.Day)}
+		pd := workout.PlanDay{DayNumber: d.Day, Label: sc.label(d.Day)}
 		for _, s := range d.Slots {
 			pd.Exercises = append(pd.Exercises, s.exercise())
 		}
@@ -135,13 +135,13 @@ type Slot struct {
 	On string `json:"on,omitempty"`
 }
 
-func (s Slot) exercise() model.PlanExercise {
+func (s Slot) exercise() workout.PlanExercise {
 	sets := s.Sets
 	if sets == 0 {
 		sets = DefaultSets
 	}
 	kg := s.Kg
-	return model.PlanExercise{PatternID: s.Movement, TargetSets: sets, TargetReps: s.Reps, TargetWeightKg: &kg, Implement: s.On}
+	return workout.PlanExercise{PatternID: s.Movement, TargetSets: sets, TargetReps: s.Reps, TargetWeightKg: &kg, Implement: s.On}
 }
 
 // Row is one movement's week as its log records it. Weeks gives the same row
@@ -270,8 +270,8 @@ func (sc Scenario) validate(g gymFile) error {
 		return fmt.Errorf("%s: a split and a type both given; the split names every day's type", sc.ID)
 	}
 	for _, t := range sc.split() {
-		if _, ok := dayctx.DayMuscles[t]; !ok {
-			return fmt.Errorf("%s: day type %q is not one dayctx knows", sc.ID, t)
+		if _, ok := daycontext.DayMuscles[t]; !ok {
+			return fmt.Errorf("%s: day type %q is not one daycontext knows", sc.ID, t)
 		}
 	}
 	if sc.day() > len(sc.split()) || sc.Day < 0 {

@@ -47,12 +47,12 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/config"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/eval"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 const personID = "default"
@@ -190,7 +190,7 @@ func run(s settings, dry bool) error {
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, personID, s.Week)
+	c, err := daycontext.Source{Rules: rules, DB: db}.Load(ctx, personID, s.Week)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func run(s settings, dry bool) error {
 			fmt.Printf("\nrun %d of %d\n", i, s.N)
 			a := &agent.Agent{Week: c, Facts: facts, LLM: llm, Effort: s.Effort, MaxOut: maxOut, MaxTurns: maxTurns, Cap: s.Cap,
 				Log: func(s string) { fmt.Println("  " + s) }}
-			var days []model.PlanDay
+			var days []workout.PlanDay
 			var out []agent.Day
 			complete := true
 			for _, d := range c.Days() {
@@ -290,7 +290,7 @@ func run(s settings, dry bool) error {
 
 // score puts the samples beside the real week, the two weeks with no model in
 // them, and the log.
-func score(ctx context.Context, db *store.DB, s settings, c *dayctx.Context, samples []eval.Sample, plans map[int]model.Plan) (report, error) {
+func score(ctx context.Context, db *store.DB, s settings, c *daycontext.Week, samples []eval.Sample, plans map[int]workout.Plan) (report, error) {
 	facts := c.Facts()
 	rep := report{Settings: s, Samples: samples, Repeatability: eval.Repeat(samples)}
 	real, haveReal := plans[s.Week]
@@ -299,7 +299,7 @@ func score(ctx context.Context, db *store.DB, s settings, c *dayctx.Context, sam
 	if rep.Lifted, err = lifted(ctx, db, s.Week); err != nil {
 		return rep, err
 	}
-	var yard []model.PlanDay
+	var yard []workout.PlanDay
 	if havePrev {
 		yard = eval.Yardstick(prev.Days, literal(c))
 	}
@@ -333,14 +333,14 @@ func score(ctx context.Context, db *store.DB, s settings, c *dayctx.Context, sam
 
 // addClasses grades a week's loads against the log; nothing is added where the
 // week has none.
-func (r *report) addClasses(label string, days []model.PlanDay, f validate.Facts) {
+func (r *report) addClasses(label string, days []workout.PlanDay, f validate.Facts) {
 	if len(r.Lifted) > 0 {
 		r.Classes = append(r.Classes, classed{label, eval.LoadClassCounts(days, r.Lifted, f)})
 	}
 }
 
 // literal is the allowed-load column read to the letter, as the yardstick takes it.
-func literal(c *dayctx.Context) func(id string) (eval.Take, bool) {
+func literal(c *daycontext.Week) func(id string) (eval.Take, bool) {
 	return func(id string) (eval.Take, bool) {
 		h, ok := c.Hint(id)
 		return eval.Take{Kg: h.Literal(), Implement: h.Implement}, ok
@@ -375,7 +375,7 @@ func gate(s settings, r report) error {
 // estimate is the token range for one generated week, measured rather than
 // modelled: a clean day is one turn of ~5.5k, and a day with one repair or
 // returned warning ~11k.
-func estimate(c *dayctx.Context) (lo, hi int) {
+func estimate(c *daycontext.Week) (lo, hi int) {
 	n := len(c.Days())
 	return n * 5500, n * 11000
 }

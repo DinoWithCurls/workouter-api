@@ -3,14 +3,14 @@ package validate
 import (
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // The loads NextLoad states must be ones the checks pass: on a rung, one step,
 // and a floor only where the reduction check would refuse below it.
 func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 	f := gym()
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.LastCarried = map[string]Carried{
 		"lat_pulldown":        {LoadKg: 30, TopKg: 35},
@@ -35,7 +35,7 @@ func TestNextLoadIsWhatTheChecksPass(t *testing.T) {
 				t.Errorf("got %+v ok=%v, want up %v on %s floor %v", lc, ok, c.up, c.implement, c.floor)
 			}
 			if lc.Up > 0 {
-				if _, on := rungOK(lc.Up, model.PlanExercise{PatternID: c.id, Implement: lc.Implement}, f); !on {
+				if _, on := rungOK(lc.Up, workout.PlanExercise{PatternID: c.id, Implement: lc.Implement}, f); !on {
 					t.Errorf("%v is off the ladder: want %s on a rung of %s", lc.Up, c.id, lc.Implement)
 				}
 			}

@@ -1,7 +1,7 @@
 // Package store is the only thing that talks to Postgres.
 //
-// It reads weeks back into the shapes the rest of the code speaks -- model.Plan
-// and model.Log -- so nothing downstream knows that the weeks are stored as
+// It reads weeks back into the shapes the rest of the code speaks -- workout.Plan
+// and workout.Log -- so nothing downstream knows that the weeks are stored as
 // documents.
 package store
 
@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // Conn is what the store needs from Postgres: a single *pgx.Conn for the
@@ -39,9 +39,9 @@ func New(conn Conn) *DB { return &DB{Conn: conn} }
 // A document that does not unmarshal is an error naming the week, not a
 // skipped row: the store is authoritative, and a week that cannot be read is a
 // bug in what was written to it.
-func (d *DB) Weeks(ctx context.Context) (map[int]model.Plan, map[int]model.Log, error) {
-	plans := map[int]model.Plan{}
-	logs := map[int]model.Log{}
+func (d *DB) Weeks(ctx context.Context) (map[int]workout.Plan, map[int]workout.Log, error) {
+	plans := map[int]workout.Plan{}
+	logs := map[int]workout.Log{}
 
 	rows, err := d.Conn.Query(ctx, `SELECT week, kind, doc FROM weeks ORDER BY week, kind`)
 	if err != nil {
@@ -58,13 +58,13 @@ func (d *DB) Weeks(ctx context.Context) (map[int]model.Plan, map[int]model.Log, 
 		}
 		switch kind {
 		case "plan":
-			var p model.Plan
+			var p workout.Plan
 			if err := json.Unmarshal(doc, &p); err != nil {
 				return nil, nil, fmt.Errorf("week %d plan: %w", week, err)
 			}
 			plans[week] = p
 		case "log":
-			var l model.Log
+			var l workout.Log
 			if err := json.Unmarshal(doc, &l); err != nil {
 				return nil, nil, fmt.Errorf("week %d log: %w", week, err)
 			}
@@ -226,22 +226,22 @@ func intArray(xs []int) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// The reads below feed internal/dayctx, so the context builder never touches a
+// The reads below feed internal/daycontext, so the context builder never touches a
 // file: two readers of the same facts drift. The one exception is the rules,
 // which come from RULES.md.
 
 // Library is every movement, in the projected shape the agent needs.
 // `cues`, `spot_it` and `youtube` are stored but are not selected: the model
 // cannot act on them, and the app renders them from the library it fetches.
-func (d *DB) Library(ctx context.Context) (model.Library, error) {
-	var lib model.Library
+func (d *DB) Library(ctx context.Context) (workout.Library, error) {
+	var lib workout.Library
 	rows, err := d.Conn.Query(ctx, `SELECT id, muscle, name FROM movements ORDER BY id`)
 	if err != nil {
 		return lib, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var p model.Pattern
+		var p workout.Pattern
 		if err := rows.Scan(&p.ID, &p.Muscle, &p.Name); err != nil {
 			return lib, err
 		}
@@ -285,8 +285,8 @@ func (d *DB) loadPatterns(ctx context.Context) (map[string][]string, error) {
 
 // GymProfile reassembles the two halves of the gym: the ladders, and which
 // ladder each movement can be loaded on: two tables read as one.
-func (d *DB) GymProfile(ctx context.Context) (model.GymProfile, error) {
-	g := model.GymProfile{Implements: map[string]model.Implement{}, Movements: map[string][]string{}}
+func (d *DB) GymProfile(ctx context.Context) (workout.GymProfile, error) {
+	g := workout.GymProfile{Implements: map[string]workout.Implement{}, Movements: map[string][]string{}}
 
 	rows, err := d.Conn.Query(ctx,
 		`SELECT id, label, basis, coalesce(note, ''), rungs, beyond_step, inverted
@@ -296,7 +296,7 @@ func (d *DB) GymProfile(ctx context.Context) (model.GymProfile, error) {
 	}
 	for rows.Next() {
 		var id string
-		var im model.Implement
+		var im workout.Implement
 		var beyond *float64
 		if err := rows.Scan(&id, &im.Label, &im.Basis, &im.Note, &im.Rungs, &beyond, &im.Inverted); err != nil {
 			rows.Close()

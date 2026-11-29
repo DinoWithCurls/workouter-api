@@ -16,8 +16,8 @@ import (
 	"math"
 	"sort"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // Ratio is a fraction from 0 to 1, or NaN when there was nothing to divide.
@@ -34,7 +34,7 @@ func (r Ratio) MarshalJSON() ([]byte, error) {
 // Sample is one generated week, or as much of it as came back.
 type Sample struct {
 	Label string
-	Days  []model.PlanDay
+	Days  []workout.PlanDay
 	// Complete is false when a pair was given up on, so some days are missing.
 	Complete bool
 	// Errors is validator errors on the days that did come back.
@@ -239,7 +239,7 @@ func (b Backtest) MoveMatch() float64 { return ratio(b.SameMove, b.MoveCompared)
 
 // Compare puts a generated week beside the real one. f must be the facts as of
 // that week, so LastCarried is what had been lifted before it, not after.
-func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
+func Compare(week int, gen, real []workout.PlanDay, f validate.Facts) Backtest {
 	b := Backtest{Week: week}
 	realSet, genSet := map[string]bool{}, map[string]bool{}
 	for _, rd := range real {
@@ -302,7 +302,7 @@ func Compare(week int, gen, real []model.PlanDay, f validate.Facts) Backtest {
 // Up, Hold, Down, or New for a movement with no history. last is the load it is
 // measured from. ok is false when there is no telling: no load prescribed, or
 // history on a different ladder, or history whose ladder nobody can vouch for.
-func Direction(e model.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
+func Direction(e workout.PlanExercise, f validate.Facts) (last *float64, move string, ok bool) {
 	c, seen := f.LastCarried[e.PatternID]
 	if !seen {
 		return nil, New, true
@@ -345,7 +345,7 @@ func Direction(e model.PlanExercise, f validate.Facts) (last *float64, move stri
 	return &base, move, true
 }
 
-func movements(d model.PlanDay) map[string]bool {
+func movements(d workout.PlanDay) map[string]bool {
 	out := map[string]bool{}
 	for _, e := range d.Exercises {
 		out[e.PatternID] = true
@@ -353,22 +353,22 @@ func movements(d model.PlanDay) map[string]bool {
 	return out
 }
 
-func findDay(days []model.PlanDay, n int) (model.PlanDay, bool) {
+func findDay(days []workout.PlanDay, n int) (workout.PlanDay, bool) {
 	for _, d := range days {
 		if d.DayNumber == n {
 			return d, true
 		}
 	}
-	return model.PlanDay{}, false
+	return workout.PlanDay{}, false
 }
 
-func findExercise(d model.PlanDay, id string) (model.PlanExercise, bool) {
+func findExercise(d workout.PlanDay, id string) (workout.PlanExercise, bool) {
 	for _, e := range d.Exercises {
 		if e.PatternID == id {
 			return e, true
 		}
 	}
-	return model.PlanExercise{}, false
+	return workout.PlanExercise{}, false
 }
 
 // jaccard is |a∩b| / |a∪b|. Two empty sets are identical.

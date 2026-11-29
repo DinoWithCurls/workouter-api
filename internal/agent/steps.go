@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"workouter-api/internal/dayctx"
-	"workouter-api/internal/model"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // The agent reports what it does as steps, in words a lifter reads. They are
@@ -37,7 +37,7 @@ func (a *Agent) historyStep(day int, id string, weeks int, answer string) {
 	switch {
 	case name == "":
 		a.step(day, "No history yet for that movement")
-	case dayctx.NoHistory(answer):
+	case daycontext.NoHistory(answer):
 		a.step(day, "No history yet for %s", name)
 	case weeks == 1:
 		a.step(day, "Looked up 1 week of %s", name)
@@ -47,7 +47,7 @@ func (a *Agent) historyStep(day int, id string, weeks int, answer string) {
 }
 
 // acceptedStep is "Day 3 accepted: 6 exercises".
-func (a *Agent) acceptedStep(day int, pd model.PlanDay) {
+func (a *Agent) acceptedStep(day int, pd workout.PlanDay) {
 	if n := len(pd.Exercises); n == 1 {
 		a.step(day, "Day %d accepted: 1 exercise", day)
 	} else {
@@ -57,7 +57,7 @@ func (a *Agent) acceptedStep(day int, pd model.PlanDay) {
 
 // refusedStep is "Checked the plan: <what broke>. Fixing it." It names at most
 // two things, each by its check, and counts the rest.
-func (a *Agent) refusedStep(day int, pd model.PlanDay, findings []validate.Finding) {
+func (a *Agent) refusedStep(day int, pd workout.PlanDay, findings []validate.Finding) {
 	var phrases []string
 	seen, unknown, unknownAt := map[string]bool{}, 0, -1
 	for _, f := range findings {
@@ -100,7 +100,7 @@ func (a *Agent) refusedStep(day int, pd model.PlanDay, findings []validate.Findi
 // exerciseName is the display name of the exercise a finding's Where points at
 // ("day 3 slot 2"), or "an exercise" where it points at the day or the id is
 // not one the library knows.
-func (a *Agent) exerciseName(pd model.PlanDay, where string) string {
+func (a *Agent) exerciseName(pd workout.PlanDay, where string) string {
 	var d, slot int
 	if _, err := fmt.Sscanf(where, "day %d slot %d", &d, &slot); err == nil && slot >= 1 && slot <= len(pd.Exercises) {
 		if name := a.Week.MovementName(pd.Exercises[slot-1].PatternID); name != "" {

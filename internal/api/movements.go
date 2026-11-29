@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/store"
 )
 
@@ -59,7 +59,7 @@ type StoreMovements struct {
 }
 
 func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (Offer, error) {
-	c, err := dayctx.Source{Rules: m.Rules, DB: m.DB}.Load(ctx, PersonID, week)
+	c, err := daycontext.Source{Rules: m.Rules, DB: m.DB}.Load(ctx, PersonID, week)
 	if err != nil {
 		return Offer{}, err
 	}
@@ -96,7 +96,7 @@ func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (
 	return out, nil
 }
 
-func leftOut(left []dayctx.LeftOut) []LeftOut {
+func leftOut(left []daycontext.LeftOut) []LeftOut {
 	out := make([]LeftOut, 0, len(left))
 	for _, l := range left {
 		out = append(out, LeftOut{PatternID: l.PatternID, Excluded: l.Excluded, BlockedBy: l.BlockedBy})

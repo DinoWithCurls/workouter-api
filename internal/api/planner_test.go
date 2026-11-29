@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"workouter-api/internal/agent"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/testdb"
+	"workouter-api/internal/workout"
 )
 
 // validDay is a lat pulldown day the checks accept, on its own and when the
@@ -98,7 +98,7 @@ func storedPhase(t *testing.T, db *store.DB, week int) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p model.Plan
+	var p workout.Plan
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
 	}
@@ -165,8 +165,8 @@ func withHistory(t *testing.T, db *store.DB) {
 	}
 }
 
-func pulldownDay(day int, kg float64, rest int) model.PlanDay {
-	return model.PlanDay{DayNumber: day, Label: "Pull", Exercises: []model.PlanExercise{
+func pulldownDay(day int, kg float64, rest int) workout.PlanDay {
+	return workout.PlanDay{DayNumber: day, Label: "Pull", Exercises: []workout.PlanExercise{
 		{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "12-15", TargetWeightKg: &kg, Implement: "pin_stack", RestSeconds: rest}}}
 }
 
@@ -182,9 +182,9 @@ func putWeekDoc(t *testing.T, db *store.DB, week int, kind, source string, doc a
 	}
 }
 
-func putPlan(t *testing.T, db *store.DB, week int, source string, days ...model.PlanDay) {
+func putPlan(t *testing.T, db *store.DB, week int, source string, days ...workout.PlanDay) {
 	t.Helper()
-	putWeekDoc(t, db, week, "plan", source, model.Plan{Week: week, Days: days})
+	putWeekDoc(t, db, week, "plan", source, workout.Plan{Week: week, Days: days})
 }
 
 // putSets logs one set on a day of a week, which makes the day trained.
@@ -212,7 +212,7 @@ func spendToday(t *testing.T, db *store.DB, tokens int) {
 // cap check weighs: the request as sent plus the room left for the reply.
 func turnCost(t *testing.T, db *store.DB) int {
 	t.Helper()
-	c, err := dayctx.Source{Rules: []byte("RULES"), DB: db}.Load(context.Background(), PersonID, testWeek)
+	c, err := daycontext.Source{Rules: []byte("RULES"), DB: db}.Load(context.Background(), PersonID, testWeek)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func runJob(t *testing.T, ctx context.Context, p *AgentPlanner, j store.Job, don
 }
 
 // storedPlan is the week's plan by day, nil when the week has none.
-func storedPlan(t *testing.T, db *store.DB, week int) map[int]model.PlanDay {
+func storedPlan(t *testing.T, db *store.DB, week int) map[int]workout.PlanDay {
 	t.Helper()
 	raw, _, err := db.WeekDoc(context.Background(), week, "plan")
 	if errors.Is(err, store.ErrNotFound) {
@@ -280,11 +280,11 @@ func storedPlan(t *testing.T, db *store.DB, week int) map[int]model.PlanDay {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p model.Plan
+	var p workout.Plan
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
 	}
-	days := map[int]model.PlanDay{}
+	days := map[int]workout.PlanDay{}
 	for _, d := range p.Days {
 		days[d.DayNumber] = d
 	}
@@ -693,7 +693,7 @@ func TestARestLeftOutIsFilledAndOneGivenIsKept(t *testing.T) {
 			if r.err != nil || !r.days[1].Accepted {
 				t.Fatalf("day 1: got err %v, %+v, want err nil and it accepted", r.err, r.days[1])
 			}
-			var doc model.PlanDay
+			var doc workout.PlanDay
 			if err := json.Unmarshal(r.days[1].Doc, &doc); err != nil {
 				t.Fatal(err)
 			}

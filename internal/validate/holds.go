@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // heldNotDropped catches a hold carried out by deletion.
@@ -17,7 +17,7 @@ import (
 // pattern is a choice, and a week that swaps one press for another is fine; a
 // week with no press at all is the thing worth saying out loud. Blocking on it
 // would be the validator deciding the plan.
-func heldNotDropped(ds []model.PlanDay, f Facts) []Finding {
+func heldNotDropped(ds []workout.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 
