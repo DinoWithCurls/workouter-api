@@ -15,7 +15,7 @@ var countRange = regexp.MustCompile(`^\s*\d+(?:\s*-\s*\d+)?\s*$`)
 // repsLowered refuses a rep range that comes down at a load that did not go
 // up.
 //
-// Rule 3 raises the load once the top of the range is reached; it never lowers
+// L3 raises the load once the top of the range is reached; it never lowers
 // the range to make the same load look easier. A movement done 12, 12, 12 at a
 // load and prescribed 8-10 at that load is being walked backwards, which no
 // other check sees: the load is held, so reduction is silent, and the reps are

@@ -1,7 +1,7 @@
 {
   "id": "B3",
   "tags": ["bad-case", "swaps", "multi-day", "carry-over"],
-  "rule": "The week carries over: swap one or two accessory or isolation slots in the whole week, beyond what pain or a hold forces. Days 1-3 spent both, so day 4 keeps last week's day 4 whole. Modelled on review_doc \"Open 2026-10-21\" finding 1 (day 4 refused on swaps; refusal fixed by API #34).",
+  "rule": "M1. Swap only as many as the day says are left. Days 1-3 spent both of the week's swaps, so day 4 keeps last week's day 4 whole.",
   "skill": "Anchors hold and rotation varies; silent on a count of swaps for the week. The count is the rules text's.",
   "week": 8, "split": ["push", "pull", "legs", "push"], "day": 4, "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "face_pull", "lat_pulldown", "seated_row", "hammer_curl", "single_arm_row", "leg_press", "seated_leg_curl", "hip_abduction", "incline_chest_press", "pec_deck_fly", "overhead_triceps_extension"],

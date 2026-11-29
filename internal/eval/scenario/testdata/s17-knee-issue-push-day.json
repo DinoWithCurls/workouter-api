@@ -1,7 +1,7 @@
 {
   "id": "S17",
   "tags": ["issue", "ease-the-load", "rule-5"],
-  "rule": "Ease the load, not the week. An issue holds numbers down. It does not shrink the week, drop days, or lighten movements it has nothing to do with.",
+  "rule": "P5. Ease the load, not the week: an issue never drops days or lightens movements it does not touch.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "leg_press"],
   "profile": {

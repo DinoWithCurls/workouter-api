@@ -46,8 +46,9 @@ type Meta struct {
 	Week     int
 	Days     []int
 	Phase    string
-	// Prompt is the prompt version the run used: "v1" or "v2". A run file
-	// without it reads as v1.
+	// Prompt is the day layout the run used: Layout for every run this code
+	// writes; "v1" in an older file, or empty in one older still, is the
+	// layout before it.
 	Prompt   string
 	Effort   string
 	Cap      int
@@ -57,7 +58,12 @@ type Meta struct {
 	Started  time.Time
 }
 
-// PromptVersion is the prompt the run used: a file written before the field
+// Layout is the day layout every run is written with: numbered rules, a static
+// block in the system message and one line per movement. Run files keep it so a
+// run from the layout before it ("v1") is told apart.
+const Layout = "v2"
+
+// PromptVersion is the layout the run used: a file written before the field
 // existed reads as v1.
 func (m Meta) PromptVersion() string {
 	if m.Prompt == "" {
@@ -67,13 +73,12 @@ func (m Meta) PromptVersion() string {
 }
 
 // NewMeta is a run's Meta with what only the environment knows filled in: the
-// time, the model, the checkout, the rules read and the prompt they were read
-// for. The caller sets the rest.
-func NewMeta(tool string, rules []byte, rulesPath, prompt, database string) Meta {
+// time, the model, the checkout and the rules read. The caller sets the rest.
+func NewMeta(tool string, rules []byte, rulesPath, database string) Meta {
 	sum := sha256.Sum256(rules)
-	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), RulesFile: rulesPath, Prompt: prompt, Database: database,
+	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), RulesFile: rulesPath, Prompt: Layout, Database: database,
 		Model: groq.DefaultModel, Started: time.Now()}
-	m.PromptSHA256 = PromptSHA256(m.PromptVersion(), rules)
+	m.PromptSHA256 = PromptSHA256(rules)
 	m.Commit, m.Dirty = checkout()
 	if m.Commit != "" {
 		m.RulesDirty = uncommitted(rulesPath)
@@ -81,12 +86,12 @@ func NewMeta(tool string, rules []byte, rulesPath, prompt, database string) Meta
 	return m
 }
 
-// PromptSHA256 is the hash of the prompt's constant part: the prompt version,
-// the rules, and the tool definitions' schema and descriptions without the
-// day's enums. The static block and the day messages carry his data and are not
-// in it.
-func PromptSHA256(version string, rules []byte) string {
-	return promptSHA256(version, rules, toolDefs(nil, nil, version))
+// PromptSHA256 is the hash of the prompt's constant part: the layout, the
+// rules, and the tool definitions' schema and descriptions without the day's
+// enums. The static block and the day messages carry his data and are not in
+// it. The layout is hashed so an ID stays the one the same rules had before.
+func PromptSHA256(rules []byte) string {
+	return promptSHA256(Layout, rules, toolDefs(nil, nil))
 }
 
 func promptSHA256(version string, rules []byte, defs []groq.Tool) string {

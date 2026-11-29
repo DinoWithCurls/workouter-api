@@ -8,7 +8,7 @@ import (
 	"workouter-api/internal/store"
 )
 
-func TestEarnedIsRuleThreesTriggerOnTheLatestRow(t *testing.T) {
+func TestEarnedIsTheTriggerOnTheLatestRow(t *testing.T) {
 	row := func(target string, reps ...int) store.Digest {
 		d := store.Digest{Reps: reps}
 		if target != "?" {
@@ -52,9 +52,9 @@ func TestEarnedIsRuleThreesTriggerOnTheLatestRow(t *testing.T) {
 	}
 }
 
-// The LOADS line marks a step the reps earned, and only where a step is on
+// The allowed load marks a step the reps earned, and only where a step is on
 // offer.
-func TestLoadsLineMarksTheStepsTheRepsEarned(t *testing.T) {
+func TestAllowedLoadMarksTheStepsTheRepsEarned(t *testing.T) {
 	c := agentFixture()
 	kg := func(x float64) *float64 { return &x }
 	target := func(s string) *string { return &s }
@@ -77,23 +77,14 @@ func TestLoadsLineMarksTheStepsTheRepsEarned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := got[strings.Index(got, "LOADS:"):]
-	line = line[:strings.Index(line, "\n")] + ","
-	for _, want := range []string{"seated_chest_press 20 or 25 earned,"} {
-		if !strings.Contains(line, want) {
-			t.Errorf("LOADS line: want %q in:\n%s", want, line)
+	for id, want := range map[string]string{
+		"seated_chest_press": "20; 25 earned: step up",
+		"dumbbell_fly":       "30; 35 not earned",
+		"pec_deck_fly":       "25; 30 not earned",
+		"lateral_raise":      "5",
+	} {
+		if col := lineOf(t, got, id); col != want && !strings.HasPrefix(col, want+" ") && !strings.HasPrefix(col, want+",") {
+			t.Errorf("%s's allowed load %q, want %q", id, col, want)
 		}
-	}
-	for _, bad := range []string{"dumbbell_fly 30 or 35 earned", "pec_deck_fly 25 or 30 earned", "lateral_raise 5@dumbbell earned"} {
-		if strings.Contains(line, bad) {
-			t.Errorf("LOADS line: want no %q in:\n%s", bad, line)
-		}
-	}
-	if !strings.Contains(line, "dumbbell_fly 30 or 35,") || !strings.Contains(line, "pec_deck_fly 25 or 30,") || !strings.Contains(line, "lateral_raise 5@dumbbell,") {
-		t.Errorf("the unearned steps and the held load are unmarked: want %q, %q and %q in:\n%s", "dumbbell_fly 30 or 35,", "pec_deck_fly 25 or 30,", "lateral_raise 5@dumbbell,", line)
-	}
-	const defines = "earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold."
-	if !strings.Contains(line, defines) {
-		t.Errorf("LOADS line does not define earned: want %q in:\n%s", defines, line)
 	}
 }

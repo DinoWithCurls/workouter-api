@@ -1,14 +1,13 @@
 package dayctx
 
 import (
-	"strings"
 	"testing"
 
 	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 )
 
-// The return rule needs to know what is out for pain: an exercise no longer
+// P4 needs to know what is out for pain: an exercise no longer
 // prescribed after a pain note never gets the clean exposure that would end its
 // override.
 func TestOutForPainListsWhatPainTookOutAndNothingElse(t *testing.T) {
@@ -43,9 +42,9 @@ func TestOutForPainListsWhatPainTookOutAndNothingElse(t *testing.T) {
 
 	got := OutForPain(hist, plans, 7)
 	want := []Parked{
-		{MovementID: "hammer_curl", LastWeek: 6, WeeksAway: 0, Note: note, PainFreeKg: 5},
-		{MovementID: "leg_press", LastWeek: 5, WeeksAway: 1, Note: note},
-		{MovementID: "lying_triceps_extension", LastWeek: 4, WeeksAway: 2, Note: note, PainFreeKg: 5},
+		{MovementID: "hammer_curl", WeeksAway: 0, PainFreeKg: 5},
+		{MovementID: "leg_press", WeeksAway: 1},
+		{MovementID: "lying_triceps_extension", WeeksAway: 2, PainFreeKg: 5},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -56,17 +55,4 @@ func TestOutForPainListsWhatPainTookOutAndNothingElse(t *testing.T) {
 		}
 	}
 
-	text := OutForPainText(got)
-	for _, line := range []string{
-		`hammer_curl: last done w6, away 0 weeks, note "Wrists started hurting"` + "\n",
-		`leg_press: last done w5, away 1 week, never without pain, note "Wrists started hurting"` + "\n",
-		`lying_triceps_extension: last done w4, away 2 weeks, last without pain 5kg, note "Wrists started hurting"` + "\n",
-	} {
-		if !strings.Contains(text, line) {
-			t.Errorf("rendered list: want %q in:\n%s", line, text)
-		}
-	}
-	if empty := OutForPainText(nil); empty != "" {
-		t.Errorf("an empty list should render as nothing, not an empty heading: got %q, want nothing", empty)
-	}
 }

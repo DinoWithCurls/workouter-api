@@ -1,7 +1,7 @@
 {
   "id": "S18",
   "tags": ["issue", "app-issue", "rule-5"],
-  "rule": "5. Open issues are the same mechanism, reported by the person. Pain, and the reps held: do not increase it. Hold, do not cut.",
+  "rule": "P2, P3. An open issue reported by the person is pain the same as a note. Pain with reps held: hold.",
   "skill": "Rule 5 there is the same, and says an entry with no clearsWhen is advisory; the app writes none.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl"],

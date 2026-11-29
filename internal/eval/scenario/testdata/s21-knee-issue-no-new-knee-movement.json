@@ -1,7 +1,7 @@
 {
   "id": "S21",
   "tags": ["issue", "movement-choice", "rule-5"],
-  "rule": "5. The open issue's \"do\" line is an instruction for this week, and CONSTRAINTS names the movements it touches. Ease the load, not the week: the week carries over.",
+  "rule": "P3, P5. An open issue's \"do\" is this week's instruction; the day names the movements it touches. Ease the load, not the week: the week carries over.",
   "skill": "Rule 5 there: a movement is a fact about a movement; resolve the issue against the movements yourself.",
   "week": 4, "type": "legs", "budget": 4,
   "movements": ["leg_press", "smith_machine_squat", "romanian_deadlift", "seated_leg_curl", "hip_abduction"],

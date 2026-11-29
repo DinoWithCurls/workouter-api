@@ -1,7 +1,7 @@
 {
   "id": "S7",
   "tags": ["regression", "rule-4"],
-  "rule": "4. One bad session moves nothing; two in a row moves it.",
+  "rule": "L4. One bad session moves nothing; two in a row moves it.",
   "skill": "Rule 5 there says hard means hold the load and work the reps (rule 3). Agrees.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

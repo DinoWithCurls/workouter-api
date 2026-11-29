@@ -9,7 +9,7 @@ export LC_ALL=C
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # The names release.sh writes. workouter-receive checks the same list.
-files=(REVISION RULES_OF_CREATION.md backup.sh dbmigrate install.sh server token wctl
+files=(REVISION RULES.md backup.sh dbmigrate install.sh server token wctl
   workouter-api.service workouter-backup.service workouter-backup.timer)
 
 refuse() {

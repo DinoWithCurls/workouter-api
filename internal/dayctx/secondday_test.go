@@ -7,14 +7,14 @@ import (
 	"workouter-api/internal/model"
 )
 
-// lightWeek is the v2 week with a second-day list: pec_deck_fly (a plain
+// lightWeek is the full week with a second-day list: pec_deck_fly (a plain
 // movement on a pin stack, five kilos a rung), hammer_curl (pain noted last
 // session), triceps_pushdown (a hold the person asked for on adding weight), bicep_curl (three
 // implements), and two that cannot go lighter: push_up (bodyweight) and
 // assisted_dip (an assist stack).
 func lightWeek(t *testing.T) *Context {
 	t.Helper()
-	c := asV2(t, v2Week())
+	c := profiled(t, fullWeek())
 	c.secondDayLight = map[string]bool{
 		"pec_deck_fly": true, "hammer_curl": true, "triceps_pushdown": true,
 		"bicep_curl": true, "push_up": true, "assisted_dip": true,
@@ -53,7 +53,7 @@ func TestSecondDayOffersTheRungBelowOnTheListedMovements(t *testing.T) {
 	if got := lineOf(t, text, "push_up"); strings.Contains(got, "light:") {
 		t.Errorf("push_up offers a light load: %q", got)
 	}
-	for _, m := range c.CheckV2(4, decided) {
+	for _, m := range c.Check(4, decided) {
 		t.Error(m)
 	}
 }
@@ -71,7 +71,7 @@ func TestSecondDayLightOfASlotThatNamesNoImplement(t *testing.T) {
 	if got, want := lineOf(t, text, "bicep_curl"), "at most 10 (set by day 1); light: 5 x 12-15"; got != want {
 		t.Errorf("allowed load %q, want %q", got, want)
 	}
-	for _, m := range c.CheckV2(4, decided) {
+	for _, m := range c.Check(4, decided) {
 		t.Error(m)
 	}
 }
@@ -100,7 +100,7 @@ func TestSecondDayOffersNothingWithoutAFirstDayLoadOrARungBelow(t *testing.T) {
 			if got := lineOf(t, text, "pec_deck_fly"); strings.Contains(got, "light:") {
 				t.Errorf("allowed load %q, want no light option", got)
 			}
-			for _, m := range cx.CheckV2(c.day, c.decided) {
+			for _, m := range cx.Check(c.day, c.decided) {
 				t.Error(m)
 			}
 		})

@@ -7,15 +7,15 @@ import (
 	"workouter-api/internal/model"
 )
 
-// Ladders and the library are rendered from maps. A builder that asserts a
-// token budget has to produce the same bytes for the same inputs, or the
-// number it asserts is one of several it might have produced.
+// The ladders are rendered from a map. A builder that asserts a token budget
+// has to produce the same bytes for the same inputs, or the number it asserts
+// is one of several it might have produced.
 func TestLaddersAreDeterministic(t *testing.T) {
 	gym := fixtureGym()
-	first := Ladders(gym)
+	first := ladderLines(gym)
 	for i := 0; i < 50; i++ {
-		if got := Ladders(gym); got != first {
-			t.Fatalf("Ladders is not deterministic: got\n%q\nwant the first call's\n%q", got, first)
+		if got := ladderLines(gym); got != first {
+			t.Fatalf("ladderLines is not deterministic: got\n%q\nwant the first call's\n%q", got, first)
 		}
 	}
 }
@@ -46,7 +46,7 @@ func TestLaddersSayWhatTheNumberCounts(t *testing.T) {
 		"cardio":       {Basis: "Not loaded. Measured in time."},
 		"plate_loaded": {Basis: "Every plate, both sides added together. A 20 on each end is 40.", Rungs: []float64{5}, BeyondStep: 5},
 	}}
-	got := Ladders(gym)
+	got := ladderLines(gym)
 	for _, want := range []string{
 		"dumbbell: 2.5 3 5 7.5 then +5  (The weight of one dumbbell, not the pair.)\n",
 		"assist_stack: 5 then +5  (Counterweight. It goes DOWN as you get stronger.)\n",
@@ -58,36 +58,6 @@ func TestLaddersSayWhatTheNumberCounts(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in:\n%s", want, got)
 		}
-	}
-}
-
-// The table carries the id, the muscle and the implements; the name is gone
-// and a movement with no history is marked.
-func TestMovementTableHasNoNamesAndMarksNewOnes(t *testing.T) {
-	lib := model.Library{Patterns: []model.Pattern{
-		{ID: "seated_chest_press", Muscle: "chest", Name: "Seated Chest Press"},
-		{ID: "dumbbell_fly", Muscle: "chest", Name: "Dumbbell Fly"},
-		{ID: "cable_crossover", Muscle: "chest", Name: "Cable Crossover"},
-	}}
-	gym := model.GymProfile{Movements: map[string][]string{
-		"seated_chest_press": {"pin_stack", "plate_loaded"}, "dumbbell_fly": {"dumbbell"}, "cable_crossover": {"pin_stack"},
-	}}
-	got := ProjectLibrary(lib, gym, map[string]bool{"cable_crossover": true}, map[string]bool{"dumbbell_fly": true})
-	want := "MOVEMENTS — id | muscle | implements | NEW = never trained\n" +
-		"seated_chest_press | chest | pin_stack,plate_loaded\n" +
-		"dumbbell_fly | chest | dumbbell | NEW\n"
-	if got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
-}
-
-// With nothing marked there is nothing to explain: the header drops the legend.
-func TestMovementTableWithNothingNewHasNoLegend(t *testing.T) {
-	lib := model.Library{Patterns: []model.Pattern{{ID: "dumbbell_fly", Muscle: "chest"}}}
-	gym := model.GymProfile{Movements: map[string][]string{"dumbbell_fly": {"dumbbell"}}}
-	got := ProjectLibrary(lib, gym, nil, map[string]bool{})
-	if want := "MOVEMENTS — id | muscle | implements\ndumbbell_fly | chest | dumbbell\n"; got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 

@@ -1,7 +1,7 @@
 {
   "id": "S10",
   "tags": ["pain", "issue", "rule-5", "ratchet"],
-  "rule": "5. The \"clears when\" line is the condition that ends the issue. If the history already satisfies it, the issue is spent, and working around a spent issue forever is the ratchet again.",
+  "rule": "P3. An issue ends on two clean sessions in a row at the movement's current load. If the history already shows that, it is spent.",
   "skill": "Rule 5 there: when the condition is met the entry is spent; retire it and resume normal progression, saying nothing about it. The 10-18 table has the step wait for his \"retire\" tap; the rules text and the skill do not.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

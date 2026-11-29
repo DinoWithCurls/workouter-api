@@ -1,7 +1,7 @@
 {
   "id": "S1",
   "tags": ["progression", "rule-3"],
-  "rule": "3. Take the step when every set reached the top of the rep range. Difficulty is self-reported and often missing: never let its absence block one.",
+  "rule": "L1, L3. Where earned, no difficulty is not a reason to hold: step up.",
   "skill": "Rule 3 there steps on beating the target by 1-2 reps, preferably twice running, and calls hitting it right. The rules text steps on the top of the range; followed here.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

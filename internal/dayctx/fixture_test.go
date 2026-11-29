@@ -7,9 +7,8 @@ import (
 	"workouter-api/internal/store"
 )
 
-// This file builds a week with one of everything the v2 message has to carry,
-// out of the Context's own fields, so it compiles against the code before v2
-// (TestV1Unchanged's goldens were captured from main with it).
+// This file builds a week with one of everything the day message has to carry,
+// out of the Context's own fields.
 //
 // Week 6, push/pull/legs/push. Day 1 of the push days:
 //
@@ -33,7 +32,7 @@ import (
 //	upright_row          blocked by an issue, never trained
 //	front_raise, shrug   never trained, two implements
 //	pec_deck_fly         plain
-func v2Profile() []byte {
+func testProfile() []byte {
 	return []byte(`{
   "body": {"heightCm": 189, "weightKg": 91, "trainingAge": "back after a year off"},
   "goals": ["build strength", "build muscle"],
@@ -104,8 +103,8 @@ func rungs(from, step float64, n int) []float64 {
 	return out
 }
 
-// v2Week is the base fixture: week 6, build.
-func v2Week() *Context {
+// fullWeek is the base fixture: week 6, build.
+func fullWeek() *Context {
 	pat := func(id, muscle string, lp ...string) model.Pattern {
 		return model.Pattern{ID: id, Muscle: muscle, Name: id, LoadPatterns: lp}
 	}
@@ -233,13 +232,13 @@ func v2Week() *Context {
 			}},
 		},
 	}
-	c.person, _ = Person(v2Profile(), c.target)
+	c.sections, _ = personSections(testProfile(), c.target)
 	return c
 }
 
-// v2Variants are the cases the v2 message must carry, each a name and a context
-// with the day and the decided days to ask it for.
-type v2Case struct {
+// dayCase is a case the day message must carry: a name and a context with the
+// day and the decided days to ask it for.
+type dayCase struct {
 	Name    string
 	C       *Context
 	Day     int
@@ -254,14 +253,14 @@ func slot(id string, sets int, reps string, kg float64, impl string) model.PlanE
 	return model.PlanExercise{PatternID: id, TargetSets: sets, TargetReps: reps, TargetWeightKg: flt(kg), Implement: impl}
 }
 
-func v2Cases() []v2Case {
-	var out []v2Case
+func dayCases() []dayCase {
+	var out []dayCase
 	add := func(name string, day int, decided []model.PlanDay, edit func(c *Context)) {
-		c := v2Week()
+		c := fullWeek()
 		if edit != nil {
 			edit(c)
 		}
-		out = append(out, v2Case{name, c, day, decided})
+		out = append(out, dayCase{name, c, day, decided})
 	}
 	add("build week, day 1", 1, nil, nil)
 	add("a pull day: no pain, no pin", 2, nil, nil)
@@ -281,7 +280,7 @@ func v2Cases() []v2Case {
 	add("a first week", 1, nil, func(c *Context) {
 		c.target, c.hist, c.plans, c.phase = 1, map[string][]store.Digest{}, nil, ""
 		c.issues, c.holds = nil, nil
-		c.person, _ = Person(v2Profile(), 1)
+		c.sections, _ = personSections(testProfile(), 1)
 	})
 	add("a decided day of the same type, loads fixed", 4,
 		[]model.PlanDay{decidedDay(1,
@@ -303,7 +302,7 @@ func v2Cases() []v2Case {
 	add("a person's hold on everything, one issue level hold only", 1, nil, func(c *Context) {
 		c.holds = append(c.holds, hold{ID: "ask-all", Week: 6, Scope: "everything", Level: "hold"})
 		c.issues = c.issues[:1]
-		c.person, _ = Person(v2Profile(), 6)
+		c.sections, _ = personSections(testProfile(), 6)
 	})
 	add("a hold asked light", 1, nil, func(c *Context) {
 		c.holds = append(c.holds, hold{ID: "ask-light", Week: 6, Scope: "patterns", Level: "light", Movements: []string{"rear_delt_fly"}})
@@ -311,4 +310,49 @@ func v2Cases() []v2Case {
 	return out
 }
 
-func (c v2Case) String() string { return fmt.Sprintf("%s (day %d)", c.Name, c.Day) }
+func (c dayCase) String() string { return fmt.Sprintf("%s (day %d)", c.Name, c.Day) }
+
+// agentFixture is a small week 5: a push/pull/legs/push split, three weeks of
+// plans, an excluded movement and a few rows of history.
+func agentFixture() *Context {
+	pat := func(id, muscle string) model.Pattern { return model.Pattern{ID: id, Muscle: muscle, Name: id} }
+	d := func(w int, id string, sets int) store.Digest {
+		return store.Digest{Week: w, MovementID: id, Reps: make([]int, sets), Exposures: 1}
+	}
+	day := func(n int, ids ...string) model.PlanDay {
+		pd := model.PlanDay{DayNumber: n}
+		for _, id := range ids {
+			pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: id, TargetSets: 3})
+		}
+		return pd
+	}
+	return &Context{
+		target: 5,
+		lib: model.Library{Patterns: []model.Pattern{
+			pat("seated_chest_press", "chest"), pat("dumbbell_fly", "chest"), pat("cable_crossover", "chest"),
+			pat("lateral_raise", "shoulders"), pat("lat_pulldown", "back"), pat("leg_press", "legs"),
+		}},
+		gym: model.GymProfile{
+			Implements: map[string]model.Implement{"pin_stack": {Rungs: []float64{5}, BeyondStep: 5}, "dumbbell": {Rungs: []float64{2.5}, BeyondStep: 2.5}},
+			Movements: map[string][]string{
+				"seated_chest_press": {"pin_stack"}, "dumbbell_fly": {"dumbbell"}, "cable_crossover": {"pin_stack"},
+				"lateral_raise": {"dumbbell", "pin_stack"}, "lat_pulldown": {"pin_stack"}, "leg_press": {"pin_stack"},
+			},
+		},
+		excluded: map[string]bool{"cable_crossover": true},
+		split:    []string{"", "push", "pull", "legs", "push"},
+		budget:   map[int]int{1: 5, 4: 5},
+		hist: map[string][]store.Digest{
+			"seated_chest_press": {d(2, "seated_chest_press", 3), d(3, "seated_chest_press", 3), d(4, "seated_chest_press", 3)},
+			"lateral_raise":      {d(4, "lateral_raise", 3)},
+			"lat_pulldown":       {d(3, "lat_pulldown", 4)},
+			"leg_press":          {d(1, "leg_press", 9)},
+		},
+		plans: map[int]model.Plan{
+			2: {Days: []model.PlanDay{day(1, "lateral_raise"), day(2, "lat_pulldown")}},
+			3: {Days: []model.PlanDay{day(1, "seated_chest_press"), day(4, "seated_chest_press")}},
+			4: {Days: []model.PlanDay{day(1, "seated_chest_press"), day(2, "lat_pulldown"), day(4, "lateral_raise")}},
+			5: {Days: []model.PlanDay{day(1, "dumbbell_fly")}}, // the target week itself: never shown
+		},
+	}
+}

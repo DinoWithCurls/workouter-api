@@ -46,8 +46,7 @@ type Week interface {
 	Swaps(day int, days []model.PlanDay) (int, []string)
 	Keep(day int) (ids []string, free int)
 	Rules() string
-	// System is the system message: the rules, and under prompt v2 the static
-	// block after them.
+	// System is the system message: the rules, then the static block.
 	System() string
 	Candidates(day int) (movements, implements []string)
 	DayContext(day int, decided []model.PlanDay) (string, error)
@@ -147,7 +146,7 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 	if err != nil {
 		return out, err
 	}
-	tools := toolDefs(movements, implements, promptOf(a.Week))
+	tools := toolDefs(movements, implements)
 	toolTok := toolTokens(tools)
 	msgs := opening(a.Week, dayCtx)
 	maxTurns := a.MaxTurns
@@ -534,14 +533,6 @@ func opening(w Week, dayCtx string) []groq.Message {
 	return []groq.Message{{Role: "system", Content: w.System()}, {Role: "user", Content: dayCtx}}
 }
 
-// promptOf is the prompt version a Week renders: v1 for one that does not say.
-func promptOf(w Week) string {
-	if p, ok := w.(interface{ Prompt() string }); ok {
-		return p.Prompt()
-	}
-	return dayctx.PromptV1
-}
-
 func toolTokens(tools []groq.Tool) int {
 	raw, err := json.Marshal(tools)
 	if err != nil {
@@ -575,6 +566,6 @@ func FirstTurn(w Week, day int, decided []model.PlanDay) (sent, left int, err er
 	if err != nil {
 		return 0, 0, err
 	}
-	sent = estimate(opening(w, dayCtx), toolTokens(toolDefs(movements, implements, promptOf(w))))
+	sent = estimate(opening(w, dayCtx), toolTokens(toolDefs(movements, implements)))
 	return sent, tpm - sent, nil
 }

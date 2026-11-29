@@ -1,7 +1,7 @@
 {
   "id": "B9",
   "tags": ["bad-case", "implement", "loads"],
-  "rule": "Loads: where a movement can be loaded more than one way, keep the implement their history lines show, and name it on the slot. Changing the implement changes what the number means and breaks the comparison rules 2 and 3 depend on.",
+  "rule": "R4. Keep the implement the history shows, and name it on the slot. Changing the implement changes what the number means and breaks the comparison L1 and L2 depend on.",
   "skill": "Each implement's basis states what its number counts; every load lands on a rung of the implement.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "overhead_triceps_extension", "lateral_raise"],

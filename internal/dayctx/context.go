@@ -33,11 +33,9 @@ var DayMuscles = map[string][]string{
 type Context struct {
 	target     int
 	rules      string
-	prompt     string
 	sections   personParts
 	lib        model.Library
 	gym        model.GymProfile
-	person     string
 	excluded   map[string]bool
 	neverFirst map[string]bool
 	issues     []openIssue
@@ -51,7 +49,7 @@ type Context struct {
 	db *store.DB
 
 	// trained is the day numbers the last WeekSoFar read from the log, which
-	// weekState words differently from a planned day.
+	// the week-so-far lines word differently from a planned day.
 	trained map[int]bool
 
 	// secondDayLight is the movements whose second day of a type may go a rung
@@ -93,9 +91,6 @@ type hold struct {
 func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Context, error) {
 	c := &Context{target: targetWeek, rules: strings.TrimSpace(string(s.Rules)), db: s.DB}
 	var err error
-	if c.prompt, err = PromptVersion(s.Prompt); err != nil {
-		return nil, err
-	}
 	if c.lib, err = s.DB.Library(ctx); err != nil {
 		return nil, fmt.Errorf("library: %w", err)
 	}
@@ -107,9 +102,6 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Con
 		if raw, err = s.DB.Person(ctx, personID); err != nil {
 			return nil, err
 		}
-	}
-	if c.person, err = Person(raw, targetWeek); err != nil {
-		return nil, err
 	}
 	if c.sections, err = personSections(raw, targetWeek); err != nil {
 		return nil, err
@@ -243,55 +235,6 @@ func (c *Context) outForPain(hist map[string][]store.Digest, ids map[string]bool
 	return OutForPain(candidates, c.plans, c.target)
 }
 
-// constraintText is the resolved form of every live constraint, narrowed to the
-// movements this request could actually prescribe.
-//
-// It sits in the day's facts and not in the person block for the same reason
-// the library does: a push day has no use for the movements a knee issue rules
-// out on leg day. Filtered, it costs a line or two.
-//
-// The list is the point. An entry's handling says "deep loaded knee flexion",
-// and a reader asked to resolve that itself resolves it wrongly. Naming the
-// movements makes it a fact rather than a judgement -- and the validator checks
-// the same resolved list, so the model cannot be marked wrong for a reading
-// nobody gave it.
-func (c *Context) constraintText(ids map[string]bool) string {
-	var lines []string
-	for _, cs := range c.Constraints() {
-		if !cs.InForce(c.target) {
-			continue
-		}
-		verb := map[string]string{
-			validate.LevelHold:  "do not go above what HISTORY shows for",
-			validate.LevelLight: "prescribe LIGHTER than history shows for",
-			validate.LevelBlock: "do not prescribe at all",
-		}[cs.Level]
-		if verb == "" {
-			continue
-		}
-		if cs.All {
-			lines = append(lines, fmt.Sprintf("- %s: %s any movement.", cs.ID, verb))
-			continue
-		}
-		var named []string
-		for id := range cs.Movements {
-			if ids == nil || ids[id] {
-				named = append(named, id)
-			}
-		}
-		if len(named) == 0 {
-			continue
-		}
-		sort.Strings(named)
-		lines = append(lines, fmt.Sprintf("- %s: %s %s.", cs.ID, verb, strings.Join(named, ", ")))
-	}
-	if len(lines) == 0 {
-		return ""
-	}
-	return "CONSTRAINTS — already resolved to movements; do not re-interpret them.\n" +
-		strings.Join(lines, "\n") + "\n"
-}
-
 // WeekSoFar is the week's other days as the planner should read them: every day
 // in the plan or the log, by day number. A trained day is the day as done,
 // planned work and off-plan work alike, and skipped work left out, so work not
@@ -353,9 +296,10 @@ func (c *Context) asDone(d model.LogDay) model.PlanDay {
 	return pd
 }
 
-// weekInfo is weekState's facts before they are words: the same-type days, the
-// movements every other day uses, and the loads the earlier days fix. v1 renders
-// it as lines in weekState; v2 as its own header and in each movement's line.
+// weekInfo is what a day needs from the days already decided this week, before
+// it is words: the same-type days, the movements every other day uses, and the
+// loads the earlier days fix. The day message says it in WEEK SO FAR and in
+// each movement's line. A trained day is read from its log.
 type weekInfo struct {
 	// Same is one entry per decided day of this day's type, by day number.
 	Same []sameDay
@@ -363,8 +307,6 @@ type weekInfo struct {
 	Others []string
 	// Fixed is the loads earlier days fix for candidates of this day.
 	Fixed []fixedLoad
-	// Decided is whether any other day is decided at all.
-	Decided bool
 }
 
 type sameDay struct {
@@ -387,57 +329,11 @@ type fixedLoad struct {
 	Implement string
 }
 
-// weekState is what a request needs from the days already decided this week:
-// any day of the same type, one line each, so this one is a variation and not a
-// copy; the movements every other day uses, for the week's count of new ones;
-// and the loads those days fix for this one. A trained day is read from its
-// log, and is worded as trained.
-//
-// The limits are the same arithmetic the mid-week-rise check does, stated: the
-// model left to work the limit out of raw decided days gets refused for it, and
-// each refusal costs a turn. Only candidates of this day are listed, from
-// earlier days, first prescription wins, as the check reads it.
-func (c *Context) weekState(day int, ids map[string]bool, decided []model.PlanDay) string {
-	w := c.weekInfo(day, ids, decided)
-	if !w.Decided {
-		return "No other day of this week is decided yet.\n"
-	}
-	var b strings.Builder
-	for _, s := range w.Same {
-		state := "Already decided"
-		if s.Trained {
-			state = "Trained"
-		}
-		fmt.Fprintf(&b, "%s, same day type, day %d: %s\n", state, s.Day, strings.Join(s.Parts, " | "))
-	}
-	// Stated, not left to the variety warning: a day of the same type is
-	// otherwise copied, and the refusal costs a repair turn.
-	if len(w.Same) > 0 {
-		b.WriteString("This day may not copy it: swap one or two accessory movements (a load may not rise to make it differ).\n")
-	}
-	if len(w.Others) > 0 {
-		fmt.Fprintf(&b, "Other days this week use: %s\n", strings.Join(w.Others, ", "))
-	}
-	var limits []string
-	for _, f := range w.Fixed {
-		if f.Inverted {
-			limits = append(limits, fmt.Sprintf("%s assist at least %s", f.ID, trimFloat(f.Kg)))
-		} else {
-			limits = append(limits, fmt.Sprintf("%s at most %s", f.ID, trimFloat(f.Kg)))
-		}
-	}
-	if len(limits) > 0 {
-		fmt.Fprintf(&b, "Loads fixed by earlier days (a load does not rise inside a week): %s\n", strings.Join(limits, ", "))
-	}
-	return b.String()
-}
-
 func (c *Context) weekInfo(day int, ids map[string]bool, decided []model.PlanDay) weekInfo {
 	var w weekInfo
 	if len(decided) == 0 {
 		return w
 	}
-	w.Decided = true
 	ds := append([]model.PlanDay(nil), decided...)
 	sort.SliceStable(ds, func(i, j int) bool { return ds[i].DayNumber < ds[j].DayNumber })
 	others := map[string]bool{}
@@ -503,7 +399,7 @@ func (c *Context) inverted(e model.PlanExercise) bool {
 
 // Facts is what internal/validate checks this week's days against, from the same
 // store read as the requests, so the agent and cmd/validate cannot judge a week
-// by two different sets of facts. Rule 4's ceilings are as of the target week:
+// by two different sets of facts. The pain holds' ceilings are as of the target week:
 // for a movement an open issue was observed on, the load last carried before it.
 // `observedOn` and nothing wider -- it is explicitly not a risk list.
 func (c *Context) Facts() validate.Facts {
@@ -723,8 +619,8 @@ func (c *Context) holdKg(id string, rows []store.Digest) float64 {
 }
 
 // MaxSteps is the most rungs a load may climb in one week, on its implement's
-// ladder. It matches rule 1 of RULES_OF_CREATION.md, and the two are meant to be
-// read together: the rules tell the model, this tells the repair loop.
+// ladder. It matches L2 of RULES.md, and the two are meant to be read
+// together: the rules tell the model, this tells the repair loop.
 const MaxSteps = 1
 
 // FirstWeek is whether nothing has been trained before the target week: no

@@ -10,7 +10,7 @@ export LC_ALL=C
 PATH=/usr/bin:/bin
 
 # The names release.sh writes. workouter-install checks the same list.
-files=(REVISION RULES_OF_CREATION.md backup.sh dbmigrate install.sh server token wctl
+files=(REVISION RULES.md backup.sh dbmigrate install.sh server token wctl
   workouter-api.service workouter-backup.service workouter-backup.timer)
 max=$((200 * 1024 * 1024))
 

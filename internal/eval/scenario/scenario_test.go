@@ -18,7 +18,7 @@ import (
 )
 
 // rulesPath is the rules document the agent is given, as the server reads it.
-const rulesPath = "../../../RULES_OF_CREATION.md"
+const rulesPath = "../../../RULES.md"
 
 func readRules(t *testing.T) []byte {
 	t.Helper()
@@ -64,7 +64,7 @@ func seeded(t *testing.T, sc Scenario) *store.DB {
 // run and not a verdict on the day.
 func try(t *testing.T, sc Scenario, db *store.DB, rules []byte, day []Slot) Result {
 	t.Helper()
-	res := Run(context.Background(), sc, db, rules, "v1", Scripted(day), 0)
+	res := Run(context.Background(), sc, db, rules, Scripted(day), 0)
 	if !res.Accepted && len(res.Refused) == 0 {
 		t.Fatalf("%s: stopped with no refusal: %v", sc.ID, res.Err)
 	}
@@ -235,11 +235,15 @@ func TestLoaderBuildsTheWeek(t *testing.T) {
 		id   string
 		want []string
 	}{
-		{"B3", []string{"DAY 4 of week 8: Push, 3 exercises.",
+		{"B3", []string{"Plan day 4 of week 8: Push, 3 exercises.",
 			"Already decided, same day type, day 1: seated_chest_press 3x10-12 40 | face_pull",
-			"LAST WEEK, day 4: incline_chest_press x3, pec_deck_fly x3, overhead_triceps_extension x3; sets carry over with the movement; this day may swap none of them (the week has used both"}},
-		{"B4", []string{"LIGHTER WEEK", "assisted_pullup assist 40→50"}},
-		{"B14", []string{"FIRST WEEK", "assisted_pullup is NEW: a first session starts at 60 assist or more, below 80."}},
+			"Swaps left today: none (the week has used both).",
+			"KEEP: last week's day 4, in its order; sets carry over\n",
+			"\nincline_chest_press | chest | dumbbell (or pin_stack) | x3 | ",
+			"\npec_deck_fly | chest | pin_stack | x3 | ",
+			"\noverhead_triceps_extension | arms | pin_stack (or dumbbell) | x3 | "}},
+		{"B4", []string{"LIGHTER WEEK", "| take assist 50 (a rung below assist 40)\n"}},
+		{"B14", []string{"FIRST WEEK", "assisted_pullup (back; assist_stack; a first session starts at 60 assist or more, below bodyweight 80)"}},
 	} {
 		t.Run(c.id, func(t *testing.T) {
 			sc := byID(t, c.id)
@@ -267,7 +271,7 @@ func TestScriptedWillNotSubmitWhatTheSchemaRefuses(t *testing.T) {
 		{"an implement the day does not offer", []Slot{{Movement: "pec_deck_fly", Reps: "12-15", Kg: 30, On: "plate_loaded"}}, "which is not an implement the day offers"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			res := Run(context.Background(), sc, db, readRules(t), "v1", Scripted(c.day), 0)
+			res := Run(context.Background(), sc, db, readRules(t), Scripted(c.day), 0)
 			if res.Accepted || len(res.Refused) > 0 || res.Err == nil || !strings.Contains(res.Err.Error(), c.want) {
 				t.Errorf("accepted %v, refused %v, err %v; want the scripted model to stop with %q", res.Accepted, res.Refused, res.Err, c.want)
 			}
@@ -369,7 +373,7 @@ func TestStoredNotes(t *testing.T) {
 
 			text, wk := contextOf(t, sc, db, rules)
 			shown := note.Quoted(*row.Note)
-			if !strings.Contains(text, "note: "+shown) {
+			if !strings.Contains(text, " "+shown) {
 				t.Errorf("the first message does not show the note as %s:\n%s", shown, text)
 			}
 			c.check(t, *row.Note, shown, raw)

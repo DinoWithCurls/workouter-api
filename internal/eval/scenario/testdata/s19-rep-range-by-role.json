@@ -1,7 +1,7 @@
 {
   "id": "S19",
   "tags": ["rep-range", "new-movement", "rule-3"],
-  "rule": "Rep range paragraph. Main compound lifts: 8-10 or 8-12. Accessories and isolation: 10-12 or 12-15. Never above 15.",
+  "rule": "R1. Compounds 8-10 or 8-12; accessories and isolation 10-12 or 12-15. Never above 15.",
   "skill": "Has no rep-range-by-role rule; a movement with no history gets a wide range.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "face_pull", "single_arm_row", "hammer_curl"],

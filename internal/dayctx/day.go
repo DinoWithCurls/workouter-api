@@ -17,25 +17,14 @@ import (
 // are not among them: they go in whole, in the system prompt, because a rule the
 // model did not think to fetch fails silently.
 
-// Rules is the rules document as read (RULES_OF_CREATION.md, or RULES_V2.md
-// under prompt v2): the rules alone, which is what the ceilings count.
+// Rules is the rules document as read (RULES.md): the rules alone, which is
+// what the ceiling counts.
 func (c *Context) Rules() string { return c.rules }
 
-// System is the system message. v1: the rules. v2: the rules, a blank line, then
-// the static block, which is the same for every day of the target week.
+// System is the system message: the rules, a blank line, then the static
+// block, which is the same for every day of the target week.
 func (c *Context) System() string {
-	if c.prompt != PromptV2 {
-		return c.rules
-	}
 	return c.rules + "\n\n" + c.StaticBlock()
-}
-
-// Prompt is the prompt version this context renders, "v1" or "v2".
-func (c *Context) Prompt() string {
-	if c.prompt == "" {
-		return PromptV1
-	}
-	return c.prompt
 }
 
 // Days is the training days of the week, 1..N.
@@ -135,49 +124,11 @@ func (c *Context) DayContext(day int, decided []model.PlanDay) (string, error) {
 	if day <= 0 || day >= len(c.split) {
 		return "", fmt.Errorf("day %d is not in the schedule (days 1-%d)", day, len(c.split)-1)
 	}
-	if c.prompt == PromptV2 {
-		f, err := c.dayFacts(day, decided)
-		if err != nil {
-			return "", err
-		}
-		return f.render(), nil
+	f, err := c.dayFacts(day, decided)
+	if err != nil {
+		return "", err
 	}
-	lib, gym, hist, ids := c.filter(DayMuscles[c.split[day]])
-	// An excluded movement is never due back and has no history worth sending.
-	// hist may be c.hist itself, so it is copied, not edited.
-	kept := map[string][]store.Digest{}
-	for id, rows := range hist {
-		if !c.excluded[id] {
-			kept[id] = rows
-		}
-	}
-	hist = kept
-	var b strings.Builder
-	fmt.Fprintf(&b, "DAY %d of week %d: %s, %d exercises%s.\n", day, c.target, c.Label(day), c.Size(day), c.sizeNote(day))
-	if c.FirstWeek() {
-		b.WriteString(firstWeekLine)
-		if slots, ok := firstWeekSlots[c.split[day]]; ok {
-			fmt.Fprintf(&b, "SLOTS: one movement per job, jobs in this order until the day is full: %s. A job gets a second movement only once every job has one.\n", slots)
-		}
-	} else if c.Ease() {
-		b.WriteString(easeLine)
-	}
-	b.WriteString(c.weekState(day, ids, decided))
-	b.WriteString(c.lastWeek(day, decided))
-	b.WriteString(c.dayLimits(day, ids))
-	b.WriteString(c.loadChoices(day, ids, decided))
-	b.WriteString(c.constraintText(ids))
-	b.WriteString(OutForPainText(c.outForPain(hist, ids)))
-	b.WriteString(c.opened(day))
-	never := c.neverTrained(lib)
-	b.WriteString(c.neverUsed(never, decided))
-	b.WriteString(c.muscleSets())
-	for _, s := range []string{c.person, ProjectLibrary(lib, gym, c.excluded, never), Ladders(gym), History(hist, c.lib.ByID(), c.gym.Movements)} {
-		if s = strings.TrimSpace(s); s != "" {
-			b.WriteString("\n" + s + "\n")
-		}
-	}
-	return b.String(), nil
+	return f.render(), nil
 }
 
 // What MovementHistory answers when there is nothing to show; the agent reads
@@ -222,14 +173,10 @@ func (c *Context) MovementHistory(ctx context.Context, id string, weeks int) (st
 	if len(all[id]) == 0 {
 		return id + neverTrained, nil
 	}
-	if c.prompt == PromptV2 {
-		return c.historyV2(id, all[id]), nil
-	}
-	return strings.TrimSpace(History(map[string][]store.Digest{id: all[id]}, c.lib.ByID(), c.gym.Movements)), nil
+	return c.historyLine(id, all[id]), nil
 }
 
-// neverTrained is the candidates with no history at all. The table marks them;
-// there is no list of its own. Facts only: the rules say how many new movements
+// neverTrained is the candidates with no history at all: the day's NEW list. Facts only: the rules say how many new movements
 // a week takes and how a first session is loaded. Encouraging variety here
 // would push the model to build a day of new movements and drop every lift that
 // is progressing. Empty on a first week, where everything is new and marking
@@ -247,38 +194,15 @@ func (c *Context) neverTrained(lib model.Library) map[string]bool {
 	return out
 }
 
-// dayLimits states what the anchor warning and the first-load refusal would
-// otherwise say after a submission, and each refusal costs a whole extra turn.
-// The facts are also in the message as OPENED lines and a NEW marker, but the
-// model does not derive the limit from them, so the limit is stated.
-func (c *Context) dayLimits(day int, ids map[string]bool) string {
-	f := c.Facts()
-	var b strings.Builder
-	if a, ok := validate.OpenWith(day, c.target, f); ok && (ids == nil || ids[a.ID]) {
-		fmt.Fprintf(&b, "Open the day with %s: it has opened every %s day for %d week(s), and an anchor stays three or four weeks.\n", a.ID, c.split[day], a.Weeks)
-	}
-	var cands []string
-	for id := range ids {
-		cands = append(cands, id)
-	}
-	sort.Strings(cands)
-	for _, id := range cands {
-		if v, ok := validate.FirstAssist(id, f); ok {
-			fmt.Fprintf(&b, "%s is NEW: a first session starts at %s assist or more, below %s.\n", id, trimFloat(v), trimFloat(f.BodyweightKg))
-		}
-	}
-	return b.String()
-}
-
-// Hint is what the LOADS line says about one movement: the loads the checks
-// pass without a reason, and whether the line marks the step earned. The line
-// and anything that reads it literally are both built from it, so the two
-// cannot drift apart.
+// Hint is what a movement's allowed-load column says: the loads the checks
+// pass without a reason, and whether the column marks the step earned. The
+// column and anything that reads it literally are both built from it, so the
+// two cannot drift apart.
 type Hint struct {
 	validate.LoadChoice
 	// Ease is a lighter week: no step is offered, and the rung below is the load.
 	Ease bool
-	// Earned marks Up as rule 3's step, met by the movement's rows. It is never
+	// Earned marks Up as the step the movement's rows earned (L1). It is never
 	// set for a step that is only allowed (HoldBack), or on a lighter week.
 	Earned bool
 }
@@ -297,7 +221,7 @@ func (h Hint) Literal() float64 {
 	return h.Last
 }
 
-// Hint is the LOADS entry for a movement. ok is false where the line has none:
+// Hint is the allowed-load hint for a movement. ok is false where there is none:
 // a movement that is excluded, has no comparable history or no load to step
 // from (an unloaded movement progresses by reps), or is blocked.
 func (c *Context) Hint(id string) (Hint, bool) { return c.hint(id, c.Facts()) }
@@ -313,70 +237,7 @@ func (c *Context) hint(id string, f validate.Facts) (Hint, bool) {
 	return Hint{LoadChoice: lc, Ease: f.Ease, Earned: lc.Up > 0 && !f.Ease && !lc.HoldBack && earned(c.hist[id])}, true
 }
 
-// loadChoices states, for each candidate with history, the loads the checks
-// pass without a reason: the last one, and one step on its ladder. Left to read
-// them off the history, the model drops loads with nothing asking for it and
-// picks numbers between rungs, and each refusal costs a repair turn. A load an
-// earlier day fixed is left to that day's limit line.
-func (c *Context) loadChoices(day int, ids map[string]bool, decided []model.PlanDay) string {
-	fixed := map[string]bool{}
-	for _, d := range decided {
-		if d.DayNumber < day {
-			for _, e := range d.Exercises {
-				fixed[e.PatternID] = true
-			}
-		}
-	}
-	f := c.Facts()
-	var cands []string
-	for id := range c.hist {
-		if (ids == nil || ids[id]) && !fixed[id] {
-			cands = append(cands, id)
-		}
-	}
-	sort.Strings(cands)
-	var parts []string
-	for _, id := range cands {
-		h, ok := c.hint(id, f)
-		if !ok {
-			continue
-		}
-		s := id + " "
-		if h.Inverted {
-			s += "assist "
-		}
-		s += trimFloat(h.Last)
-		// A lighter week has no step to offer and no floor to keep: it takes
-		// the rung below.
-		if h.Ease && h.Down > 0 {
-			s += "→" + trimFloat(h.Down)
-		}
-		if h.Up > 0 && !h.Ease {
-			s += " or " + trimFloat(h.Up)
-		}
-		if len(f.MovementImplements[id]) > 1 {
-			s += "@" + h.Implement
-		}
-		if h.HoldBack && !h.Ease {
-			s += " held"
-		} else if h.Earned {
-			s += " earned"
-		}
-		if !h.Floor && !h.Ease {
-			s += " (may go lower)"
-		}
-		parts = append(parts, s)
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	if f.Ease {
-		return "LOADS: last→the rung below. This week take the rung below; where none is shown, hold (more assist is lower): " + strings.Join(parts, ", ") + "\n"
-	}
-	return "LOADS: hold the last load or take the one step after it, both on a rung. earned = rule 3 is met, both clauses already checked: take that step unless difficulty, pain or a note says hold. held = last week was lifted under its plan; the hold allows the week before's load. At a load held or lower, a rep range's top is at least the fewest reps done last time. Lower only where marked (more assist is lower): " + strings.Join(parts, ", ") + "\n"
-}
-
-// earned is rule 3's trigger read off a movement's rows, oldest first: every
+// earned is the step's trigger (L1) read off a movement's rows, oldest first: every
 // set of the latest row reached the top of its prescribed range, or some did
 // and every set of the row before did, that row at the same load on the same
 // implement as the latest. It states the arithmetic only; whether the load
@@ -432,53 +293,6 @@ func atTop(g store.Digest) (all, some bool) {
 		}
 	}
 	return all, some
-}
-
-// neverUsed is how many never-trained movements the week's decided days already
-// use, the count the rules' limit on new movements is read against. "" when
-// nothing in the day's table is new (always so on a first week).
-func (c *Context) neverUsed(never map[string]bool, decided []model.PlanDay) string {
-	if len(never) == 0 {
-		return ""
-	}
-	used := map[string]bool{}
-	for _, d := range decided {
-		for _, e := range d.Exercises {
-			if len(c.hist[e.PatternID]) == 0 {
-				used[e.PatternID] = true
-			}
-		}
-	}
-	if left := validate.MaxNewPerWeek - len(used); left > 0 {
-		return fmt.Sprintf("NEW movements: this day may use at most %d (the week has used %d of %d)\n", left, len(used), validate.MaxNewPerWeek)
-	}
-	return fmt.Sprintf("NEW movements: none on this day; the week has used all %d. Every movement must have history\n", validate.MaxNewPerWeek)
-}
-
-// muscleSets is the whole body's working sets per muscle group over the two
-// weeks before the target, so a day can see what the week has been starving.
-func (c *Context) muscleSets() string {
-	if c.target <= 1 {
-		return ""
-	}
-	byID := c.lib.ByID()
-	sets := map[string]int{}
-	for id, rows := range c.hist {
-		for _, r := range rows {
-			if r.Week >= c.target-2 && r.Week < c.target {
-				n := r.Exposures
-				if n < 1 {
-					n = 1
-				}
-				sets[byID[id].Muscle] += len(r.Reps) * n
-			}
-		}
-	}
-	var parts []string
-	for _, m := range []string{"chest", "shoulders", "back", "arms", "forearms", "legs", "core", "cardio"} {
-		parts = append(parts, fmt.Sprintf("%s %d", m, sets[m]))
-	}
-	return fmt.Sprintf("SETS PER MUSCLE, weeks %d-%d (a record, not a quota to divide): %s\n", c.target-2, c.target-1, strings.Join(parts, ", "))
 }
 
 // MaxSwapsPerWeek is the rules' allowance for swapping carried-over movements
@@ -542,50 +356,6 @@ func setsOf(p model.Plan, day int, id string) int {
 		}
 	}
 	return 0
-}
-
-// lastWeek is the LAST WEEK line, for the rule that the week carries over: the
-// movements of lastWeekIDs with their carriedSets (a lighter week of its own
-// sets none), the excluded ones apart, and how many swaps the week's decided
-// days have already spent. Loads and reps are in the history lines, and every
-// token here is paid on every turn.
-// "" for week 1, or when that week has no plan or no such day.
-func (c *Context) lastWeek(day int, decided []model.PlanDay) string {
-	var carried, gone []string
-	sets := c.carriedSets(day)
-	withSets := false
-	for _, e := range c.lastWeekExercises(day) {
-		n, ok := sets[e.PatternID]
-		switch {
-		case c.excluded[e.PatternID]:
-			gone = append(gone, e.PatternID)
-		case c.Ease() || !ok:
-			carried = append(carried, e.PatternID)
-		default:
-			carried = append(carried, fmt.Sprintf("%s x%d", e.PatternID, n))
-			withSets = true
-		}
-	}
-	if carried == nil && gone == nil {
-		return ""
-	}
-	s := fmt.Sprintf("LAST WEEK, day %d: %s", day, strings.Join(carried, ", "))
-	if withSets {
-		s += "; sets carry over with the movement"
-	}
-	if len(gone) > 0 {
-		s += "; excluded now, drop them (not a swap): " + strings.Join(gone, ", ")
-	}
-	if free := c.freeDrops(day, c.forcedOut()); free > 0 {
-		s += fmt.Sprintf("; if this day goes down to its budget of %d, %d of them may go without counting", c.budget[day], free)
-	}
-	n := c.swapsMade(day, decided)
-	if k := MaxSwapsPerWeek - n; k > 0 {
-		s += fmt.Sprintf("; this day may swap at most %d of them (the week has used %d of %d; pain or a hold does not count)", k, n, MaxSwapsPerWeek)
-	} else {
-		s += "; this day may swap none of them (the week has used both; pain or a hold does not count)"
-	}
-	return s + "\n"
 }
 
 // swapsMade is how many of last week's movements the decided days (any day but
@@ -659,7 +429,7 @@ func (c *Context) Keep(day int) (ids []string, free int) {
 // pain, or blocked by an open issue or hold for the target week, and other than
 // the drops a smaller day forces (freeDrops). dropped is the ones the day
 // numbered day dropped, in last week's plan order, when it dropped more than it
-// was free to. This is the one counting rule: the LAST WEEK line states it and
+// was free to. This is the one counting rule: the swaps line states it and
 // the submit gate enforces it.
 func (c *Context) Swaps(day int, days []model.PlanDay) (total int, dropped []string) {
 	forced := c.forcedOut()
@@ -684,32 +454,6 @@ func (c *Context) Swaps(day int, days []model.PlanDay) (total int, dropped []str
 		}
 	}
 	return total, dropped
-}
-
-// opened is which movement opened this day type in each of the last three
-// weeks: the anchor the rules say stays for three or four weeks. The history
-// lines cannot show it; they merge a week's days and say nothing of order.
-func (c *Context) opened(day int) string {
-	var parts []string
-	for w := c.target - 3; w < c.target; w++ {
-		p, ok := c.plans[w]
-		if !ok {
-			continue
-		}
-		var first []string
-		for _, d := range p.Days {
-			if d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] && len(d.Exercises) > 0 {
-				first = append(first, fmt.Sprintf("d%d %s", d.DayNumber, d.Exercises[0].PatternID))
-			}
-		}
-		if len(first) > 0 {
-			parts = append(parts, fmt.Sprintf("w%d %s", w, strings.Join(first, ", ")))
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("OPENED %s DAYS: %s\n", strings.ToUpper(c.split[day]), strings.Join(parts, "; "))
 }
 
 // anchors is, for each day of the target week, the movement that opened every

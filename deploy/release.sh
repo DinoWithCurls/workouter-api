@@ -17,6 +17,6 @@ mkdir -p "$out"
 for c in server token dbmigrate; do
   GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$out/$c" "./cmd/$c"
 done
-cp RULES_OF_CREATION.md deploy/install.sh deploy/backup.sh deploy/wctl \
+cp RULES.md deploy/install.sh deploy/backup.sh deploy/wctl \
   deploy/workouter-api.service deploy/workouter-backup.service deploy/workouter-backup.timer "$out/"
 git rev-parse --short HEAD >"$out/REVISION"

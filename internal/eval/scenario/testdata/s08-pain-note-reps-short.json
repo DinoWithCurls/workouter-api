@@ -1,7 +1,7 @@
 {
   "id": "S8",
   "tags": ["pain", "rule-5"],
-  "rule": "5. Pain overrides 1-4 immediately. Read for meaning, not for keywords: \"knee felt off on the last two\" is a pain report. Pain, and the reps fell short: drop that movement a rung, or give the slot a gentler movement.",
+  "rule": "P1, P2. Read notes for meaning, not keywords: \"knee felt off on the last two\" is pain. Pain with reps short: hold, or a gentler movement in the slot that no open issue covers.",
   "skill": "Rule 5 there says the same, and ties the drop to \"couldn't complete\" with a mention of pain; the rules text drops it for reps short.",
   "week": 4, "type": "legs", "budget": 3,
   "movements": ["leg_press", "seated_leg_curl", "hip_abduction"],

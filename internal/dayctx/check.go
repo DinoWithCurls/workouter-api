@@ -12,29 +12,27 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// CheckV2 is the nothing-dropped assertions for one v2 day: it builds the day,
-// renders it, and checks both against what v1 and the store's own functions
-// say of the same facts, which work them out separately from the v2 builder.
-// It returns one line per miss, none when nothing is dropped. The tests run it
-// on fixtures; `cmd/agent -dry -prompt v2 -check` runs it on the store's weeks.
+// Check is the nothing-dropped assertions for one day: it builds the day,
+// renders it, and checks both against what the store's own functions say of
+// the same facts, which work them out separately from the day's builder. It
+// returns one line per miss, none when nothing is dropped. The tests run it on
+// fixtures; `cmd/agent -dry -check` runs it on the store's weeks.
 //
 // What it compares:
 //
 //	every candidate is on exactly one list, in the facts and in the text;
 //	every session of its history is on its line, field by field;
-//	its allowed load is what v1's LOADS line says (Last, Up, Down, "or lower",
+//	its allowed load is what its hint says (Last, Up, Down, "or lower",
 //	earned, held), or the limit an earlier day fixed;
 //	its tags are the constraints and pins that apply to it;
 //	its carried sets, last range and implements are on its line;
 //	each movement parked for pain is out at away 1+ and tagged at away 0;
-//	the header facts are v1's: swaps, free drops, new movements, the opener,
-//	the first assist, the same-type days and the other days' movements.
-func (c *Context) CheckV2(day int, decided []model.PlanDay) []string {
+//	the header facts: swaps, free drops, new movements, the opener, the first
+//	assist, the same-type days, the first week's or lighter week's line and the
+//	excluded movements.
+func (c *Context) Check(day int, decided []model.PlanDay) []string {
 	var out []string
 	miss := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
-	if c.prompt != PromptV2 {
-		return []string{"CheckV2 needs a context loaded with prompt v2"}
-	}
 	f, err := c.dayFacts(day, decided)
 	if err != nil {
 		return []string{err.Error()}
@@ -49,17 +47,11 @@ func (c *Context) CheckV2(day int, decided []model.PlanDay) []string {
 	return append(out, c.checkFacts(day, decided, f, text)...)
 }
 
-// checkFacts is CheckV2 on a given set of facts and the text said to render
+// checkFacts is Check on a given set of facts and the text said to render
 // them, which is how the tests hand it a day with something taken out.
 func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text string) []string {
 	var out []string
 	miss := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
-	v1c := *c
-	v1c.prompt = PromptV1
-	v1, err := v1c.DayContext(day, decided)
-	if err != nil {
-		return []string{err.Error()}
-	}
 
 	// Where each movement is, in the facts and in the text.
 	cands, _ := c.Candidates(day)
@@ -115,16 +107,7 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 	for _, p := range OutForPain(c.hist, c.plans, c.target) {
 		parked[p.MovementID] = p
 	}
-	loads := parseLoads(v1)
 	sets := c.carriedSets(day)
-	earlier := map[string]bool{}
-	for _, d := range decided {
-		if d.DayNumber < day {
-			for _, e := range d.Exercises {
-				earlier[e.PatternID] = true
-			}
-		}
-	}
 	for _, id := range cands {
 		if c.excluded[id] {
 			continue
@@ -152,6 +135,15 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 			if v, ok := validate.FirstAssist(id, facts); ok {
 				if !strings.Contains(text, fmt.Sprintf("a first session starts at %s assist or more, below bodyweight %s", trimFloat(v), trimFloat(facts.BodyweightKg))) {
 					miss("%s: the first assist (%s) is not stated", id, trimFloat(v))
+				}
+			}
+			if fx := fixedFor(c, day, decided, id); fx != nil {
+				w := "at most "
+				if fx.Inverted {
+					w = "assist at least "
+				}
+				if want := fmt.Sprintf("%s%s, set by day %d", w, trimFloat(fx.Kg), fx.Day); !strings.Contains(newEntry(text, id), want) {
+					miss("%s: the load fixed by day %d (%s) is not on its NEW entry", id, fx.Day, want)
 				}
 			}
 			continue
@@ -251,7 +243,7 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 		if _, ok := parked[id]; !ok && strings.Contains(loadCol, painHoldTag) {
 			miss("%s: says pain last session with none parked", id)
 		}
-		// The allowed load, against what v1 says of the same movement.
+		// The allowed load, against the fixed limit or the hint.
 		fixed := fixedFor(c, day, decided, id)
 		if fixed != nil {
 			w := "at most " + trimFloat(fixed.Kg)
@@ -261,22 +253,12 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 			if !strings.HasPrefix(loadCol, w+" (") || !strings.Contains(loadCol, "set by day "+strconv.Itoa(fixed.Day)) {
 				miss("%s: the load fixed by day %d (%s) is not %q", id, fixed.Day, w, loadCol)
 			}
-			if !strings.Contains(v1, id+" "+w) {
-				miss("%s: v1 does not state the fixed limit %q", id, w)
-			}
 		} else if h, ok := c.hint(id, facts); ok {
 			if !strings.HasPrefix(cols[2], h.Implement) {
 				miss("%s: the implement column %q does not lead with %s", id, cols[2], h.Implement)
 			}
 			for _, m := range hintMisses(h, loadCol) {
 				miss("%s: %s (load %q)", id, m, loadCol)
-			}
-			if e, ok := loads[id]; ok {
-				for _, m := range e.misses(h, len(c.gym.Movements[id]) > 1) {
-					miss("%s: v1's LOADS line says otherwise: %s", id, m)
-				}
-			} else if !earlier[id] {
-				miss("%s: v2 has a load and v1's LOADS line has none", id)
 			}
 		} else {
 			_, first := validate.FirstAssist(id, facts)
@@ -287,9 +269,6 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 				}
 			case !strings.HasPrefix(loadCol, "-") && !strings.HasPrefix(loadCol, "assist at least"):
 				miss("%s: no hint, and the load column says %q", id, loadCol)
-			}
-			if _, ok := loads[id]; ok {
-				miss("%s: v1's LOADS line has a load and v2 has none", id)
 			}
 		}
 		// The light option: on the listed movements' second day, one rung under the
@@ -322,79 +301,79 @@ func (c *Context) checkFacts(day int, decided []model.PlanDay, f DayFacts, text 
 		}
 	}
 
-	// Header facts, against v1's words for the same.
-	if f.HasLast {
-		k := MaxSwapsPerWeek - c.swapsMade(day, decided)
-		if k > 0 {
-			if !strings.Contains(v1, fmt.Sprintf("may swap at most %d of them (the week has used %d of %d", k, MaxSwapsPerWeek-k, MaxSwapsPerWeek)) ||
-				!strings.Contains(text, fmt.Sprintf("Swaps left today: %d (the week has used %d of %d)", k, MaxSwapsPerWeek-k, MaxSwapsPerWeek)) {
-				miss("swaps left %d is not said the same in v1 and v2", k)
+	// Header facts, against the functions that count them.
+	if len(c.lastWeekExercises(day)) > 0 {
+		if k := MaxSwapsPerWeek - c.swapsMade(day, decided); k > 0 {
+			if !strings.Contains(text, fmt.Sprintf("Swaps left today: %d (the week has used %d of %d)", k, MaxSwapsPerWeek-k, MaxSwapsPerWeek)) {
+				miss("swaps left %d is not said", k)
 			}
-		} else if !strings.Contains(v1, "may swap none of them") || !strings.Contains(text, "Swaps left today: none") {
-			miss("swaps left none is not said the same in v1 and v2")
+		} else if !strings.Contains(text, "Swaps left today: none") {
+			miss("swaps left none is not said")
 		}
 		if free := c.freeDrops(day, c.forcedOut()); free > 0 {
-			if !strings.Contains(v1, fmt.Sprintf("if this day goes down to its budget of %d, %d of them may go without counting", c.budget[day], free)) ||
-				!strings.Contains(text, fmt.Sprintf("%d of KEEP may go without counting if the day goes down to its budget of %d.", free, c.budget[day])) {
-				miss("free drops %d is not said the same in v1 and v2", free)
+			if !strings.Contains(text, fmt.Sprintf("%d of KEEP may go without counting if the day goes down to its budget of %d.", free, c.budget[day])) {
+				miss("free drops %d is not said", free)
 			}
-		} else if strings.Contains(text, "may go without counting") || strings.Contains(v1, "may go without counting") {
+		} else if strings.Contains(text, "may go without counting") {
 			miss("free drops are stated and there are none")
 		}
 	} else if strings.Contains(text, "Swaps left") {
 		miss("swaps are stated and last week has no plan for day %d", day)
 	}
-	switch {
-	case strings.Contains(v1, "NEW movements: none on this day"):
-		if !strings.Contains(text, "New movements: none today") {
-			miss("v1 says no new movement today and v2 does not")
+	lib, _, _, ids := c.filter(DayMuscles[c.split[day]])
+	if len(c.neverTrained(lib)) > 0 {
+		used := map[string]bool{}
+		for _, d := range decided {
+			for _, e := range d.Exercises {
+				if len(c.hist[e.PatternID]) == 0 {
+					used[e.PatternID] = true
+				}
+			}
 		}
-	case strings.Contains(v1, "NEW movements: this day may use at most"):
-		m := regexp.MustCompile(`at most (\d+) \(the week has used (\d+) of (\d+)\)`).FindStringSubmatch(v1)
-		if m == nil || !strings.Contains(text, fmt.Sprintf("New movements: at most %s today (the week has used %s of %s).", m[1], m[2], m[3])) {
-			miss("the new-movement count is not said the same in v1 and v2")
+		if left := validate.MaxNewPerWeek - len(used); left > 0 {
+			if !strings.Contains(text, fmt.Sprintf("New movements: at most %d today (the week has used %d of %d).", left, len(used), validate.MaxNewPerWeek)) {
+				miss("the new-movement count %d is not said", left)
+			}
+		} else if !strings.Contains(text, "New movements: none today") {
+			miss("no new movement today is not said")
 		}
-	default:
-		if strings.Contains(text, "New movements:") {
-			miss("v2 states a new-movement count and v1 has none")
-		}
+	} else if strings.Contains(text, "New movements:") {
+		miss("a new-movement count is stated and nothing is new")
 	}
-	if m := regexp.MustCompile(`Open the day with (\S+): it has opened every (\S+) day for (\d+) week`).FindStringSubmatch(v1); m != nil {
-		n, _ := strconv.Atoi(m[3])
-		if !strings.Contains(text, fmt.Sprintf("Open with %s (M2: it has opened every %s day for %s", m[1], m[2], plural(n, "week"))) {
-			miss("the opener %s is not said in v2", m[1])
+	if a, ok := validate.OpenWith(day, c.target, facts); ok && (ids == nil || ids[a.ID]) {
+		if !strings.Contains(text, fmt.Sprintf("Open with %s (M2: it has opened every %s day for %s", a.ID, c.split[day], plural(a.Weeks, "week"))) {
+			miss("the opener %s is not said", a.ID)
 		}
 	} else if strings.Contains(text, "Open with") {
-		miss("v2 names an opener and v1 does not")
+		miss("an opener is named and there is none")
 	}
-	for _, l := range strings.Split(v1, "\n") {
-		switch {
-		case strings.Contains(l, ", same day type, day "), strings.HasPrefix(l, "Other days this week use: "):
-			if !strings.Contains(text, l+"\n") {
-				miss("v1's line is not in v2: %q", l)
-			}
-		case strings.HasPrefix(l, "FIRST WEEK:"), strings.HasPrefix(l, "SLOTS:"), strings.HasPrefix(l, "LIGHTER WEEK"):
-			if !strings.Contains(text, l+"\n") {
-				miss("v1's line is not in v2: %q", l)
-			}
-		case strings.HasPrefix(l, "Loads fixed by earlier days"):
-			for _, e := range strings.Split(l[strings.LastIndex(l, ": ")+2:], ", ") {
-				id, rest, _ := strings.Cut(e, " ")
-				if !strings.Contains(lines[id]+newEntry(text, id), rest) {
-					miss("v1's fixed load %q is not on %s's line", e, id)
-				}
-			}
-		case strings.HasPrefix(l, "LAST WEEK, day"):
-			if i := strings.Index(l, "excluded now, drop them (not a swap): "); i >= 0 {
-				rest := l[i+len("excluded now, drop them (not a swap): "):]
-				if j := strings.Index(rest, ";"); j >= 0 {
-					rest = rest[:j]
-				}
-				if !strings.Contains(text, "EXCLUDED now (drop; not a swap): "+rest+"\n") {
-					miss("v1's excluded %q are not in v2's EXCLUDED list", rest)
-				}
-			}
+	for _, d := range decided {
+		if d.DayNumber != day && d.DayNumber > 0 && d.DayNumber < len(c.split) && c.split[d.DayNumber] == c.split[day] &&
+			!strings.Contains(text, fmt.Sprintf(", same day type, day %d: ", d.DayNumber)) {
+			miss("day %d, of the same type, is not in WEEK SO FAR", d.DayNumber)
 		}
+	}
+	switch {
+	case c.FirstWeek():
+		if !strings.Contains(text, firstWeekLine) {
+			miss("the first week's line is not said")
+		}
+		if slots, ok := firstWeekSlots[c.split[day]]; ok && !strings.Contains(text, "SLOTS: one movement per job, jobs in this order until the day is full: "+slots+".") {
+			miss("the first week's slots are not said")
+		}
+	case c.Ease():
+		if !strings.Contains(text, easeLine) {
+			miss("the lighter week's line is not said")
+		}
+	}
+	var gone []string
+	for _, e := range c.lastWeekExercises(day) {
+		if c.excluded[e.PatternID] {
+			gone = append(gone, e.PatternID)
+		}
+	}
+	if len(gone) > 0 && !strings.Contains(text, "EXCLUDED now (drop; not a swap): "+strings.Join(gone, ", ")+"\n") {
+		miss("the excluded %v are not in the EXCLUDED list", gone)
 	}
 	if (len(f.Same) > 0) != strings.Contains(text, "never copies it (M3)") {
 		miss("the variation line (M3) and the same-type days disagree")
@@ -496,81 +475,6 @@ func sessionMisses(id string, g store.Digest, s string, impls []string) []string
 	return out
 }
 
-// loadEntry is one movement's entry on v1's LOADS line.
-type loadEntry struct {
-	assist, hasDown, hasUp, lower bool
-	last, down, up                float64
-	impl, tag                     string
-}
-
-var loadRe = regexp.MustCompile(`^(\S+) (assist )?([0-9.]+)(?:→([0-9.]+))?(?: or ([0-9.]+))?(?:@(\S+))?(?: (held|earned))?( \(may go lower\))?$`)
-
-// parseLoads reads v1's LOADS line back into its entries.
-func parseLoads(v1 string) map[string]loadEntry {
-	out := map[string]loadEntry{}
-	for _, l := range strings.Split(v1, "\n") {
-		if !strings.HasPrefix(l, "LOADS: ") {
-			continue
-		}
-		i := strings.Index(l, "(more assist is lower): ")
-		if i < 0 {
-			continue
-		}
-		for _, e := range strings.Split(l[i+len("(more assist is lower): "):], ", ") {
-			m := loadRe.FindStringSubmatch(e)
-			if m == nil {
-				continue
-			}
-			le := loadEntry{assist: m[2] != "", impl: m[6], tag: m[7], lower: m[8] != ""}
-			le.last, _ = strconv.ParseFloat(m[3], 64)
-			if m[4] != "" {
-				le.hasDown = true
-				le.down, _ = strconv.ParseFloat(m[4], 64)
-			}
-			if m[5] != "" {
-				le.hasUp = true
-				le.up, _ = strconv.ParseFloat(m[5], 64)
-			}
-			out[m[1]] = le
-		}
-	}
-	return out
-}
-
-// misses is how a hint differs from what v1's LOADS line says of it.
-func (e loadEntry) misses(h Hint, multi bool) []string {
-	var out []string
-	if e.assist != h.Inverted {
-		out = append(out, "assist differs")
-	}
-	if e.last != h.Last {
-		out = append(out, fmt.Sprintf("last %v, hint %v", e.last, h.Last))
-	}
-	if wantDown := h.Ease && h.Down > 0; e.hasDown != wantDown || (wantDown && e.down != h.Down) {
-		out = append(out, fmt.Sprintf("down %v/%v, hint %v", e.hasDown, e.down, h.Down))
-	}
-	if wantUp := h.Up > 0 && !h.Ease; e.hasUp != wantUp || (wantUp && e.up != h.Up) {
-		out = append(out, fmt.Sprintf("up %v/%v, hint %v", e.hasUp, e.up, h.Up))
-	}
-	if multi && e.impl != h.Implement {
-		out = append(out, fmt.Sprintf("implement %q, hint %q", e.impl, h.Implement))
-	}
-	wantTag := ""
-	switch {
-	case h.HoldBack && !h.Ease:
-		wantTag = "held"
-	case h.Earned:
-		wantTag = "earned"
-	}
-	if e.tag != wantTag {
-		out = append(out, fmt.Sprintf("tag %q, hint %q", e.tag, wantTag))
-	}
-	if e.lower != (!h.Floor && !h.Ease) {
-		out = append(out, "may-go-lower differs")
-	}
-	return out
-}
-
 // hintMisses is what the allowed-load column lacks of the hint, said from the
 // hint's own fields and not from the renderer.
 func hintMisses(h Hint, col string) []string {
@@ -659,9 +563,9 @@ func (c *Context) expectedTags(id string, f validate.Facts) []string {
 	return out
 }
 
-// RuleTextWarnings is any "rule N" in the person block, which is the person's
-// data and is not edited by the code: it names a rule of the v1 document that v2
-// numbers differently.
+// RuleTextWarnings is any "rule N" in the static block, which is the person's
+// data and is not edited by the code: the rules document names its rules by
+// letter and number (L1, P4), so a "rule N" names none of them.
 func (c *Context) RuleTextWarnings() []string {
 	re := regexp.MustCompile(`(?i)rule [0-9]`)
 	var out []string

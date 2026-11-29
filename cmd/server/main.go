@@ -42,7 +42,7 @@ import (
 func main() {
 	var (
 		addr   = flag.String("addr", "127.0.0.1:8080", "listen address")
-		rules  = flag.String("rules", "RULES_OF_CREATION.md", "the rules document, the agent's system prompt")
+		rules  = flag.String("rules", "RULES.md", "the rules document, the agent's system prompt")
 		effort = flag.String("effort", "low", "reasoning_effort")
 		maxOut = flag.Int("max-out", 2500, "max_completion_tokens per turn")
 		jobCap = flag.Int("job-cap", 60000, "most one generation job may spend, in tokens")

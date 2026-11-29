@@ -150,7 +150,7 @@ func TestWeekSoFarHeaviestLoadAndReps(t *testing.T) {
 	}
 }
 
-func TestWeekStateReadsTrainedDaysFromTheLog(t *testing.T) {
+func TestWeekSoFarReadsTrainedDaysFromTheLog(t *testing.T) {
 	c := doneFixture()
 	plan := []model.PlanDay{
 		planDay(1, model.PlanExercise{PatternID: "seated_chest_press", TargetSets: 3, TargetReps: "10", TargetWeightKg: wt(60), Implement: "pin_stack"},
@@ -163,33 +163,43 @@ func TestWeekStateReadsTrainedDaysFromTheLog(t *testing.T) {
 			model.LogExercise{PatternID: "dumbbell_fly", Outcome: "skipped"}),
 		logDay(2, model.LogExercise{PatternID: "lat_pulldown", Outcome: "skipped"}),
 	}}
-	s := c.weekState(4, nil, c.WeekSoFar(plan, log))
+	s, err := c.DayContext(4, c.WeekSoFar(plan, log))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
 		"Trained, same day type, day 1: seated_chest_press 1x10 55@pin_stack\n",
-		"Loads fixed by earlier days (a load does not rise inside a week): seated_chest_press at most 55, lat_pulldown at most 50\n",
 		"Other days this week use: lat_pulldown\n",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("want %q in:\n%s", want, s)
 		}
 	}
+	if col := lineOf(t, s, "seated_chest_press"); !strings.HasPrefix(col, "at most 55 (set by day 1") {
+		t.Errorf("seated_chest_press's load %q, want at most the 55 trained", col)
+	}
 	// The skipped fly was planned at 10 and is not a limit; nor is the planned 60. Day 2 was not trained, so its plan day stands.
-	for _, bad := range []string{"dumbbell_fly", "at most 60", "at most 10", "Already decided"} {
+	for _, bad := range []string{"dumbbell_fly 3x10", "at most 60", "at most 10", "Already decided"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("want no %q in:\n%s", bad, s)
 		}
 	}
 }
 
-func TestWeekStateWordsPlannedAndCardioDays(t *testing.T) {
+func TestWeekSoFarWordsPlannedAndCardioDays(t *testing.T) {
 	c := doneFixture()
 	plan := []model.PlanDay{planDay(1, model.PlanExercise{PatternID: "dumbbell_fly", TargetSets: 3, TargetReps: "10"})}
-	s := c.weekState(4, nil, c.WeekSoFar(plan, nil))
+	s, err := c.DayContext(4, c.WeekSoFar(plan, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if want := "Already decided, same day type, day 1: dumbbell_fly 3x10\n"; !strings.Contains(s, want) {
 		t.Errorf("planned day: want %q in:\n%s", want, s)
 	}
 	log := &model.Log{Days: []model.LogDay{logDay(1, model.LogExercise{PatternID: "treadmill", CompletedWithoutSets: true})}}
-	s = c.weekState(4, nil, c.WeekSoFar(nil, log))
+	if s, err = c.DayContext(4, c.WeekSoFar(nil, log)); err != nil {
+		t.Fatal(err)
+	}
 	if want := "Trained, same day type, day 1: treadmill\n"; !strings.Contains(s, want) {
 		t.Errorf("cardio day: want %q in:\n%s", want, s)
 	}

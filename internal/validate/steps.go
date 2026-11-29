@@ -12,7 +12,7 @@ import (
 // a percentage: pin stacks move only in 5kg, dumbbells in 2.5 with one odd 3,
 // plate-loaded and Smith in 5kg total. A percentage cap would refuse the
 // smallest possible step on every load under 50kg. Whether the step is EARNED
-// (reps at the top of the range, rule 3) is the model's judgement and not
+// (reps at the top of the range, L1) is the model's judgement and not
 // checked here.
 //
 // On an assist stack the ladder is read backwards: a smaller number is the

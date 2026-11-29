@@ -1,7 +1,7 @@
 {
   "id": "B10",
   "tags": ["bad-case", "difficulty", "rule-3"],
-  "rule": "3. Reps are the primary evidence and the trigger is the TOP of the range. Difficulty is self-reported: let it sharpen the step (`easy` at the top, take the rung), never let it decide one. \"Easy\" with the reps short of the range is not the top.",
+  "rule": "L1, L3. Code judged earned from the reps, and the trigger is the TOP of the range. Difficulty may hold an earned step, never earn one: \"easy\" with the reps short of the range is not the top.",
   "skill": "Rule 3 there: the same.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

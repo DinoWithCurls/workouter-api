@@ -10,7 +10,7 @@ import (
 // heldNotDropped catches a hold carried out by deletion.
 //
 // "Do not increase pressing" is not "stop pressing". A held movement that
-// vanishes from the week is rule 1's downward ratchet, arriving through a
+// vanishes from the week is the downward ratchet, arriving through a
 // caution.
 //
 // A warning, not an error, and only at week level. Which movement covers a

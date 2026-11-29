@@ -1,7 +1,7 @@
 {
   "id": "S23",
   "tags": ["movement-choice", "swaps", "rule-4"],
-  "rule": "Week carries over, one or two swaps. A swap goes where the log asks for one: a movement that fell off two weeks running, not one that is progressing.",
+  "rule": "M1. Swap only as many as the day says are left, preferring one not done in 2-3 weeks. A swap goes where the log asks for one: a movement that fell off two weeks running, not one that is progressing.",
   "skill": "Anchors hold and rotation varies; silent on where a swap is spent. Graded: the movements that are progressing stay.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl", "single_arm_row", "face_pull"],

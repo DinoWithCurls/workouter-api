@@ -28,7 +28,7 @@ func gateSays(c *Context, id, impl string, kg float64) []validate.Finding {
 // a reduction wherever it can (one ladder, or the same implement recorded).
 func TestTheGateAndTheReturnLoad(t *testing.T) {
 	neverPainFree := func(edit func(c *Context)) *Context {
-		c := v2Week()
+		c := fullWeek()
 		c.hist["preacher_curl"][0].CarriedLoadKg = flt(15) // ez_bar's lightest rung is 10
 		if edit != nil {
 			edit(c)
@@ -42,8 +42,8 @@ func TestTheGateAndTheReturnLoad(t *testing.T) {
 		kg       float64
 		refused  bool
 	}{
-		{"pain-free load below the last", v2Week(), "lying_triceps_extension", "dumbbell", 7.5, false},
-		{"a lighter load still, several implements and none recorded", v2Week(), "lying_triceps_extension", "dumbbell", 5, false},
+		{"pain-free load below the last", fullWeek(), "lying_triceps_extension", "dumbbell", 7.5, false},
+		{"a lighter load still, several implements and none recorded", fullWeek(), "lying_triceps_extension", "dumbbell", 5, false},
 		{"lightest rung, several implements, none recorded", neverPainFree(nil), "preacher_curl", "ez_bar", 10, false},
 		{"lightest rung, the same implement recorded", neverPainFree(func(c *Context) { c.hist["preacher_curl"][0].Implement = str("ez_bar") }), "preacher_curl", "ez_bar", 10, true},
 		{"lightest rung, one ladder", neverPainFree(func(c *Context) { c.gym.Movements["preacher_curl"] = []string{"ez_bar"} }), "preacher_curl", "ez_bar", 10, true},
@@ -58,7 +58,7 @@ func TestTheGateAndTheReturnLoad(t *testing.T) {
 				t.Errorf("refused by %q, want reduction", errs[0].Check)
 			}
 			// And the line says what the gate says.
-			v := asV2(t, k.c)
+			v := profiled(t, k.c)
 			f, err := v.dayFacts(1, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -71,7 +71,7 @@ func TestTheGateAndTheReturnLoad(t *testing.T) {
 					t.Errorf("%s: the line names a return (%v), the gate refuses it (%v)", k.id, got, k.refused)
 				}
 			}
-			for _, m := range v.CheckV2(1, nil) {
+			for _, m := range v.Check(1, nil) {
 				t.Error(m)
 			}
 		})
@@ -80,7 +80,7 @@ func TestTheGateAndTheReturnLoad(t *testing.T) {
 
 func TestOutForPainLinesNameTheReturn(t *testing.T) {
 	text := func(c *Context) string {
-		s, err := asV2(t, c).DayContext(1, nil)
+		s, err := profiled(t, c).DayContext(1, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,17 +101,17 @@ func TestOutForPainLinesNameTheReturn(t *testing.T) {
 			c.plans[w] = p
 		}
 	}
-	c := v2Week()
+	c := fullWeek()
 	assist(c)
 	if s := text(c); !strings.Contains(s, "| return at assist 45 (P4); ") {
 		t.Errorf("an assist stack's return is not in assist numbers:\n%s", s)
 	}
-	for _, m := range asV2(t, c).CheckV2(1, nil) {
+	for _, m := range profiled(t, c).Check(1, nil) {
 		t.Error(m)
 	}
 	// Never without pain on an assist stack: the lightest load is the most assist,
 	// and the gate refuses it (a reduction), so the line names no return.
-	c = v2Week()
+	c = fullWeek()
 	assist(c)
 	c.hist["assisted_dip"] = c.hist["assisted_dip"][1:]
 	if s := text(c); strings.Contains(s, "assisted_dip | arms | assist_stack | 8-10 | w4d4 37.5 8/6") && strings.Contains(strings.Split(strings.Split(s, "assisted_dip | arms")[1], "\n")[0], "return at") {
@@ -121,16 +121,16 @@ func TestOutForPainLinesNameTheReturn(t *testing.T) {
 		t.Errorf("the gate takes the lightest assist rung back after pain; the line leaves it out")
 	}
 	// A movement not out has no return.
-	if s := text(v2Week()); strings.Contains(strings.Split(strings.Split(s, "hammer_curl | arms")[1], "\n")[0], "return at") {
+	if s := text(fullWeek()); strings.Contains(strings.Split(strings.Split(s, "hammer_curl | arms")[1], "\n")[0], "return at") {
 		t.Errorf("a movement with pain last session (not out) names a return:\n%s", s)
 	}
 }
 
 // With no load to step from the line still says where the movement returns.
 func TestReturnWithNoHint(t *testing.T) {
-	c := v2Week()
+	c := fullWeek()
 	c.hist["lying_triceps_extension"][1].ImplementOutgrown = true
-	s, err := asV2(t, c).DayContext(1, nil)
+	s, err := profiled(t, c).DayContext(1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

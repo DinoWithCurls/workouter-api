@@ -10,7 +10,7 @@ WorkingDirectory=/opt/workouter-api
 EnvironmentFile=/etc/workouter-api.env
 # Loopback only: Tailscale Funnel on this machine is the one way in, and it
 # forwards the caller's address in X-Forwarded-For.
-ExecStart=/opt/workouter-api/server -addr 127.0.0.1:8080 -trust-forwarded -rules /opt/workouter-api/RULES_OF_CREATION.md
+ExecStart=/opt/workouter-api/server -addr 127.0.0.1:8080 -trust-forwarded -rules /opt/workouter-api/RULES.md
 Restart=on-failure
 RestartSec=5
 

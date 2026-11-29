@@ -317,7 +317,7 @@ func flagWeeks(id string, all []digest.Exposure, gym model.GymProfile) map[int]w
 // on the implement the week's last exposure was lifted on (on an inverted
 // implement the smallest number), the later of two equal. A heavy day and a
 // light day of one movement are both real; the week is read from the heavy one,
-// since that is the load the step and rule 3 are about. The exception is a last
+// since that is the load the step (L1) is about. The exception is a last
 // exposure lifted lighter than its plan asked: that is the person lowering a
 // load, not a planned light day, and the row shows where they ended. exs is one
 // week's exposures, oldest first.

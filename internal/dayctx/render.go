@@ -12,61 +12,15 @@ import (
 	"workouter-api/internal/model"
 )
 
-// ProjectLibrary drops everything the agent cannot act on.
-//
-// Cues, "how to spot it" and the YouTube link are most of what the full library
-// costs, and the app already renders all three from the library it fetches. The
-// model needs to know a movement exists, what it trains, and how it can be
-// loaded here. Loading comes from the gym profile, folded in below, so a
-// projected entry is the whole of what the agent needs to choose a movement.
-// excluded is applied here rather than sent as a rule: a movement the model
-// cannot see is a guarantee; "do not prescribe these" is a hope.
-//
-// No display name: the id is what the model writes and the app shows the name
-// from its own copy. A movement with no history is marked NEW in the last
-// column.
-func ProjectLibrary(lib model.Library, gym model.GymProfile, excluded, never map[string]bool) string {
-	var b strings.Builder
-	// The store does not carry a library version: a movement's id, muscle and
-	// implements never change, so "which version" is answered by what is in the
-	// table. A library read from a file has one, and it is printed when it
-	// exists.
-	b.WriteString("MOVEMENTS")
-	if lib.Version > 0 {
-		fmt.Fprintf(&b, " (library v%d)", lib.Version)
-	}
-	b.WriteString(" — id | muscle | implements")
-	if len(never) > 0 {
-		b.WriteString(" | NEW = never trained")
-	}
-	b.WriteString("\n")
-	for _, p := range lib.Patterns {
-		if excluded[p.ID] {
-			continue
-		}
-		impls := gym.Movements[p.ID]
-		fmt.Fprintf(&b, "%s | %s | %s", p.ID, p.Muscle, strings.Join(impls, ","))
-		if never[p.ID] {
-			b.WriteString(" | NEW")
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
-// Ladders renders the rungs. Every prescribed load must land on one, so this is
-// the one part of the gym profile the agent cannot work without.
+// ladderLines is the rungs, one line per implement. Every prescribed load must
+// land on one, so this is the one part of the gym profile the agent cannot
+// work without.
 //
 // Each implement keeps the first sentence of its basis, which says what the
 // number counts ("both sides added together", "the bar is not counted"). A
-// never-trained movement has no history line to read that from, and a first
-// load read the wrong way is off by half or double. The justification after it
+// never-trained movement has no history to read that from, and a first load
+// read the wrong way is off by half or double. The justification after it
 // goes. An inverted ladder keeps its second sentence, which says so.
-func Ladders(gym model.GymProfile) string {
-	return "LOADING — every prescribed weight must land on a rung of the implement it uses\n" + ladderLines(gym)
-}
-
-// ladderLines is Ladders without its heading: one line per implement.
 func ladderLines(gym model.GymProfile) string {
 	var b strings.Builder
 	// Sorted, because a map range is not. A builder that asserts a token

@@ -1,7 +1,7 @@
 {
   "id": "S3",
   "tags": ["progression", "rule-2", "rule-3"],
-  "rule": "3. Below the top, hold and work the reps. 2. A step is taken only once it is earned; until then, add REPS.",
+  "rule": "L3. Not earned: hold the load and work the reps toward the top of the range.",
   "skill": "Rule 3 there says hitting the target exactly means the load is right: repeat it. Agrees.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

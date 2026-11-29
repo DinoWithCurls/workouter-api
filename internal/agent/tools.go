@@ -3,7 +3,6 @@ package agent
 import (
 	"encoding/json"
 
-	"workouter-api/internal/dayctx"
 	"workouter-api/internal/groq"
 )
 
@@ -12,16 +11,9 @@ import (
 // movement appended to the library is offered with no code change. Groq
 // documents no constrained decoding for tool arguments on gpt-oss, so the enums
 // steer and submit_day is still the gate. get_history takes no enum: the ids are
-// in MOVEMENTS already, and the list would be re-sent on every turn; an id it
+// in the day's lists already, and the list would be re-sent on every turn; an id it
 // does not know is answered, not fatal.
-//
-// Under prompt v2 the day has no MOVEMENTS table, so get_history's id is "from
-// the day's lists"; nothing else in the tools differs.
-func toolDefs(movements, implements []string, prompt string) []groq.Tool {
-	idFrom := "an id from MOVEMENTS"
-	if prompt == dayctx.PromptV2 {
-		idFrom = "a movement id from the day's lists"
-	}
+func toolDefs(movements, implements []string) []groq.Tool {
 	mv, _ := json.Marshal(movements)
 	im, _ := json.Marshal(implements)
 	fn := func(name, desc, params string) groq.Tool {
@@ -29,7 +21,7 @@ func toolDefs(movements, implements []string, prompt string) []groq.Tool {
 	}
 	return []groq.Tool{
 		fn("get_history", "One movement's older exposures, when three are not enough. A NEW movement has none.",
-			`{"type":"object","properties":{"movement_id":{"type":"string","description":"`+idFrom+`"},"weeks":{"type":"integer","minimum":1,"maximum":12}},"required":["movement_id"]}`),
+			`{"type":"object","properties":{"movement_id":{"type":"string","description":"a movement id from the day's lists"},"weeks":{"type":"integer","minimum":1,"maximum":12}},"required":["movement_id"]}`),
 		fn("submit_day", "Submit the whole day. Checked; refused with findings that say what would pass.",
 			`{"type":"object","properties":{"exercises":{"type":"array","items":{"type":"object","properties":{`+
 				`"patternId":{"type":"string","enum":`+string(mv)+`},`+

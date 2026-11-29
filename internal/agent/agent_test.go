@@ -224,7 +224,7 @@ func TestToolEnumsAreTheDaysCandidates(t *testing.T) {
 	if !strings.Contains(names["submit_day"], `"enum":["incline_chest_press","lat_pulldown"]`) {
 		t.Errorf("movement enum is not the candidates: want %q in %s", `"enum":["incline_chest_press","lat_pulldown"]`, names["submit_day"])
 	}
-	// MOVEMENTS lists the ids already; the enum would be re-sent on every turn.
+	// The day's lists name the ids already; the enum would be re-sent on every turn.
 	if strings.Contains(names["get_history"], "enum") {
 		t.Errorf("get_history repeats the movement list: want no enum in %s", names["get_history"])
 	}

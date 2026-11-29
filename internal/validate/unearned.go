@@ -8,7 +8,7 @@ import (
 )
 
 // unearnedSteps warns where a load steps up from what the movement last
-// carried and rule 3 does not allow it: the reps have not earned the step, or
+// carried and L3 does not allow it: the reps have not earned the step, or
 // they have and the last session was hard or hurt. A warning, not an error:
 // the person may have asked for heavier, which the facts do not carry, and the
 // agent can keep the step by submitting it again.

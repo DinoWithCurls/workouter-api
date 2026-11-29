@@ -55,16 +55,16 @@ func TestALighterWeekIsSaidOnceUnderTheHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header, rest, _ := strings.Cut(withoutLoads(build), "\n")
-	// A lighter week sets its own sets, so LAST WEEK does not carry last week's.
-	rest = strings.Replace(rest, " x3"+setsCarry, "", 1)
-	want := header + "\n" + "LIGHTER WEEK (his choice): each load a rung below its last where there is one, 2-3 sets, 12-15+ reps, effort about 5-6 of 10.\n" + rest
-	if withoutLoads(ease) != want {
-		t.Errorf("a lighter week differs from a normal one by more than the line, LOADS and the sets on LAST WEEK: got\n%s\nwant\n%s", withoutLoads(ease), want)
+	if n := strings.Count(ease, easeLine); n != 1 || !strings.HasPrefix(ease, easeLine) {
+		t.Errorf("a lighter week says so %d times, want once, first:\n%s", n, ease)
+	}
+	// A lighter week sets its own sets, so KEEP does not carry last week's.
+	if strings.Contains(ease, "sets carry over") || !strings.Contains(build, "sets carry over") {
+		t.Errorf("sets carry over on the lighter week, or not on the normal one:\n%s\n%s", build, ease)
 	}
 }
 
-// A lighter week's LOADS line offers no step up, marks nothing earned and keeps
+// A lighter week's allowed loads offer no step up, mark nothing earned and keep
 // no floor: each load holds or comes down.
 func TestALighterWeeksLoadsOfferNoStep(t *testing.T) {
 	c := agentFixture()
@@ -82,43 +82,20 @@ func TestALighterWeeksLoadsOfferNoStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(loadsLine(build), "seated_chest_press 20 or 25 earned") || !strings.Contains(loadsLine(build), "(may go lower)") {
-		t.Fatalf("the fixture's normal week offers no earned step or no lower load: want %q and %q in:\n%s", "seated_chest_press 20 or 25 earned", "(may go lower)", loadsLine(build))
+	if !strings.HasPrefix(lineOf(t, build, "seated_chest_press"), "20; 25 earned: step up") || !strings.Contains(lineOf(t, build, "pec_deck_fly"), ", or lower") {
+		t.Fatalf("the fixture's normal week offers no earned step or no lower load:\n%s", build)
 	}
 	c.SetPhase("ease")
 	ease, err := c.DayContext(1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := loadsLine(ease) + ","
-	const prefix = "LOADS: last→the rung below. This week take the rung below; where none is shown, hold"
-	if !strings.HasPrefix(line, prefix) {
-		t.Errorf("a lighter week's LOADS line does not say loads hold or come down: want prefix %q in:\n%s", prefix, line)
-	}
-	for _, bad := range []string{" or 25", "earned", "may go lower", "take the one step"} {
-		if strings.Contains(line, bad) {
-			t.Errorf("a lighter week's LOADS line: want no %q in:\n%s", bad, line)
+	for id, want := range map[string]string{"seated_chest_press": "take 15 (a rung below 20)", "pec_deck_fly": "take 20 (a rung below 25)"} {
+		col := lineOf(t, ease, id)
+		if col != want {
+			t.Errorf("a lighter week's %s load %q, want %q", id, col, want)
 		}
 	}
-	if !strings.Contains(line, "seated_chest_press 20→15,") || !strings.Contains(line, "pec_deck_fly 25→20") {
-		t.Errorf("a lighter week's LOADS line does not give each load and the rung below: want %q and %q in:\n%s", "seated_chest_press 20→15,", "pec_deck_fly 25→20", line)
-	}
-}
-
-func loadsLine(ctx string) string {
-	i := strings.Index(ctx, "LOADS:")
-	if i < 0 {
-		return ""
-	}
-	line, _, _ := strings.Cut(ctx[i:], "\n")
-	return line
-}
-
-func withoutLoads(ctx string) string {
-	if l := loadsLine(ctx); l != "" {
-		return strings.Replace(ctx, l+"\n", "", 1)
-	}
-	return ctx
 }
 
 // With no history anywhere the week is the skill's Week 1: an easing week, said
@@ -139,7 +116,7 @@ func TestAFirstWeekIsEasedAndSaysSoInsteadOfTheNoveltyLimit(t *testing.T) {
 	if !strings.Contains(got, "FIRST WEEK:") {
 		t.Errorf("a first week does not say so: want %q in:\n%s", "FIRST WEEK:", got)
 	}
-	for _, bad := range []string{"LIGHTER WEEK", "NEW movements:", "| NEW", "NEW =", "HISTORY"} {
+	for _, bad := range []string{"LIGHTER WEEK", "New movements:", "NEW, never trained", "COULD COME IN"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("a first week's context: want no %q in:\n%s", bad, got)
 		}
@@ -226,8 +203,8 @@ func TestAWeekWithHistoryIsNotAFirstWeek(t *testing.T) {
 	if strings.Contains(got, "SLOTS:") {
 		t.Errorf("a week with history lists first-week slots: want no %q in:\n%s", "SLOTS:", got)
 	}
-	if strings.Contains(got, "FIRST WEEK:") || !strings.Contains(got, "NEW movements:") || !strings.Contains(got, "HISTORY") {
-		t.Errorf("a week with history reads like a first one: want no %q, and %q and %q, in:\n%s", "FIRST WEEK:", "NEW movements:", "HISTORY", got)
+	if strings.Contains(got, "FIRST WEEK:") || !strings.Contains(got, "New movements:") || !strings.Contains(got, "KEEP") {
+		t.Errorf("a week with history reads like a first one: want no %q, and %q and %q, in:\n%s", "FIRST WEEK:", "New movements:", "KEEP", got)
 	}
 	// A movement present with no rows is no history either.
 	c.hist = map[string][]store.Digest{"leg_press": nil}
