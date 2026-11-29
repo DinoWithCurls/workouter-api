@@ -84,6 +84,8 @@ type Planner interface {
 	Run(ctx context.Context, j store.Job, done map[int]bool) (spent int, err error)
 }
 
+// Server is the HTTP API. Handler serves it; Start also resumes the jobs a
+// restart left unfinished.
 type Server struct {
 	Store   Store
 	Planner Planner

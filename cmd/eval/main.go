@@ -6,7 +6,7 @@
 //	go run ./cmd/eval -week 7 -n 3 -dry                what a real eval would cost; spends nothing
 //	go run ./cmd/eval -week 7 -n 3                     generate 3 weeks, then score them
 //	go run ./cmd/eval -week 5 -n 3                     a backtest: week 5 from weeks 1-4, beside the real week 5
-//	go run ./cmd/eval -week 5 -gate floors.txt runs/x  exit 1 when a sample falls below the yardstick by more than a floor allows
+//	go run ./cmd/eval -week 5 -gate floors.txt runs/x  exit 1 when a sample falls below the rules baseline by more than a floor allows
 //	go run ./cmd/eval -scenarios -dry                  which golden scenarios would run, and what that would cost; spends nothing
 //	go run ./cmd/eval -scenarios -tag pain -n 3        the real model on each scenario with the tag, 3 trials each
 //
@@ -23,13 +23,13 @@
 // written to runs/.
 //
 // A backtest is scored beside two weeks with no model in them: last week
-// repeated, and the yardstick, last week with each load the allowed-load column gives
+// repeated, and the rules baseline, last week with each load the allowed-load column gives
 // taken to the letter. What a sample adds is what it does differently from the
-// yardstick. Where the week is in the store's log, loads are also graded
+// rules baseline. Where the week is in the store's log, loads are also graded
 // against what was lifted, not only against what was planned.
 //
 // A backtest is only partly blind. History is cut at the week before, and an
-// issue or hold that began later does not constrain it -- but the static block
+// issue or hold that began later does not constrain it -- but the week context
 // is the profile as it is today, so it describes issues that the week being
 // backtested had not reported yet.
 package main
@@ -88,23 +88,23 @@ type report struct {
 	// to the letter. A sample that does no better than this left its judgement
 	// to the code.
 	RulesBaseline *eval.Backtest `json:"yardstick,omitempty"`
-	// SameDays is the yardstick cut to the days each sample reached, so a run
-	// that stopped early is held to the yardstick's same days.
+	// SameDays is the rules baseline cut to the days each sample reached, so a run
+	// that stopped early is held to the rules baseline's same days.
 	SameDays []eval.Backtest `json:"sameDays,omitempty"`
 	// Margins is the mean over samples of sample minus SameDays, per metric.
 	Margins map[string]eval.Ratio `json:"margins,omitempty"`
-	// Departures is, per sample, the slots where it left the yardstick's load.
+	// Departures is, per sample, the slots where it left the rules baseline's load.
 	Departures []eval.Departures `json:"departures,omitempty"`
-	// Lifted is what he did in the week, per movement; empty when the week has
+	// Lifted is what the person did in the week, per movement; empty when the week has
 	// no log in the store.
 	Lifted map[string]eval.LoggedLoad `json:"lifted,omitempty"`
 	// Classes grades each sample's loads against Lifted, then the baseline's,
-	// then the yardstick's.
+	// then the rules baseline's.
 	Classes  []classed            `json:"classes,omitempty"`
 	Findings [][]validate.Finding `json:"findings"`
 }
 
-// classed is one week's loads graded against what he lifted.
+// classed is one week's loads graded against what was lifted.
 type classed struct {
 	Label  string
 	Counts map[string]int
@@ -123,7 +123,7 @@ func main() {
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
 	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens. With -scenarios, a trial (default 12000)")
 	flag.StringVar(&s.Rules, "rules", "RULES.md", "the rules document")
-	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the yardstick is below its floor")
+	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the rules baseline is below its floor")
 	flag.Parse()
 	s.Files = flag.Args()
 	given := map[string]bool{}
@@ -339,7 +339,7 @@ func (r *report) addClasses(label string, days []workout.PlanDay, f validate.Fac
 	}
 }
 
-// literal is the allowed-load column read to the letter, as the yardstick takes it.
+// literal is the allowed-load column read to the letter, as the rules baseline takes it.
 func literal(c *daycontext.Week) func(id string) (eval.LiteralLoad, bool) {
 	return func(id string) (eval.LiteralLoad, bool) {
 		h, ok := c.AllowedLoad(id)
@@ -347,7 +347,7 @@ func literal(c *daycontext.Week) func(id string) (eval.LiteralLoad, bool) {
 	}
 }
 
-// gate checks the report's margins over the yardstick against the floors file.
+// gate checks the report's margins over the rules baseline against the floors file.
 func gate(s settings, r report) error {
 	f, err := os.Open(s.Gate)
 	if err != nil {
@@ -359,10 +359,10 @@ func gate(s settings, r report) error {
 		return fmt.Errorf("%s: %w", s.Gate, err)
 	}
 	if r.RulesBaseline == nil {
-		return fmt.Errorf("gate: week %d needs its real plan and week %d's plan in the store, for the yardstick", s.Week, s.Week-1)
+		return fmt.Errorf("gate: week %d needs its real plan and week %d's plan in the store, for the rules baseline", s.Week, s.Week-1)
 	}
 	lines, failed := eval.Gate(s.Week, floors, eval.Margins(r.Backtests, r.SameDays))
-	fmt.Println("\nGATE — mean margin over the yardstick against the floors in", s.Gate)
+	fmt.Println("\nGATE — mean margin over the rules baseline against the floors in", s.Gate)
 	for _, l := range lines {
 		fmt.Println("  " + l)
 	}

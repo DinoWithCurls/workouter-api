@@ -55,7 +55,7 @@ func TestLoadsAreTheColumn(t *testing.T) {
 	}
 }
 
-// Each kind of line gives its load: KEEP and COULD COME IN as the hint says,
+// Each kind of line gives its load: KEEP and COULD COME IN as the allowed load says,
 // OUT FOR PAIN with its return, NEW with a first assist session or a load an
 // earlier day fixed; a "-" gives none.
 func TestLoadsNameWhatTheLineSays(t *testing.T) {

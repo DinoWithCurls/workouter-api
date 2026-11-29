@@ -135,6 +135,6 @@ func TestReturnWithNoHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(s, "| away 2 weeks, last pain-free 7.5 | return at 7.5 (P4)\n") {
-		t.Errorf("no return where there is no hint:\n%s", s)
+		t.Errorf("no return where there is no allowed load:\n%s", s)
 	}
 }

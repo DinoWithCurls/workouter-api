@@ -55,7 +55,7 @@ func lineOf(t *testing.T, text, id string) string {
 }
 
 // A bodyweight movement whose last session was at 0 says 0 where it has no
-// hint to give, instead of "-", which the model copies as a null load.
+// allowed load to give, instead of "-", which the model copies as a null load.
 func TestBodyweightAtZeroSaysZero(t *testing.T) {
 	c := profiled(t, bodyweightWeek())
 	c.holds = append(c.holds, hold{ID: "ask-dead-bug", Week: 6, Scope: "patterns", Level: "hold", Movements: []string{"dead_bug"}})
@@ -70,7 +70,7 @@ func TestBodyweightAtZeroSaysZero(t *testing.T) {
 		"elliptical":         "-",                 // cardio at 0 is not bodyweight
 		"bird_dog":           "-",                 // never trained
 		"side_plank":         "-",                 // no load recorded
-		"weighted_plank":     "2.5; 5 not earned", // a bodyweight movement above 0 keeps its hint
+		"weighted_plank":     "2.5; 5 not earned", // a bodyweight movement above 0 keeps its allowed load
 	} {
 		if got := lineOf(t, text, id); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: allowed load %q, want it to start %q", id, got, want)

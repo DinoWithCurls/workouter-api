@@ -53,7 +53,7 @@ func TestRulesBaselineTakesTheLoadsLineToTheLetterAndTouchesNothingElse(t *testi
 }
 
 // The departures are the slots where the sample's load is not the line's, and
-// who matched him there.
+// who matched the real plan there.
 func TestDepartCountsWhereTheSampleLeftTheLinesLoad(t *testing.T) {
 	yard := []workout.PlanDay{day(2,
 		ex("lat_pulldown", 35, ""),
@@ -62,12 +62,12 @@ func TestDepartCountsWhereTheSampleLeftTheLinesLoad(t *testing.T) {
 		ex("face_pull", 10, ""),
 	)}
 	gen := []workout.PlanDay{day(2,
-		ex("lat_pulldown", 35, ""),            // the hint's load
-		ex("assisted_pullup", 45, ""),         // departs, and he planned it
-		ex("incline_press", 12.5, "dumbbell"), // departs, and the hint was his
+		ex("lat_pulldown", 35, ""),            // the rules baseline's load
+		ex("assisted_pullup", 45, ""),         // departs, and the real plan has it
+		ex("incline_press", 12.5, "dumbbell"), // departs, and the rules baseline was the real plan's
 		ex("face_pull", 15, ""),               // departs, neither
-		ex("new_one", 5, ""),                  // not in the yardstick: not shared
-	), day(3, ex("lat_pulldown", 40, ""))} // a day the yardstick has no day for
+		ex("new_one", 5, ""),                  // not in the rules baseline: not shared
+	), day(3, ex("lat_pulldown", 40, ""))} // a day the rules baseline has no day for
 	real := []workout.PlanDay{day(2,
 		ex("lat_pulldown", 35, ""),
 		ex("assisted_pullup", 45, ""),
@@ -77,14 +77,14 @@ func TestDepartCountsWhereTheSampleLeftTheLinesLoad(t *testing.T) {
 	lifted := map[string]LoggedLoad{"assisted_pullup": {Kg: 45, Clean: true}, "face_pull": {Kg: 15}}
 	d := Depart(gen, yard, real, facts(), lifted)
 	if d.Shared != 4 || d.SameAsHint != 1 || d.Departed != 3 || d.DepartureMatched != 1 || d.HintMatched != 1 {
-		t.Errorf("shared %d same %d departed %d departure matched %d hint matched %d, want 4 1 3 1 1",
+		t.Errorf("shared %d same %d departed %d departure matched %d rules matched %d, want 4 1 3 1 1",
 			d.Shared, d.SameAsHint, d.Departed, d.DepartureMatched, d.HintMatched)
 	}
 	if len(d.Rows) != 3 {
 		t.Fatalf("%d rows, want the 3 departures", len(d.Rows))
 	}
 	if r := d.Rows[0]; r.Day != 2 || r.Movement != "assisted_pullup" || *r.Last != 50 || *r.Hint != 50 || *r.Real != 45 || *r.Gen != 45 || r.Lifted != "45 clean" {
-		t.Errorf("first departure = %+v, want day 2 assisted_pullup, last 50, hint 50, his 45, generated 45, lifted 45 clean", r)
+		t.Errorf("first departure = %+v, want day 2 assisted_pullup, last 50, rules 50, real 45, generated 45, lifted 45 clean", r)
 	}
 	if got := d.Rows[2].Lifted; got != "15 missed" {
 		t.Errorf("face_pull lifted = %q, want %q", got, "15 missed")
@@ -96,6 +96,6 @@ func TestDepartWithNoRealPlanMatchesNobody(t *testing.T) {
 	gen := []workout.PlanDay{day(1, ex("a", 12, ""))}
 	d := Depart(gen, yard, nil, facts(), nil)
 	if d.Departed != 1 || d.DepartureMatched != 0 || d.HintMatched != 0 {
-		t.Errorf("departed %d, departure matched %d, hint matched %d, want 1, 0, 0", d.Departed, d.DepartureMatched, d.HintMatched)
+		t.Errorf("departed %d, departure matched %d, rules matched %d, want 1, 0, 0", d.Departed, d.DepartureMatched, d.HintMatched)
 	}
 }

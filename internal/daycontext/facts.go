@@ -39,7 +39,8 @@ func (wk *Week) WeekContext() string {
 // functions that work the same facts out on their own, and the text with it.
 type DayFacts struct {
 	Day, Week, ProfileExerciseCount int
-	// ExerciseCount is what the task line asks for; SizeNote says it is last week's, not the budget.
+	// ExerciseCount is what the task line asks for; ExerciseCountNote says it is
+	// last week's, not the profile's.
 	ExerciseCount     int
 	ExerciseCountNote string
 	Label, Type       string
@@ -90,9 +91,9 @@ type MovementLine struct {
 
 // LoadFact is the allowed-load column as its parts.
 type LoadFact struct {
-	// AllowedLoad is the movement's load hint; nil where it has none.
+	// AllowedLoad is the movement's allowed load; nil where it has none.
 	AllowedLoad *AllowedLoad
-	// Fixed is a load an earlier day of the week fixed; it replaces the hint.
+	// Fixed is a load an earlier day of the week fixed; it replaces the allowed load.
 	Fixed *fixedLoad
 	// FirstAssist is where a first assist session starts, when the movement is
 	// an assist stack and has no load to step from; 0 otherwise.
@@ -388,7 +389,7 @@ func (wk *Week) lightLoad(day int, id string, l LoadFact) float64 {
 	return wk.gym.Implements[name].Below(fx.Kg)
 }
 
-// shownImplements is the implement a line shows first (the one the hint names,
+// shownImplements is the implement a line shows first (the one the allowed load names,
 // else the movement's first), then the others in gym-profile order.
 func shownImplements(all []string, first string) []string {
 	if len(all) == 0 {
@@ -610,7 +611,7 @@ func (l LoadFact) load() (s string, notes []string) {
 	return s, notes
 }
 
-// text is the hint as the allowed-load column words it, and the phrase that
+// text is the allowed load as its column words it, and the phrase that
 // explains it, which the column puts in its one group.
 func (h AllowedLoad) text() (load, note string) {
 	assist := ""

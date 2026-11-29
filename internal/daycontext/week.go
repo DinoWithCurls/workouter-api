@@ -73,8 +73,8 @@ type openIssue struct {
 	Level        string   `json:"level"`
 }
 
-// hold is something the user asked for, as opposed to something an injury
-// imposes. `scope` is "everything" or "patterns"; `level` is the user's word and
+// hold is something the person asked for, as opposed to something an injury
+// imposes. `scope` is "everything" or "patterns"; `level` is the person's word and
 // the code never escalates it -- see validate.Constraint.
 type hold struct {
 	ID           string   `json:"id"`
@@ -173,6 +173,7 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Wee
 	return c, nil
 }
 
+// TargetWeek is the number of the week being planned.
 func (wk *Week) TargetWeek() int { return wk.target }
 
 // DayLabel is what a day is called: its day type, capitalised.
@@ -446,7 +447,7 @@ func (wk *Week) Facts() validate.Facts {
 	return f
 }
 
-// Constraints resolves what the user asked for and what open issues impose into
+// Constraints resolves what the person asked for and what open issues impose into
 // sets of movement ids, so validate never has to resolve a label and the model
 // is never asked to.
 //
@@ -656,6 +657,7 @@ func (wk *Week) Phase() string {
 // DayContext, which read it.
 func (wk *Week) SetPhase(p string) { wk.phase = p }
 
+// Lighter is whether the week being planned is a lighter one (phase "ease").
 func (wk *Week) Lighter() bool { return wk.Phase() == "ease" }
 
 // Rest is how long to rest between sets of a movement: what the latest stored

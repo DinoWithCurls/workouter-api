@@ -30,8 +30,8 @@ func TestClassifyGradesALoadAgainstWhatHeLifted(t *testing.T) {
 		lifted LoggedLoad
 		want   string
 	}{
-		{"his load, clean", ex("press", 20, ""), clean, AsLifted},
-		{"his load, a miss", ex("press", 20, ""), miss, MatchedMiss},
+		{"the logged load, clean", ex("press", 20, ""), clean, AsLifted},
+		{"the logged load, a miss", ex("press", 20, ""), miss, MatchedMiss},
 		{"one rung up from a clean one", ex("press", 25, ""), clean, OnePast},
 		{"two rungs up from a clean one", ex("press", 30, ""), clean, TooHeavy},
 		{"up from a miss", ex("press", 25, ""), miss, TooHeavy},

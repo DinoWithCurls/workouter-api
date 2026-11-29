@@ -36,7 +36,7 @@ type Facts struct {
 	// Lighter is a lighter week, chosen by the person: loads come down on purpose,
 	// so a load going down needs no other reason.
 	Lighter bool
-	// Constraints is what the user or an open issue has limited, already resolved to
+	// Constraints is what the person or an open issue has limited, already resolved to
 	// movements by the caller. See Constraint.
 	Constraints []Constraint
 	// LastCarried is what each movement was last logged at before the week being
@@ -48,7 +48,7 @@ type Facts struct {
 	// LastSets is last week's planned sets by day number and movement, for the
 	// check that sets carry over. nil where there is no last week.
 	LastSets map[int]map[string]int
-	// BodyweightKg is the user's weight, and it exists here for one reason: an
+	// BodyweightKg is the person's weight, and it exists here for one reason: an
 	// assist stack is a counterweight, so the real load on it is bodyweight
 	// MINUS the number on the pin. 0 leaves inverted implements uncompared
 	// rather than compared backwards.
@@ -154,7 +154,7 @@ func (c Carried) heldAt() float64 {
 }
 
 // Constraint is one limit on what may be prescribed, from an open issue's
-// handling or from something the user asked for directly.
+// handling or from something the person asked for directly.
 //
 // # Why the movements are resolved before they get here
 //
@@ -168,7 +168,7 @@ func (c Carried) heldAt() float64 {
 // # Why there are three levels and not one
 //
 // The levels are the difference between a constraint and a ratchet. `block` is
-// the only one that removes a movement, and it is used only when the user says
+// the only one that removes a movement, and it is used only when the person says
 // the word block. `light` keeps prescribing it, lower. `hold` keeps prescribing it
 // at the same load. Holding by deleting is the downward ratchet wearing a
 // caution's clothes.
@@ -211,6 +211,7 @@ const (
 	LevelHold  = "hold"
 )
 
+// Applies is whether the constraint covers the movement.
 func (c Constraint) Applies(patternID string) bool {
 	return c.All || c.Movements[patternID]
 }

@@ -148,7 +148,7 @@ func TestCompareLeavesOutTheDaysTheSampleDidNotReach(t *testing.T) {
 	}
 }
 
-// Keeping fewer of his movements cannot score higher: a movement not kept is a
+// Keeping fewer of the real plan's movements cannot score higher: a movement not kept is a
 // miss in SameLoadOfReal, though it leaves SameLoad's denominator.
 func TestSameLoadOfRealCountsAMovementNotKeptAsAMiss(t *testing.T) {
 	real := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}
@@ -158,8 +158,8 @@ func TestSameLoadOfRealCountsAMovementNotKeptAsAMiss(t *testing.T) {
 		load, of float64
 	}{
 		{"all kept, one load wrong", []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 45, ""))}, 0.75, 0.75},
-		{"one kept at his load, the rest dropped", []workout.PlanDay{day(1, ex("a", 10, ""))}, 1, 0.25},
-		{"nothing of his kept", []workout.PlanDay{day(1, ex("x", 10, ""))}, math.NaN(), 0},
+		{"one kept at the real load, the rest dropped", []workout.PlanDay{day(1, ex("a", 10, ""))}, 1, 0.25},
+		{"nothing of the real plan kept", []workout.PlanDay{day(1, ex("x", 10, ""))}, math.NaN(), 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := Compare(5, c.gen, real, validate.Facts{})

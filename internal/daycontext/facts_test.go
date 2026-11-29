@@ -33,7 +33,7 @@ func firstDiff(got, want string) string {
 
 // TestDayDropsNothing is the nothing-dropped test on every fixture: the checks
 // of Check (each candidate on exactly one list, every session, the allowed
-// load against the hint, tags, sets, range, implements, pain, the header
+// load against the allowed load, tags, sets, range, implements, pain, the header
 // facts), and for each case what it has to show.
 func TestDayDropsNothing(t *testing.T) {
 	wants := map[string][]string{
@@ -259,7 +259,7 @@ func TestCheckSeesWhatIsDropped(t *testing.T) {
 	}
 }
 
-// The static block is the same for every day of the week, carries the person,
+// The week context is the same for every day of the week, carries the person,
 // what they asked, their open issues, and the ladders of every implement.
 func TestWeekContext(t *testing.T) {
 	c := profiled(t, fullWeek())
@@ -272,29 +272,29 @@ func TestWeekContext(t *testing.T) {
 		"\nLOADING: every load lands on a rung of the implement it uses.\n",
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("want %q in the static block:\n%s", want, s)
+			t.Errorf("want %q in the week context:\n%s", want, s)
 		}
 	}
 	for im := range c.gym.Implements {
 		if !strings.Contains(s, "\n"+im+": ") {
-			t.Errorf("the ladder of %s is not in the static block", im)
+			t.Errorf("the ladder of %s is not in the week context", im)
 		}
 	}
 	for _, gone := range []string{"RETIRED", "OPENED", "SETS PER MUSCLE", "THE PERSON HAS ASKED FOR", "OPEN ISSUES", "old-knee"} {
 		if strings.Contains(s, gone) {
-			t.Errorf("the static block carries %q, which the rulings dropped", gone)
+			t.Errorf("the week context carries %q, which the rulings dropped", gone)
 		}
 	}
 	// The same for every day, so it can be a cached prefix.
 	for _, other := range dayCases() {
 		if other.C.target == c.target && other.Name != "a hold asked light" && other.Name != "a person's hold on everything, one issue level hold only" {
 			if got := profiled(t, other.C).WeekContext(); got != s {
-				t.Errorf("the static block differs for %q:\n%s", other.Name, firstDiff(got, s))
+				t.Errorf("the week context differs for %q:\n%s", other.Name, firstDiff(got, s))
 			}
 		}
 	}
 	if sys := c.System(); sys != "THE RULES\n\n"+s {
-		t.Errorf("System() = rules, a blank line and the static block; got %q...", sys[:min(len(sys), 80)])
+		t.Errorf("System() = rules, a blank line and the week context; got %q...", sys[:min(len(sys), 80)])
 	}
 	if c.Rules() != "THE RULES" {
 		t.Errorf("Rules() = %q, want the rules file alone", c.Rules())

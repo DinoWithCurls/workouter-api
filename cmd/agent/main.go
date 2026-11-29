@@ -321,8 +321,8 @@ func weekDocs(ctx context.Context, db *store.DB, week int) (workout.Plan, *worko
 }
 
 // checkWeek is -check: for each day, the nothing-dropped assertions on the
-// store's own data, and a warning for any "rule N" in the static block, which
-// is his data and is not edited here.
+// store's own data, and a warning for any "rule N" in the week context, which
+// is the person's data and is not edited here.
 func checkWeek(c *daycontext.Week, days []int, decided []workout.PlanDay) error {
 	misses := 0
 	for _, d := range days {

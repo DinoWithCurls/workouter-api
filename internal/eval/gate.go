@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// The gate keeps a change from making the agent worse than the yardstick. A
-// floor is the lowest margin over the yardstick a week may show, recorded the
+// The gate keeps a change from making the agent worse than the rules baseline. A
+// floor is the lowest margin over the rules baseline a week may show, recorded the
 // way calibration pins are: moved only by hand, and with a reason.
 
 // The metrics a floor can name.
@@ -19,7 +19,7 @@ const (
 	MetricDirection = "direction"
 )
 
-// Floor is the lowest mean margin (sample minus yardstick, as a fraction) a
+// Floor is the lowest mean margin (sample minus rules baseline, as a fraction) a
 // metric may have on a week.
 type Floor struct {
 	Week   int
@@ -54,11 +54,11 @@ func ParseFloors(r io.Reader) ([]Floor, error) {
 	return out, sc.Err()
 }
 
-// Margins is, per metric, the mean over samples of (sample - yardstick), where
-// yards[i] is the yardstick scored on the days samples[i] reached (see OnDaysOf).
-// Load is the share of his slots kept at his load, so a sample that drops a
-// movement loses by it; direction is the share of compared rows that moved as
-// his did. A sample with nothing to score is left out of its metric's mean.
+// Margins is, per metric, the mean over samples of (sample - rules baseline),
+// where rulesWeeks[i] is the rules baseline scored on the days samples[i]
+// reached (see OnDaysOf). Load is the share of the real plan's slots kept at
+// its load, so a sample that drops a movement loses by it; direction is the
+// share of compared rows that moved as the real plan did. A sample with nothing to score is left out of its metric's mean.
 func Margins(samples, rulesWeeks []Backtest) map[string]float64 {
 	mean := func(score func(Backtest) float64) float64 {
 		sum, n := 0.0, 0

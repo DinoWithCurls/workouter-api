@@ -11,7 +11,8 @@
 // error is a check that got stricter or broke, a GONE one is a check that got
 // looser. Either fails, and the answer is to read it, fix the check or rule on
 // the week, and only then -pin. The pins are data about the stored weeks, so
-// they live outside the repo.
+// they live outside the repo. The pins file is a golden set: the findings each
+// stored week is expected to raise, reviewed by hand.
 //
 // With -file, -week is the week the plan was asked for, and the plan is judged
 // against it rather than against the week it claims. Leave -week off and the

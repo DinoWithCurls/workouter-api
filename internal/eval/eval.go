@@ -50,6 +50,7 @@ type Sample struct {
 	Provenance string
 }
 
+// Clean is a complete sample with no error findings.
 func (s Sample) Clean() bool { return s.Complete && s.Errors == 0 }
 
 // DaySpread is how alike one day is across samples.
@@ -86,6 +87,7 @@ type Repeatability struct {
 // LoadAgreement is SameLoad over SharedSlots, or NaN when nothing was shared.
 func (r Repeatability) LoadAgreement() float64 { return ratio(r.SameLoad, r.SharedSlots) }
 
+// Repeat measures how alike the samples of one week are, day by day.
 func Repeat(samples []Sample) Repeatability {
 	r := Repeatability{Samples: len(samples)}
 	for _, s := range samples {
@@ -229,8 +231,8 @@ func (b Backtest) Recall() float64 { return ratio(b.Recalled, b.RealSlots) }
 // LoadMatch is SameLoad over Rows.
 func (b Backtest) LoadMatch() float64 { return ratio(b.SameLoad, len(b.Rows)) }
 
-// SameLoadOfReal is SameLoad over RealSlots: a movement of his the generated
-// day did not keep counts as a miss, so keeping fewer of them cannot score
+// SameLoadOfReal is SameLoad over RealSlots: a movement of the real plan that
+// the generated day did not keep counts as a miss, so keeping fewer of them cannot score
 // higher than keeping them at the wrong load.
 func (b Backtest) SameLoadOfReal() float64 { return ratio(b.SameLoad, b.RealSlots) }
 

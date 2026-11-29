@@ -8,13 +8,14 @@ import (
 	"workouter-api/internal/workout"
 )
 
-// A plan is what he was told to lift, and the log is what he lifted. Scoring a
-// generated load only against his plan calls a load wrong that the log shows
-// was within reach, and right one he could not complete. Lifted is the log's
-// side of it, so a load can be graded against what he did.
+// A plan is what the person was told to lift, and the log is what they lifted.
+// Scoring a generated load only against the plan calls a load wrong that the
+// log shows was within reach, and right one they could not complete.
+// LoggedLoad is the log's side of it, so a load can be graded against what was
+// done.
 
-// LoggedLoad is what he did on one movement in a week: the load carried, on what,
-// and whether the exposure was clean.
+// LoggedLoad is what the person did on one movement in a week: the load
+// carried, on what, and whether the exposure was clean.
 type LoggedLoad struct {
 	Kg        float64
 	Implement string
@@ -35,12 +36,12 @@ func (l LoggedLoad) String() string {
 	return fmt.Sprintf("%g %s", l.Kg, outcome)
 }
 
-// How a generated load stands against what he lifted, on the same implement.
+// How a generated load stands against what was lifted, on the same implement.
 const (
 	AsLifted    = "as lifted"
 	MatchedMiss = "matched a miss"
 	// OnePast is one rung beyond a clean exposure: what the rules would have
-	// him step to.
+	// the person step to.
 	OnePast   = "one step past clean"
 	TooHeavy  = "too heavy"
 	Under     = "under"
@@ -53,7 +54,7 @@ const (
 // LoadClasses is the classes in the order they are reported.
 var LoadClasses = []string{AsLifted, OnePast, Under, MatchedMiss, EasedMiss, TooHeavy, Unscored}
 
-// Classify grades a generated exercise's load against what he lifted on the
+// Classify grades a generated exercise's load against what was lifted on the
 // movement. The week's log has one exposure per movement, so a movement on two
 // days is graded against the same one.
 func Classify(e workout.PlanExercise, l LoggedLoad, f validate.Facts) string {

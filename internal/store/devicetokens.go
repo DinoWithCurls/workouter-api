@@ -203,6 +203,8 @@ func (d *DB) TokenByHash(ctx context.Context, hash []byte) (DeviceToken, bool, e
 	return t, err == nil, err
 }
 
+// TokenCounts is how many device tokens were ever minted, and how many are
+// not revoked.
 func (d *DB) TokenCounts(ctx context.Context) (TokenCounts, error) {
 	var c TokenCounts
 	err := d.Conn.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL) FROM api_tokens`).Scan(&c.Ever, &c.Active)

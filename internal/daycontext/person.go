@@ -17,7 +17,7 @@ func CheckProfile(raw []byte) error {
 }
 
 // personParts is the profile's sections without their headings, which
-// StaticBlock writes.
+// WeekContext writes.
 type personParts struct {
 	// head is "PERSON" down to the away line.
 	head string
@@ -27,11 +27,11 @@ type personParts struct {
 }
 
 // personSections is the part of the profile a generator can act on, as the
-// static block's sections; the raw profile is several times larger.
+// week context's sections; the raw profile is several times larger.
 //
 // # What is sent, and what is dropped, and why
 //
-// The test is not "is this true about the user". It is "can the agent do
+// The test is not "is this true about the person". It is "can the agent do
 // anything different because of it". Everything here is one of three things:
 //
 //	SENT      it changes a load, a movement choice or a rep target
@@ -70,7 +70,7 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 			"cannot be prescribed, so 'do not suggest' is a rule with nothing to bind to",
 		"excludedMovements": "code owns it — excluded movements are filtered out of the " +
 			"library block, so the model never sees one to prescribe",
-		"retiredIssues": "they hold nothing: the static block sends the open issues only",
+		"retiredIssues": "they hold nothing: the week context sends the open issues only",
 		"secondDayLight": "code owns it — which movements may go a rung lighter on the second " +
 			"day of a type. The day's line offers the light load on those and no other, so " +
 			"the model is told per line and never given the list to apply",
@@ -158,7 +158,7 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 	}
 	out.head = b.String()
 
-	// What the user has ASKED for, above the issues, because it outranks them: an
+	// What the person has ASKED for, above the issues, because it outranks them: an
 	// issue is evidence the model weighs, a hold is an instruction it follows.
 	// One line each -- the resolved movements go in the day's facts, filtered to
 	// the day type, where they cost a fraction of what they cost here.
@@ -197,7 +197,7 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 	// are what holds loads this week, and a pain hold is an override that the model
 	// has to be able to read. `illness`, `history`, `observedOnNote` and the
 	// rest are the argument for the entry rather than the entry — written for
-	// the user.
+	// whoever edits the profile.
 	b.Reset()
 	for _, is := range p.OpenIssues {
 		fmt.Fprintf(&b, "- %s (reported %s, week %d", is.ID, is.Reported, is.Week)

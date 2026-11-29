@@ -29,6 +29,8 @@ type AgentPlanner struct {
 	Log   func(string)
 }
 
+// Run plans the job's days that are not in done, recording each day as it
+// ends, and returns the tokens spent.
 func (p *AgentPlanner) Run(ctx context.Context, j store.Job, done map[int]bool) (int, error) {
 	c, err := daycontext.Source{Rules: p.Rules, DB: p.DB}.Load(ctx, PersonID, j.Week)
 	if err != nil {

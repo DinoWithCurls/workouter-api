@@ -6,7 +6,7 @@ import (
 	"workouter-api/internal/workout"
 )
 
-// constraints checks every slot against what the user or an open issue has
+// constraints checks every slot against what the person or an open issue has
 // limited.
 //
 // A movement already covered by the pain hold's own ceiling (`HeldAt`, from an issue's

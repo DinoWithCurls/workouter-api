@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DatabaseURLName is the variable DatabaseURL reads.
 const DatabaseURLName = "DATABASE_URL"
 
 // DatabaseURL is one variable, no components: a URL is one string that a

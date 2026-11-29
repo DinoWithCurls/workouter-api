@@ -1,6 +1,7 @@
-// Package ingest distils the stored weeks into week_digests. It runs after a
-// log arrives, from cmd/dbingest or from the API, and is safe to run again at
-// any time: every digest is derivable from `weeks`, and a rerun replaces the
+// Package ingest distils the stored weeks into week_digests (see
+// internal/digest), rebuilding them from the logs. It runs after a log
+// arrives, from cmd/dbingest or from the API, and is safe to run again at any
+// time: every digest is derivable from `weeks`, and a rerun replaces the
 // digests it covers, deleting the ones no longer derived.
 //
 // What it stores are facts, not rulings: whether a load came down, whether the
@@ -30,7 +31,7 @@ type Counts struct {
 	Dropped   int
 	Collapsed int
 	// Pains is every pain flag, in the order found, so the run can be read
-	// against what the user remembers happening.
+	// against what the person remembers happening.
 	Pains []string
 	// OutcomeInDifficulty counts rows whose difficulty said "couldn't complete",
 	// which is an outcome and not a difficulty. Stored as NULL here; the raw

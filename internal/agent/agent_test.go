@@ -26,14 +26,14 @@ type week struct {
 	// swapDropped; the last entry repeats.
 	swapSeq   [][]string
 	swapCalls int
-	// keep and free are what Keep answers.
+	// keep and free are what KeptMovements answers.
 	keep []string
 	free int
 	// label is what Label answers; "" is Push.
 	label string
 	// last is last week's size for the day; 0 is none. The budget is 2.
 	last int
-	// noRange makes SizeRange answer 0, 0: no size is known.
+	// noRange makes ExerciseCountRange answer 0, 0: no size is known.
 	noRange bool
 	// noHistory is the movements get_history has nothing for.
 	noHistory map[string]bool

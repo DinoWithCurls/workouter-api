@@ -47,13 +47,13 @@ func TestAllowedLoadIsTheColumn(t *testing.T) {
 			}
 			h, ok := ctx.AllowedLoad(c.id)
 			if !ok {
-				t.Fatalf("Hint(%q) has no entry, want one", c.id)
+				t.Fatalf("AllowedLoad(%q) has no entry, want one", c.id)
 			}
 			if h.Last != c.last || h.Up != c.up || h.Earned != c.earned || h.Literal() != c.literal || h.Floor != c.floor {
-				t.Errorf("Hint(%q) = last %v up %v earned %v literal %v floor %v, want %v %v %v %v %v",
+				t.Errorf("AllowedLoad(%q) = last %v up %v earned %v literal %v floor %v, want %v %v %v %v %v",
 					c.id, h.Last, h.Up, h.Earned, h.Literal(), h.Floor, c.last, c.up, c.earned, c.literal, c.floor)
 			}
-			// The column is built from the same hint: it must say what Hint says.
+			// The column is built from the same AllowedLoad: it must say what AllowedLoad says.
 			got, err := ctx.DayContext(1, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -74,7 +74,7 @@ func TestAllowedLoadHasNoEntryWhereTheColumnHasNone(t *testing.T) {
 	for _, id := range []string{"pec_deck_fly", "lateral_raise", "dumbbell_fly", "never_trained", "no_such_movement"} {
 		t.Run(id, func(t *testing.T) {
 			if h, ok := c.AllowedLoad(id); ok {
-				t.Errorf("Hint(%q) = %+v, want no entry", id, h)
+				t.Errorf("AllowedLoad(%q) = %+v, want no entry", id, h)
 			}
 		})
 	}
@@ -84,7 +84,7 @@ func TestAllowedLoadHasNoEntryWhereTheColumnHasNone(t *testing.T) {
 	}
 	for _, id := range []string{"lateral_raise", "dumbbell_fly"} {
 		if col := lineOf(t, got, id); strings.Contains(col, "earned") || col[0] >= '1' && col[0] <= '9' {
-			t.Errorf("%s's allowed load %q gives a load, which Hint refuses", id, col)
+			t.Errorf("%s's allowed load %q gives a load, which AllowedLoad refuses", id, col)
 		}
 	}
 }
@@ -127,7 +127,7 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 			}
 			h, _ := ctx.AllowedLoad("pec_deck_fly")
 			if h.Floor == c.mayGoLower {
-				t.Errorf("Hint floor = %v, want %v", h.Floor, !c.mayGoLower)
+				t.Errorf("AllowedLoad floor = %v, want %v", h.Floor, !c.mayGoLower)
 			}
 			got, err := ctx.DayContext(1, nil)
 			if err != nil {
@@ -145,7 +145,7 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 func TestEarnedStepIsAnInstruction(t *testing.T) {
 	h, ok := hintFixture().AllowedLoad("seated_chest_press")
 	if !ok || !h.Earned {
-		t.Fatalf("Hint = %+v, %v, want an earned step", h, ok)
+		t.Fatalf("AllowedLoad = %+v, %v, want an earned step", h, ok)
 	}
 	col, note := h.text()
 	if want := "20; 25 earned: step up"; col != want || note != "" {
@@ -166,7 +166,7 @@ func TestEarnedStepIsAnInstruction(t *testing.T) {
 
 // The column tells an earned step to be taken and names a step that is on the
 // ladder but not earned as not earned, and the carried facts the gate warns
-// from say the same as the hint.
+// from say the same as the allowed load.
 func TestAllowedLoadColumnWordsTheStep(t *testing.T) {
 	ctx := hintFixture()
 	for _, c := range []struct {
@@ -177,13 +177,13 @@ func TestAllowedLoadColumnWordsTheStep(t *testing.T) {
 	} {
 		h, ok := ctx.AllowedLoad(c.id)
 		if !ok {
-			t.Fatalf("Hint(%q) has no entry", c.id)
+			t.Fatalf("AllowedLoad(%q) has no entry", c.id)
 		}
 		if got, _ := h.text(); got != c.want {
 			t.Errorf("%s column = %q, want %q", c.id, got, c.want)
 		}
 		if got := ctx.Facts().LastCarried[c.id]; got.Earned != h.Earned {
-			t.Errorf("%s: Facts say earned %v, the hint says %v", c.id, got.Earned, h.Earned)
+			t.Errorf("%s: Facts say earned %v, AllowedLoad says %v", c.id, got.Earned, h.Earned)
 		}
 	}
 	lc := ctx.Facts().LastCarried["pec_deck_fly"]

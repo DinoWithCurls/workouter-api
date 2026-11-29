@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs one of the API's tools exactly as the service runs: as the workouter user,
-# with /etc/workouter-api.env, from /opt/workouter-api.
+# wctl (workouter control) runs one of the API's tools exactly as the service
+# runs: as the workouter user, with /etc/workouter-api.env, from
+# /opt/workouter-api.
 #
 #   sudo wctl token -list
 #   sudo wctl token -revoke phone-1a2b3c4d

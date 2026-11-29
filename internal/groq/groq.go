@@ -24,8 +24,10 @@ import (
 )
 
 const (
+	// DefaultBaseURL is Groq's OpenAI-compatible endpoint.
 	DefaultBaseURL = "https://api.groq.com/openai/v1"
-	DefaultModel   = "openai/gpt-oss-120b"
+	// DefaultModel is the model the agent plans with.
+	DefaultModel = "openai/gpt-oss-120b"
 )
 
 // Client talks to one Groq-compatible endpoint.
@@ -35,6 +37,7 @@ type Client struct {
 	HTTP    *http.Client
 }
 
+// New is a client for Groq with the given API key.
 func New(key string) *Client {
 	return &Client{
 		Key:     key,
@@ -64,6 +67,7 @@ type Tool struct {
 	Function ToolFunction `json:"function"`
 }
 
+// ToolFunction is a tool's name, description and JSON Schema parameters.
 type ToolFunction struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`

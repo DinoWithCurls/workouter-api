@@ -59,7 +59,7 @@ func TestSecondDayOffersTheRungBelowOnTheListedMovements(t *testing.T) {
 }
 
 // A slot that names no implement, on a movement with several, takes the one the
-// hint names.
+// allowed load names.
 func TestSecondDayLightOfASlotThatNamesNoImplement(t *testing.T) {
 	c := lightWeek(t)
 	decided := []workout.PlanDay{decidedDay(1, workout.PlanExercise{PatternID: "bicep_curl", TargetSets: 3, TargetReps: "10-12", TargetWeightKg: flt(10)})}

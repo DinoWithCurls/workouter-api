@@ -38,7 +38,7 @@ func Plan(p workout.Plan, target int, f Facts) []Finding {
 
 	// A warning: a real trained week can have fewer days than the schedule (a
 	// first week back), and a validator that calls it illegal is wrong about what
-	// the schedule is. It is what the user aims at, not a contract.
+	// the schedule is. It is what the person aims at, not a contract.
 	if f.Days > 0 && len(p.Days) != f.Days {
 		add(Warn, "week-shape", "week", "%d days, the schedule says %d", len(p.Days), f.Days)
 	}

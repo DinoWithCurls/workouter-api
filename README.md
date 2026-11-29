@@ -52,7 +52,7 @@ server rather than in the conversation. A clean day is one model turn of about
 | `internal/ingest`, `internal/digest`, `internal/classify` | distil stored weeks into `week_digests`: carried load, reps, drops, pain flags |
 | `internal/tokens`, `cmd/budget` | exact token counts (o200k_base) and the per-day budget assertion |
 | `internal/groq` | Groq client with tool calls and retries (429, 5xx, dropped connections) |
-| `internal/eval`, `cmd/eval` | scores generated weeks for repeatability and against a stored week, beside a repeat-last-week baseline |
+| `internal/eval`, `cmd/eval` | scores generated weeks for repeatability and against a stored week, beside a repeat-last-week baseline and a rules baseline (last week with each allowed load taken literally) |
 | `internal/workout`, `internal/config` | the shared training types (plan, log, library, gym); `.env` and environment handling |
 
 ## Running it
