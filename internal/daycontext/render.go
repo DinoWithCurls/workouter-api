@@ -1,0 +1,91 @@
+// Package daycontext builds what the agent is told about one training day: it reads
+// the store once per target week (Source.Load), loads the rules, and renders
+// the day's facts compactly. Every token here is re-sent on every turn of a
+// day's conversation, so the renderers keep only what the agent can act on.
+package daycontext
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"workouter-api/internal/workout"
+)
+
+// ladderLines is the rungs, one line per implement. Every prescribed load must
+// land on one, so this is the one part of the gym profile the agent cannot
+// work without.
+//
+// Each implement keeps the first sentence of its basis, which says what the
+// number counts ("both sides added together", "the bar is not counted"). A
+// never-trained movement has no history to read that from, and a first load
+// read the wrong way is off by half or double. The justification after it
+// goes. An inverted ladder keeps its second sentence, which says so.
+func ladderLines(gym workout.GymProfile) string {
+	var b strings.Builder
+	// Sorted, because a map range is not. A builder that asserts a token
+	// budget must produce the same bytes for the same inputs, or the number it
+	// asserts is one of several it might have produced.
+	names := make([]string, 0, len(gym.Implements))
+	for name := range gym.Implements {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		im := gym.Implements[name]
+		if len(im.Rungs) == 0 {
+			fmt.Fprintf(&b, "%s: %s\n", name, shortBasis(im.Basis, 2))
+			continue
+		}
+		rungs := make([]string, len(im.Rungs))
+		for i, r := range im.Rungs {
+			rungs[i] = trimFloat(r)
+		}
+		fmt.Fprintf(&b, "%s: %s", name, strings.Join(rungs, " "))
+		if im.BeyondStep > 0 {
+			fmt.Fprintf(&b, " then +%s", trimFloat(im.BeyondStep))
+		}
+		n := 1
+		if im.Inverted {
+			n = 2
+		}
+		if basis := shortBasis(im.Basis, n); basis != "" {
+			fmt.Fprintf(&b, "  (%s)", basis)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// shortBasis keeps the first n sentences of an implement's basis.
+//
+// The basis prose is most of the ladders block, but it cannot simply go. "The
+// weight of one dumbbell, not the pair" and "it goes DOWN as you get stronger"
+// are the difference between a legal load and an absurd one.
+//
+// The basis strings are written definition-first and justification-second, so
+// two sentences keep every semantic clause and drop the argument for it. This
+// is prose surgery on the data file; a `basisShort` authored where the data
+// lives would be the honest form.
+func shortBasis(s string, max int) string {
+	kept, n := 0, 0
+	for i, r := range s {
+		if r != '.' && r != '!' {
+			continue
+		}
+		// Not a sentence end if it is a decimal point or an abbreviation.
+		if i+1 < len(s) && s[i+1] != ' ' && s[i+1] != '\n' {
+			continue
+		}
+		n++
+		kept = i + 1
+		if n == max {
+			return strings.TrimSpace(s[:kept])
+		}
+	}
+	return strings.TrimSpace(s)
+}
+
+func trimFloat(f float64) string {
+	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".")
+}

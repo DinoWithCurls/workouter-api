@@ -3,7 +3,7 @@ package validate
 import (
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // rungOK asks whether a load exists on this gym's floor.
@@ -18,7 +18,7 @@ import (
 // judged against the movement's real ladders rather than against whichever
 // ladder the name points at -- otherwise 7.5 on a pin-stack-only movement would
 // pass by calling itself a dumbbell.
-func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
+func rungOK(w float64, e workout.PlanExercise, f Facts) (string, bool) {
 	names := f.MovementImplements[e.PatternID]
 	if e.Implement != "" && usable(e.PatternID, e.Implement, f) {
 		names = []string{e.Implement}
@@ -56,7 +56,7 @@ func rungOK(w float64, e model.PlanExercise, f Facts) (string, bool) {
 // A ladder with exactly one rung and no step beyond it is not a ladder: that is
 // `cardio`, whose rungs are [0] and whose basis reads "Not loaded. Measured in
 // time." An implement with a zero rung takes an absent load too.
-func nullIllegal(e model.PlanExercise, f Facts) bool {
+func nullIllegal(e workout.PlanExercise, f Facts) bool {
 	names := f.MovementImplements[e.PatternID]
 	if e.Implement != "" && usable(e.PatternID, e.Implement, f) {
 		names = []string{e.Implement}

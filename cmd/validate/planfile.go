@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // loadPlanFile reads a plan in the app's schema.
-func loadPlanFile(path string) (model.Plan, error) {
-	var p model.Plan
+func loadPlanFile(path string) (workout.Plan, error) {
+	var p workout.Plan
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return p, err

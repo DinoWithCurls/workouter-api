@@ -8,15 +8,15 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func writeRun(t *testing.T, meta agent.Meta) string {
 	t.Helper()
 	turn := func(n int) agent.Turn { return agent.Turn{Usage: groq.Usage{TotalTokens: n}} }
 	run := agent.Run{Meta: meta, Days: []agent.Day{
-		{Day: model.PlanDay{DayNumber: 1}, Accepted: true, Turns: []agent.Turn{turn(5000), turn(700)}},
-		{Day: model.PlanDay{DayNumber: 2}, Turns: []agent.Turn{turn(6000)}},
+		{Day: workout.PlanDay{DayNumber: 1}, Accepted: true, Turns: []agent.Turn{turn(5000), turn(700)}},
+		{Day: workout.PlanDay{DayNumber: 2}, Turns: []agent.Turn{turn(6000)}},
 	}}
 	path := filepath.Join(t.TempDir(), "run.json")
 	if err := agent.WriteRun(path, run); err != nil {

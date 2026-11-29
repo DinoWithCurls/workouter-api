@@ -24,18 +24,18 @@ import (
 	"strconv"
 	"strings"
 
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/tokens"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // findingLoadNote is the note a first week's exercises carry: the rules ask
 // for it, the same every time, and the phone shows only what is in Notes.
 const findingLoadNote = "Finding your working load: an easy effort, about 5-6 of 10. Next week builds on what you log."
 
-// Week is what the tools read. *dayctx.Context is one.
+// Week is what the tools read. *daycontext.Week is one.
 type Week interface {
 	Target() int
 	FirstWeek() bool
@@ -43,15 +43,15 @@ type Week interface {
 	MovementName(id string) string
 	Size(day int) int
 	SizeRange(day int) (lo, hi int)
-	Swaps(day int, days []model.PlanDay) (int, []string)
+	Swaps(day int, days []workout.PlanDay) (int, []string)
 	Keep(day int) (ids []string, free int)
 	Rules() string
 	// System is the system message: the rules, then the static block.
 	System() string
 	Candidates(day int) (movements, implements []string)
-	DayContext(day int, decided []model.PlanDay) (string, error)
+	DayContext(day int, decided []workout.PlanDay) (string, error)
 	// Loads is the load the day's lines give each movement they give one for.
-	Loads(day int, decided []model.PlanDay) map[string]string
+	Loads(day int, decided []workout.PlanDay) map[string]string
 	MovementHistory(ctx context.Context, id string, weeks int) (string, error)
 }
 
@@ -117,7 +117,7 @@ type Turn struct {
 
 // Day is one conversation's outcome.
 type Day struct {
-	Day      model.PlanDay
+	Day      workout.PlanDay
 	Accepted bool
 	Turns    []Turn
 	Messages []groq.Message
@@ -132,7 +132,7 @@ func (d Day) Tokens() int {
 }
 
 // Plan decides one day. decided is the days of this week already accepted.
-func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day, error) {
+func (a *Agent) Plan(ctx context.Context, day int, decided []workout.PlanDay) (Day, error) {
 	var out Day
 	a.startStep(day)
 	movements, implements := a.Week.Candidates(day)
@@ -257,8 +257,8 @@ func (a *Agent) Plan(ctx context.Context, day int, decided []model.PlanDay) (Day
 }
 
 // run executes one tool call and returns what goes back to the model.
-func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call groq.ToolCall, warn bool) (string, bool, model.PlanDay, []validate.Finding) {
-	var zero model.PlanDay
+func (a *Agent) run(ctx context.Context, day int, decided []workout.PlanDay, call groq.ToolCall, warn bool) (string, bool, workout.PlanDay, []validate.Finding) {
+	var zero workout.PlanDay
 	switch call.Function.Name {
 	case "get_history":
 		var args struct {
@@ -276,7 +276,7 @@ func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call 
 			}
 			return "error: " + err.Error(), false, zero, nil
 		}
-		a.historyStep(day, args.MovementID, dayctx.HistoryWeeks(args.Weeks), s)
+		a.historyStep(day, args.MovementID, daycontext.HistoryWeeks(args.Weeks), s)
 		return s, false, zero, nil
 	case "submit_day":
 		return a.Gate(day, decided, call.Function.Arguments, warn)
@@ -297,7 +297,7 @@ func (a *Agent) run(ctx context.Context, day int, decided []model.PlanDay, call 
 // too, so the fix and the second thoughts come in one turn, not two. After
 // that round every warning passes silently: a round per check would cost a
 // further turn for each judgement call.
-func (a *Agent) Gate(day int, decided []model.PlanDay, raw string, warn bool) (string, bool, model.PlanDay, []validate.Finding) {
+func (a *Agent) Gate(day int, decided []workout.PlanDay, raw string, warn bool) (string, bool, workout.PlanDay, []validate.Finding) {
 	result, accepted, pd, findings := a.submit(day, decided, raw)
 	if !askedRepair(warn, findings) {
 		return result, accepted, pd, findings
@@ -330,16 +330,16 @@ func Refused(result string) bool {
 // submit judges one day. The day is judged with the week's decided days beside it,
 // so a check that spans days (a load going up inside a week) sees them, and
 // only this day's findings are returned.
-func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bool, model.PlanDay, []validate.Finding) {
+func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, bool, workout.PlanDay, []validate.Finding) {
 	var args struct {
-		Exercises []model.PlanExercise `json:"exercises"`
+		Exercises []workout.PlanExercise `json:"exercises"`
 	}
-	pd := model.PlanDay{DayNumber: day, Label: a.Week.Label(day)}
+	pd := workout.PlanDay{DayNumber: day, Label: a.Week.Label(day)}
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return "refused: arguments are not valid JSON: " + err.Error(), false, pd, nil
 	}
 	pd.Exercises = args.Exercises
-	week := append(append([]model.PlanDay{}, decided...), pd)
+	week := append(append([]workout.PlanDay{}, decided...), pd)
 	filled := Fill(week[len(week)-1:], a.Facts)
 	var mine []validate.Finding
 	where := fmt.Sprintf("day %d", day)
@@ -371,7 +371,7 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 				Message: fmt.Sprintf("%s has no load; its line gives %s", e.PatternID, load)})
 		}
 	}
-	if total, dropped := a.Week.Swaps(day, week); total > dayctx.MaxSwapsPerWeek && len(dropped) > 0 {
+	if total, dropped := a.Week.Swaps(day, week); total > daycontext.MaxSwapsPerWeek && len(dropped) > 0 {
 		// The refusal names what to keep as well as what went: told only the
 		// one dropped, the model drops another from a list it has not got.
 		keep, free := a.Week.Keep(day)
@@ -381,7 +381,7 @@ func (a *Agent) submit(day int, decided []model.PlanDay, raw string) (string, bo
 		}
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "swaps", Where: where,
 			Message: fmt.Sprintf("drops %s from last week's day %d; with the earlier days the week swaps %d, at most %d beyond pain or a hold: %s: %s",
-				strings.Join(dropped, ", "), day, total, dayctx.MaxSwapsPerWeek, which, strings.Join(keep, ", ")),
+				strings.Join(dropped, ", "), day, total, daycontext.MaxSwapsPerWeek, which, strings.Join(keep, ", ")),
 			Key: strings.Join(dropped, ",")})
 	}
 	if validate.Errors(mine) == 0 {
@@ -557,7 +557,7 @@ func estimate(msgs []groq.Message, toolTok int) int {
 // FirstTurn is what a day's first request would count at admission, and what
 // it leaves of the 8,000-token gate for the reply. cmd/budget asserts it for
 // every day; a clean day is this one turn.
-func FirstTurn(w Week, day int, decided []model.PlanDay) (sent, left int, err error) {
+func FirstTurn(w Week, day int, decided []workout.PlanDay) (sent, left int, err error) {
 	movements, implements := w.Candidates(day)
 	if len(movements) == 0 {
 		return 0, 0, fmt.Errorf("day %d: %w", day, ErrNoCandidates)

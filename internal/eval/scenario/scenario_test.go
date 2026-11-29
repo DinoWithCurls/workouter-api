@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"workouter-api/internal/agent"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/note"
 	"workouter-api/internal/store"
 	"workouter-api/internal/testdb"
@@ -212,9 +212,9 @@ func readPins(t *testing.T) map[string]pin {
 
 // contextOf is the first message the agent is given for a scenario's day, built
 // as Run builds it, and the context it came from.
-func contextOf(t *testing.T, sc Scenario, db *store.DB, rules []byte) (string, *dayctx.Context) {
+func contextOf(t *testing.T, sc Scenario, db *store.DB, rules []byte) (string, *daycontext.Week) {
 	t.Helper()
-	c, err := dayctx.Source{Rules: rules, DB: db}.Load(context.Background(), PersonID, sc.Week)
+	c, err := daycontext.Source{Rules: rules, DB: db}.Load(context.Background(), PersonID, sc.Week)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestFixturesThatCannotMeanWhatTheySay(t *testing.T) {
 	}{
 		{"a type beside a split", func(s *Scenario) { s.Type = "push" }, "split and a type both"},
 		{"a day past the split", func(s *Scenario) { s.Day = 5 }, "day 5 is not in a 4-day split"},
-		{"a day type nothing knows", func(s *Scenario) { s.Split = []string{"push", "arms", "legs", "push"} }, `"arms" is not one dayctx knows`},
+		{"a day type nothing knows", func(s *Scenario) { s.Split = []string{"push", "arms", "legs", "push"} }, `"arms" is not one daycontext knows`},
 		{"a decided copy of the day planned", func(s *Scenario) { s.Decided[0].Day = 4 }, "decided day 4"},
 		{"a decided day twice", func(s *Scenario) { s.Decided[1].Day = 1 }, "decided day 1"},
 		{"a row on a day the split lacks", func(s *Scenario) { s.Digests[0].Day = 6 }, "is on day 6 of a 4-day split"},
@@ -357,7 +357,7 @@ func TestStoredNotes(t *testing.T) {
 		t.Run(c.id, func(t *testing.T) {
 			sc := byID(t, c.id)
 			db := seeded(t, sc)
-			hist, err := db.History(context.Background(), dayctx.HistoryCap, sc.Week-1)
+			hist, err := db.History(context.Background(), daycontext.HistoryCap, sc.Week-1)
 			if err != nil {
 				t.Fatal(err)
 			}

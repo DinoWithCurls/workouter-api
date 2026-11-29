@@ -7,7 +7,7 @@ import (
 
 	"workouter-api/internal/agent"
 	"workouter-api/internal/eval"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // loadSample reads an agent run, a plan file, or a bare array of days as the
@@ -35,7 +35,7 @@ func loadSample(path string, week int, database string) (eval.Sample, error) {
 // runSample is a run as a sample: the days the gate accepted, and what it cost
 // to get them, refused days included.
 func runSample(label string, run agent.Run) eval.Sample {
-	var days []model.PlanDay
+	var days []workout.PlanDay
 	for _, d := range run.Accepted() {
 		days = append(days, d.Day)
 	}
@@ -80,16 +80,16 @@ func provenance(m agent.Meta) string {
 	return fmt.Sprintf("%s, %s, %s, %s", m.Tool, commit, prompt, m.Database)
 }
 
-func planDays(path string) ([]model.PlanDay, error) {
+func planDays(path string) ([]workout.PlanDay, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var p model.Plan
+	var p workout.Plan
 	if err := json.Unmarshal(b, &p); err == nil && len(p.Days) > 0 {
 		return p.Days, nil
 	}
-	var days []model.PlanDay
+	var days []workout.PlanDay
 	if err := json.Unmarshal(b, &days); err == nil && len(days) > 0 {
 		return days, nil
 	}

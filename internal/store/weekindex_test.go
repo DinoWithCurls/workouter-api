@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func TestWeekIndex(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
-	day := func(n int) model.PlanDay {
-		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
+	day := func(n int) workout.PlanDay {
+		return workout.PlanDay{DayNumber: n, Exercises: []workout.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
 	}
 	for _, p := range []struct {
 		week, day int

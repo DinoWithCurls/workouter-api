@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"workouter-api/internal/digest"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func kg(v float64) *float64 { return &v }
 
-var gym = model.GymProfile{
-	Implements: map[string]model.Implement{
+var gym = workout.GymProfile{
+	Implements: map[string]workout.Implement{
 		"plate_loaded": {},
 		"dumbbell":     {},
 		"assist_stack": {Inverted: true},

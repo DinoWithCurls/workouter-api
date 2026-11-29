@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // midWeekIncreases finds a movement prescribed twice in one week at a higher
@@ -17,7 +17,7 @@ import (
 // Checked on whatever days it is given: the days decided so far plus the one
 // being submitted during generation, the whole week at the end. So the rise is
 // caught where it can still be repaired.
-func midWeekIncreases(ds []model.PlanDay, f Facts) []Finding {
+func midWeekIncreases(ds []workout.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 

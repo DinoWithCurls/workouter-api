@@ -31,12 +31,12 @@ import (
 	"workouter-api/internal/api"
 	"workouter-api/internal/budget"
 	"workouter-api/internal/config"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
 	"workouter-api/internal/ingest"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 func main() {
@@ -99,7 +99,7 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 
 	// What would make a day too big to send is found now, not when a plan is
 	// asked for. Not fatal: the library, the weeks and the logs still serve.
-	if r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db}, api.PersonID, 0, budget.Reserve); err != nil {
+	if r, err := budget.Check(ctx, daycontext.Source{Rules: rules, DB: db}, api.PersonID, 0, budget.Reserve); err != nil {
 		log.Warn("budget not checked", "err", err)
 	} else if p := r.Problem(); p != "" {
 		log.Error("budget: a day will not fit the gate", "problem", p)
@@ -124,7 +124,7 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 		Movements: api.StoreMovements{DB: db, Rules: rules},
 		Claim:     func(ctx context.Context) (bool, error) { return store.ClaimModel(ctx, owner, key) },
 		CheckProfile: func(ctx context.Context, raw []byte) error {
-			r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: db, Profile: raw}, api.PersonID, 0, budget.Reserve)
+			r, err := budget.Check(ctx, daycontext.Source{Rules: rules, DB: db, Profile: raw}, api.PersonID, 0, budget.Reserve)
 			if err != nil {
 				return err
 			}
@@ -133,8 +133,8 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 			}
 			return nil
 		},
-		CheckPlan: func(ctx context.Context, week int, p model.Plan) ([]validate.Finding, error) {
-			c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, api.PersonID, week)
+		CheckPlan: func(ctx context.Context, week int, p workout.Plan) ([]validate.Finding, error) {
+			c, err := daycontext.Source{Rules: rules, DB: db}.Load(ctx, api.PersonID, week)
 			if err != nil {
 				return nil, err
 			}

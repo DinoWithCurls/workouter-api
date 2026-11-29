@@ -7,10 +7,11 @@
 package digest
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
-	"workouter-api/internal/load"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // Exposure is one movement on one training day.
@@ -53,7 +54,7 @@ type Movement struct {
 // movement that keeps being skipped is information the agent should act on.
 // Whatever was logged is history, planned or not, on a day with a plan or
 // without one.
-func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Movement {
+func Build(plans map[int]workout.Plan, logs map[int]workout.Log, upToWeek int) []Movement {
 	byID := map[string]*Movement{}
 	add := func(id string, e Exposure) {
 		m, ok := byID[id]
@@ -71,16 +72,16 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 	for w := range logs {
 		weeks[w] = true
 	}
-	for _, w := range load.SortedWeeks(weeks) {
+	for _, w := range slices.Sorted(maps.Keys(weeks)) {
 		if upToWeek > 0 && w > upToWeek {
 			continue
 		}
 		lg, hasLog := logs[w]
-		planDays := map[int]model.PlanDay{}
+		planDays := map[int]workout.PlanDay{}
 		for _, pd := range plans[w].Days {
 			planDays[pd.DayNumber] = pd
 		}
-		logDays := map[int][]model.LogExercise{}
+		logDays := map[int][]workout.LogExercise{}
 		for _, ld := range lg.Days {
 			logDays[ld.DayNumber] = append(logDays[ld.DayNumber], ld.Exercises...)
 		}
@@ -91,7 +92,7 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 		for d := range logDays {
 			days[d] = true
 		}
-		for _, d := range load.SortedWeeks(days) {
+		for _, d := range slices.Sorted(maps.Keys(days)) {
 			pd, entries := planDays[d], logDays[d]
 			used := make([]bool, len(entries))
 			swapped := map[string]bool{}
@@ -142,7 +143,7 @@ func Build(plans map[int]model.Plan, logs map[int]model.Log, upToWeek int) []Mov
 // match is the entry that filled a plan slot, or -1: the entry carrying the
 // slot's id, else, for logs that carry no slot id, the last unclaimed entry of
 // the same movement without one.
-func match(pe model.PlanExercise, entries []model.LogExercise, used []bool) int {
+func match(pe workout.PlanExercise, entries []workout.LogExercise, used []bool) int {
 	if pe.SlotID != "" {
 		for i, le := range entries {
 			if !used[i] && le.SlotID == pe.SlotID {
@@ -158,7 +159,7 @@ func match(pe model.PlanExercise, entries []model.LogExercise, used []bool) int 
 	return -1
 }
 
-func exposure(week, day int, le model.LogExercise) Exposure {
+func exposure(week, day int, le workout.LogExercise) Exposure {
 	return Exposure{
 		Week: week, Day: day,
 		WeightKg:   carried(le.SetsLogged),
@@ -174,7 +175,7 @@ func exposure(week, day int, le model.LogExercise) Exposure {
 // carried is the load the working sets were done at: the modal weight, not the
 // first or the heaviest. A warmup set logged at a lighter weight should not
 // redefine what the movement is being trained at.
-func carried(sets []model.LoggedSet) *float64 {
+func carried(sets []workout.LoggedSet) *float64 {
 	counts := map[float64]int{}
 	var best float64
 	var bestN int
@@ -195,7 +196,7 @@ func carried(sets []model.LoggedSet) *float64 {
 	return &best
 }
 
-func reps(sets []model.LoggedSet) []int {
+func reps(sets []workout.LoggedSet) []int {
 	out := make([]int, 0, len(sets))
 	for _, s := range sets {
 		out = append(out, s.Reps)

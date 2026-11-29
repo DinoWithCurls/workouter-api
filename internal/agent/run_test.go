@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func turn(total int) Turn { return Turn{Usage: groq.Usage{TotalTokens: total}} }
@@ -21,8 +21,8 @@ func sampleRun() Run {
 		Meta: Meta{Tool: "agent", Commit: "abc123", Dirty: true, Database: "workouter", Week: 5, Days: []int{1, 2}, Phase: "build",
 			Effort: "low", Cap: 12000, MaxOut: 2500, MaxTurns: 6, Model: "m", Started: time.Date(2026, 10, 28, 9, 0, 0, 0, time.UTC)},
 		Days: []Day{
-			{Day: model.PlanDay{DayNumber: 1}, Accepted: true, Turns: []Turn{turn(5000), turn(600)}},
-			{Day: model.PlanDay{DayNumber: 2}, Turns: []Turn{turn(5200)}},
+			{Day: workout.PlanDay{DayNumber: 1}, Accepted: true, Turns: []Turn{turn(5000), turn(600)}},
+			{Day: workout.PlanDay{DayNumber: 2}, Turns: []Turn{turn(5200)}},
 		},
 	}
 }

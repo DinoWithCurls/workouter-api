@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // Plan runs every check and returns findings ordered worst-first.
@@ -20,7 +20,7 @@ import (
 // 0 means the caller does not know the week either. Then every open issue
 // applies: the check fails closed, because a load wrongly held costs a week and
 // a load wrongly raised on a joint that hurts costs more than that.
-func Plan(p model.Plan, target int, f Facts) []Finding {
+func Plan(p workout.Plan, target int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 
@@ -62,13 +62,13 @@ func Plan(p model.Plan, target int, f Facts) []Finding {
 // day count) cannot pass on part of a week.
 //
 // week is the week the days belong to; 0 applies every open issue.
-func Days(ds []model.PlanDay, week int, f Facts) []Finding {
+func Days(ds []workout.PlanDay, week int, f Facts) []Finding {
 	out := days(ds, week, f)
 	sortFindings(out)
 	return out
 }
 
-func days(ds []model.PlanDay, week int, f Facts) []Finding {
+func days(ds []workout.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 
@@ -241,7 +241,7 @@ func OpenWith(day, week int, f Facts) (Anchor, bool) {
 // dayNumbering describes days that are not numbered 1 to N each once, or
 // returns "". A day with no number is reported where it sits, by the day loop,
 // and not a second time here.
-func dayNumbering(days []model.PlanDay) string {
+func dayNumbering(days []workout.PlanDay) string {
 	nums := make([]int, 0, len(days))
 	for _, d := range days {
 		if d.DayNumber <= 0 {
@@ -258,7 +258,7 @@ func dayNumbering(days []model.PlanDay) string {
 	return ""
 }
 
-func dayKey(d model.PlanDay) string {
+func dayKey(d workout.PlanDay) string {
 	parts := make([]string, 0, len(d.Exercises))
 	for _, e := range d.Exercises {
 		parts = append(parts, fmt.Sprintf("%s@%s", e.PatternID, kg(deref(e.TargetWeightKg))))

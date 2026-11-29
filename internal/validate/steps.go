@@ -3,7 +3,7 @@ package validate
 import (
 	"fmt"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // stepSizes refuses a load that climbs more than MaxSteps rungs in one week.
@@ -17,7 +17,7 @@ import (
 //
 // On an assist stack the ladder is read backwards: a smaller number is the
 // heavier set, so the steps are counted downward.
-func stepSizes(ds []model.PlanDay, f Facts) []Finding {
+func stepSizes(ds []workout.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 	if f.MaxSteps <= 0 {

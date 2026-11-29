@@ -3,7 +3,7 @@ package validate
 import (
 	"fmt"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // FirstAssistShare is the least assist a never-logged movement on an assist
@@ -20,7 +20,7 @@ const FirstAssistShare = 0.65
 // on an assist stack the lightest NUMBER is the most work: 5kg of assist at 90kg
 // bodyweight is an 85kg pull-up, for someone who has never logged one. A first
 // prescription has no history to compare against, so only this check catches it.
-func firstLoads(ds []model.PlanDay, f Facts) []Finding {
+func firstLoads(ds []workout.PlanDay, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 	if f.BodyweightKg <= 0 {

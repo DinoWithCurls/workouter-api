@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	"workouter-api/internal/ingest"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
+	"workouter-api/internal/workout"
 )
 
-// PersonID is the person the scenario's profile is stored under; dayctx reads
+// PersonID is the person the scenario's profile is stored under; daycontext reads
 // the same one in production.
 const PersonID = "default"
 
@@ -124,11 +124,11 @@ func Seed(ctx context.Context, db *store.DB, sc Scenario) error {
 
 // weeks is the plan and the log of each earlier week, keyed by week. A row is
 // on its Day, and a week's plan and log hold only the days that have rows.
-func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
-	plans, logs := map[int]model.Plan{}, map[int]model.Log{}
-	logged := map[int]map[int][]*model.LogExercise{}
-	last := map[string]*model.LogExercise{}
-	planDay := func(w, d int) *model.PlanDay {
+func (sc Scenario) weeks() (map[int]workout.Plan, map[int]workout.Log, error) {
+	plans, logs := map[int]workout.Plan{}, map[int]workout.Log{}
+	logged := map[int]map[int][]*workout.LogExercise{}
+	last := map[string]*workout.LogExercise{}
+	planDay := func(w, d int) *workout.PlanDay {
 		p := plans[w]
 		p.Week = w
 		for i := range p.Days {
@@ -136,7 +136,7 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 				return &p.Days[i]
 			}
 		}
-		p.Days = append(p.Days, model.PlanDay{DayNumber: d, Label: sc.label(d)})
+		p.Days = append(p.Days, workout.PlanDay{DayNumber: d, Label: sc.label(d)})
 		plans[w] = p
 		return &p.Days[len(p.Days)-1]
 	}
@@ -154,12 +154,12 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 		if r.Asked != 0 {
 			asked = r.Asked
 		}
-		pd.Exercises = append(pd.Exercises, model.PlanExercise{PatternID: r.Movement, TargetSets: sets, TargetReps: r.Target, TargetWeightKg: &asked, Implement: r.On})
+		pd.Exercises = append(pd.Exercises, workout.PlanExercise{PatternID: r.Movement, TargetSets: sets, TargetReps: r.Target, TargetWeightKg: &asked, Implement: r.On})
 		if r.Skipped {
 			continue
 		}
 
-		le := &model.LogExercise{
+		le := &workout.LogExercise{
 			PatternID: r.Movement, TargetSets: sets, TargetReps: r.Target, TargetWeightKg: &asked,
 			Completed: !r.Incomplete, Outcome: "completed", Difficulty: r.Difficulty, Notes: r.Note, Implement: r.On,
 		}
@@ -167,7 +167,7 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 			le.Outcome = "incomplete"
 		}
 		for _, n := range r.Reps {
-			le.SetsLogged = append(le.SetsLogged, model.LoggedSet{WeightKg: &kg, Reps: n})
+			le.SetsLogged = append(le.SetsLogged, workout.LoggedSet{WeightKg: &kg, Reps: n})
 		}
 		if r.Later {
 			prev := last[r.Movement]
@@ -179,16 +179,16 @@ func (sc Scenario) weeks() (map[int]model.Plan, map[int]model.Log, error) {
 		}
 		last[r.Movement] = le
 		if logged[r.Week] == nil {
-			logged[r.Week] = map[int][]*model.LogExercise{}
+			logged[r.Week] = map[int][]*workout.LogExercise{}
 		}
 		logged[r.Week][day] = append(logged[r.Week][day], le)
 	}
 	for w, p := range plans {
 		sort.Slice(p.Days, func(i, j int) bool { return p.Days[i].DayNumber < p.Days[j].DayNumber })
 		plans[w] = p
-		lg := model.Log{Week: w}
+		lg := workout.Log{Week: w}
 		for _, pd := range p.Days {
-			ld := model.LogDay{DayNumber: pd.DayNumber}
+			ld := workout.LogDay{DayNumber: pd.DayNumber}
 			for _, le := range logged[w][pd.DayNumber] {
 				ld.Exercises = append(ld.Exercises, *le)
 			}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func callH(t *testing.T, srv *httptest.Server, method, path, body string, h map[string]string) (int, map[string]any, http.Header) {
@@ -48,7 +48,7 @@ func TestADayLogRoundTrips(t *testing.T) {
 	tag := h.Get("ETag")
 
 	// What is stored is what ingest reads: the slot, the outcome, off-plan.
-	var stored model.LogDay
+	var stored workout.LogDay
 	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
 	if e := stored.Exercises; len(e) != 2 || e[0].SlotID != "s1" || e[0].Outcome != "completed" || e[0].Unplanned || !e[1].Unplanned || e[1].SlotID != "" {
 		t.Errorf("stored: got %+v, want s1 completed in its slot, then an off-plan entry with no slot", stored)
@@ -122,7 +122,7 @@ func TestADayLogIsChecked(t *testing.T) {
 	if c, out, _ := callH(t, srv, "PUT", "/v1/weeks/8/days/1/log", swapped, map[string]string{"If-Match": h.Get("ETag")}); c != 200 {
 		t.Errorf("swapped day: status %d, body %v, want 200", c, out)
 	}
-	var stored model.LogDay
+	var stored workout.LogDay
 	json.Unmarshal([]byte(m.dayLogs["8/1"]), &stored)
 	if e := stored.Exercises; len(e) != 3 || e[1].InsteadOf != "s1" || !e[1].Unplanned || e[2].InsteadOf != "s2" || e[0].InsteadOf != "" {
 		t.Errorf("stored: got %+v, want 3 entries, the second instead of s1 and off-plan, the third instead of s2, the first instead of nothing", stored.Exercises)
@@ -138,14 +138,14 @@ func TestADayLogIsChecked(t *testing.T) {
 
 func TestADayLoggedBeforeSlotsReadsInTheNewShape(t *testing.T) {
 	// Entries with a completed flag and no slot id or outcome.
-	old := model.LogDay{DayNumber: 1, Exercises: []model.LogExercise{
+	old := workout.LogDay{DayNumber: 1, Exercises: []workout.LogExercise{
 		{PatternID: "leg_press", SetsLogged: sets100(10, 10), Completed: true},
 		{PatternID: "leg_press", SetsLogged: sets100(8), Completed: true, Difficulty: "couldn't complete"},
-		{PatternID: "hip_abduction", SetsLogged: []model.LoggedSet{}, Completed: false},
+		{PatternID: "hip_abduction", SetsLogged: []workout.LoggedSet{}, Completed: false},
 		{PatternID: "elliptical", Completed: true, CompletedWithoutSets: true},
 		{PatternID: "cable_crunch", SetsLogged: sets100(15), Completed: true, Unplanned: true},
 	}}
-	var plan model.Plan
+	var plan workout.Plan
 	json.Unmarshal([]byte(plan8), &plan)
 	got := dayLogFrom(old, plan.Days[0]).Entries
 	want := []struct{ slot, outcome string }{
@@ -162,11 +162,11 @@ func TestADayLoggedBeforeSlotsReadsInTheNewShape(t *testing.T) {
 	}
 }
 
-func sets100(reps ...int) []model.LoggedSet {
+func sets100(reps ...int) []workout.LoggedSet {
 	kg := 100.0
-	out := make([]model.LoggedSet, len(reps))
+	out := make([]workout.LoggedSet, len(reps))
 	for i, r := range reps {
-		out[i] = model.LoggedSet{WeightKg: &kg, Reps: r}
+		out[i] = workout.LoggedSet{WeightKg: &kg, Reps: r}
 	}
 	return out
 }
@@ -174,11 +174,11 @@ func sets100(reps ...int) []model.LoggedSet {
 func TestADayLoggedAgainstAReplacedPlanReadsAgainstTheNewOne(t *testing.T) {
 	// Logged against s1 and s2; a paste then replaced the week, so the plan's
 	// slots are n1 (the same movement) and n2 (a different one).
-	logged := model.LogDay{DayNumber: 1, Exercises: []model.LogExercise{
+	logged := workout.LogDay{DayNumber: 1, Exercises: []workout.LogExercise{
 		{PatternID: "leg_press", SlotID: "s1", SetsLogged: sets100(10, 10), Outcome: "completed"},
 		{PatternID: "hip_abduction", SlotID: "s2", SetsLogged: sets100(12), Outcome: "completed"},
 	}}
-	plan := model.PlanDay{DayNumber: 1, Exercises: []model.PlanExercise{
+	plan := workout.PlanDay{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{PatternID: "leg_press", SlotID: "n1"}, {PatternID: "leg_curl", SlotID: "n2"},
 	}}
 	got := dayLogFrom(logged, plan).Entries

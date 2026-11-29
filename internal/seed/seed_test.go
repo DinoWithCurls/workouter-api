@@ -3,12 +3,10 @@ package seed
 import (
 	"reflect"
 	"testing"
-
-	"workouter-api/internal/load"
 )
 
 func TestOnlyTrainedWeeksAreLoaded(t *testing.T) {
-	files := []load.WeekFile{
+	files := []weekFile{
 		{Week: 6, Kind: "log", Name: "workout-log-week-6.json"},
 		{Week: 6, Kind: "plan", Name: "week-6-plan.json"},
 		{Week: 7, Kind: "plan", Name: "week-7-plan.json"},

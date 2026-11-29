@@ -26,11 +26,11 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/ingest"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // PersonID is the only person: the store has no users table.
@@ -103,7 +103,7 @@ type Server struct {
 	CheckProfile func(ctx context.Context, raw []byte) error
 	// CheckPlan, when set, judges a pasted plan against the week's facts. Its
 	// findings are returned with the plan, never a reason to refuse it.
-	CheckPlan func(ctx context.Context, week int, p model.Plan) ([]validate.Finding, error)
+	CheckPlan func(ctx context.Context, week int, p workout.Plan) ([]validate.Finding, error)
 	// Claim, when set, must return true before the worker runs a job: this
 	// process owns model calls (store.ClaimModel). Until it does, jobs queue.
 	Claim func(ctx context.Context) (bool, error)
@@ -397,11 +397,11 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("%s is longer than %d characters", p, maxField))
 		return
 	}
-	if err := dayctx.CheckProfile(raw); err != nil {
+	if err := daycontext.CheckProfile(raw); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
 	}
-	if _, err := dayctx.ExcludedMovements(raw); err != nil {
+	if _, err := daycontext.ExcludedMovements(raw); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
 	}

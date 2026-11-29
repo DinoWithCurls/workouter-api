@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // maxDaysPerMovement is how many days of a week one movement may be on. The
@@ -18,7 +18,7 @@ const maxDaysPerMovement = 2
 // Days are counted in day order, and the error sits at the slot on the day
 // that goes past the limit, so the day being planned is the one told. A
 // movement twice in one day is the duplicate check's and counts as one day.
-func movementFrequency(ds []model.PlanDay) []Finding {
+func movementFrequency(ds []workout.PlanDay) []Finding {
 	var out []Finding
 	add := adder(&out)
 

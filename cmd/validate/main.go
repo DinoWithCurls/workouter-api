@@ -31,10 +31,10 @@ import (
 	"sort"
 
 	"workouter-api/internal/config"
-	"workouter-api/internal/dayctx"
-	"workouter-api/internal/model"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 const personID = "default"
@@ -77,9 +77,9 @@ func run(all, pin bool, week int, file, pinsPath string) (int, error) {
 	// judge validates one plan as the plan for week `target`, against the facts
 	// the agent uses -- the same store read, as of that week -- so the two
 	// cannot judge a week differently.
-	src := dayctx.Source{DB: db}
+	src := daycontext.Source{DB: db}
 	var found []string
-	judge := func(label string, p model.Plan, target int) (int, error) {
+	judge := func(label string, p workout.Plan, target int) (int, error) {
 		c, err := src.Load(ctx, personID, target)
 		if err != nil {
 			return 0, err
@@ -143,7 +143,7 @@ func run(all, pin bool, week int, file, pinsPath string) (int, error) {
 	return 0, nil
 }
 
-func report(label string, p model.Plan, target int, f validate.Facts) (int, []string) {
+func report(label string, p workout.Plan, target int, f validate.Facts) (int, []string) {
 	fs := validate.Plan(p, target, f)
 	var keys []string
 	for _, v := range fs {

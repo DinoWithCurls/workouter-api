@@ -17,7 +17,7 @@ import (
 
 	"workouter-api/internal/budget"
 	"workouter-api/internal/config"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/store"
 )
 
@@ -47,7 +47,7 @@ func run(week int, rulesPath string, reserve int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	r, err := budget.Check(ctx, dayctx.Source{Rules: rules, DB: store.New(conn)}, "default", week, reserve)
+	r, err := budget.Check(ctx, daycontext.Source{Rules: rules, DB: store.New(conn)}, "default", week, reserve)
 	if err != nil {
 		return false, err
 	}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // These pin holes that let a week the validator should refuse through without
@@ -26,7 +26,7 @@ func gym() Facts {
 			"leg_press":           {"plate_loaded"},
 			"incline_chest_press": {"dumbbell", "barbell", "pin_stack"},
 		},
-		Implements: map[string]model.Implement{
+		Implements: map[string]workout.Implement{
 			"pin_stack":    {Rungs: []float64{5}, BeyondStep: 5},
 			"plate_loaded": {Rungs: []float64{5}, BeyondStep: 5},
 			"barbell":      {Rungs: []float64{0, 5}, BeyondStep: 5},
@@ -38,9 +38,9 @@ func gym() Facts {
 
 // slot is a week of one day holding one exercise, with sets and reps filled in
 // so that only the thing under test can produce a finding.
-func slot(week int, e model.PlanExercise) model.Plan {
+func slot(week int, e workout.PlanExercise) workout.Plan {
 	e.TargetSets, e.TargetReps = 3, "8-10"
-	return model.Plan{Week: week, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{e}}}}
+	return workout.Plan{Week: week, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{e}}}}
 }
 
 func count(fs []Finding, check string) int {
@@ -56,18 +56,18 @@ func count(fs []Finding, check string) int {
 func TestANamedImplementIsCheckedBeforeItIsTrusted(t *testing.T) {
 	cases := []struct {
 		name            string
-		e               model.PlanExercise
+		e               workout.PlanExercise
 		implement, rung int
 	}{
 		// A name this gym does not have must not switch the rung check off.
-		{"unknown implement", model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(17.3), Implement: "cable"}, 1, 1},
+		{"unknown implement", workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(17.3), Implement: "cable"}, 1, 1},
 		// A real implement the movement cannot use must not pass any load on
 		// that implement's ladder: 7.5 is a dumbbell, not a pin setting.
-		{"foreign implement", model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(7.5), Implement: "dumbbell"}, 1, 1},
-		{"legal implement, on its rung", model.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: "dumbbell"}, 0, 0},
+		{"foreign implement", workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(7.5), Implement: "dumbbell"}, 1, 1},
+		{"legal implement, on its rung", workout.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: "dumbbell"}, 0, 0},
 		// Legal for the movement, but 7.5 is not a setting its pin stack has.
-		{"legal implement, off its rung", model.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: "pin_stack"}, 0, 1},
-		{"no implement named", model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30)}, 0, 0},
+		{"legal implement, off its rung", workout.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: "pin_stack"}, 0, 1},
+		{"no implement named", workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30)}, 0, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,10 +83,10 @@ func TestANamedImplementIsCheckedBeforeItIsTrusted(t *testing.T) {
 }
 
 func TestRule4JudgesTheWeekItWasAskedFor(t *testing.T) {
-	over := model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(200)}
+	over := workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(200)}
 	for _, c := range []struct {
 		name  string
-		plan  model.Plan
+		plan  workout.Plan
 		asked int
 	}{
 		{"no week in the reply, asked for week 7", slot(0, over), 7},
@@ -107,15 +107,15 @@ func TestRule4JudgesTheWeekItWasAskedFor(t *testing.T) {
 func TestAHoldDoesNotReachBackBeforeTheIssue(t *testing.T) {
 	// A plan that put leg_press at 85 before the issue was reported in
 	// the same week is not wrong for it.
-	fs := Plan(slot(5, model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(85)}), 5, gym())
+	fs := Plan(slot(5, workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(85)}), 5, gym())
 	if n := count(fs, "pain-override"); n != 0 {
 		t.Errorf("a plan written before the issue was reported was held to it: %d pain-override findings, want 0: %v", n, fs)
 	}
 }
 
 func TestDaysAreNumberedTheWayTheAppImportsThem(t *testing.T) {
-	day := func(n int) model.PlanDay {
-		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{
+	day := func(n int) workout.PlanDay {
+		return workout.PlanDay{DayNumber: n, Exercises: []workout.PlanExercise{
 			{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "10", TargetWeightKg: kgp(30)},
 		}}
 	}
@@ -131,7 +131,7 @@ func TestDaysAreNumberedTheWayTheAppImportsThem(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			p := model.Plan{Week: 7}
+			p := workout.Plan{Week: 7}
 			for _, n := range c.days {
 				p.Days = append(p.Days, day(n))
 			}
@@ -146,23 +146,23 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 	f := gym()
 	f.Movements["walking_lunge"] = true
 	f.MovementImplements["walking_lunge"] = []string{"bodyweight", "dumbbell"}
-	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0, 2.5}, BeyondStep: 2.5}
+	f.Implements["bodyweight"] = workout.Implement{Rungs: []float64{0, 2.5}, BeyondStep: 2.5}
 	f.Movements["hand_grip"] = true
 	f.MovementImplements["hand_grip"] = []string{"fixed_spring"}
-	f.Implements["fixed_spring"] = model.Implement{Rungs: []float64{20}}
+	f.Implements["fixed_spring"] = workout.Implement{Rungs: []float64{20}}
 
 	cases := []struct {
 		name string
-		e    model.PlanExercise
+		e    workout.PlanExercise
 		want int
 	}{
 		// A bodyweight slot on a movement that can also take a load is legal.
-		{"bodyweight lunge, no implement named", model.PlanExercise{PatternID: "walking_lunge"}, 0},
-		{"bodyweight lunge, bodyweight named", model.PlanExercise{PatternID: "walking_lunge", Implement: "bodyweight"}, 0},
-		{"lunge on a dumbbell with no load", model.PlanExercise{PatternID: "walking_lunge", Implement: "dumbbell"}, 1},
-		{"pin-stack movement with no load", model.PlanExercise{PatternID: "lat_pulldown"}, 1},
+		{"bodyweight lunge, no implement named", workout.PlanExercise{PatternID: "walking_lunge"}, 0},
+		{"bodyweight lunge, bodyweight named", workout.PlanExercise{PatternID: "walking_lunge", Implement: "bodyweight"}, 0},
+		{"lunge on a dumbbell with no load", workout.PlanExercise{PatternID: "walking_lunge", Implement: "dumbbell"}, 1},
+		{"pin-stack movement with no load", workout.PlanExercise{PatternID: "lat_pulldown"}, 1},
 		// One rung and no step beyond it is not a ladder: there is no load to name.
-		{"one fixed setting with no load", model.PlanExercise{PatternID: "hand_grip"}, 0},
+		{"one fixed setting with no load", workout.PlanExercise{PatternID: "hand_grip"}, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -174,13 +174,13 @@ func TestANullLoadIsJudgedOnTheImplementTheSlotIsOn(t *testing.T) {
 }
 
 func TestAPairIsJudgedWithoutTheWeekLevelChecks(t *testing.T) {
-	day := func(n int, e model.PlanExercise) model.PlanDay {
+	day := func(n int, e workout.PlanExercise) workout.PlanDay {
 		e.TargetSets, e.TargetReps = 3, "8-10"
-		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{e}}
+		return workout.PlanDay{DayNumber: n, Exercises: []workout.PlanExercise{e}}
 	}
-	pair := []model.PlanDay{
-		day(1, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30)}),
-		day(4, model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(200)}),
+	pair := []workout.PlanDay{
+		day(1, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30)}),
+		day(4, workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(200)}),
 	}
 	fs := Days(pair, 7, gym())
 	if n := count(fs, "week-shape"); n != 0 {
@@ -211,8 +211,8 @@ func TestRepsAreAShapeTheAppReadsTheWayTheyWereMeant(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := model.PlanExercise{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: c.reps, TargetWeightKg: kgp(30)}
-			p := model.Plan{Week: 7, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{e}}}}
+			e := workout.PlanExercise{PatternID: "lat_pulldown", TargetSets: 3, TargetReps: c.reps, TargetWeightKg: kgp(30)}
+			p := workout.Plan{Week: 7, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{e}}}}
 			if got := count(Plan(p, 7, gym()), "reps"); got != c.want {
 				t.Errorf("targetReps %q: %d reps findings, want %d", c.reps, got, c.want)
 			}
@@ -232,7 +232,7 @@ func constrained() Facts {
 	f.Movements["seated_calf_raise"] = true
 	f.MovementImplements["step_up"] = []string{"bodyweight", "dumbbell"}
 	f.MovementImplements["seated_calf_raise"] = []string{"plate_loaded"}
-	f.Implements["bodyweight"] = model.Implement{Rungs: []float64{0}}
+	f.Implements["bodyweight"] = workout.Implement{Rungs: []float64{0}}
 	f.LastCarried = map[string]Carried{
 		"lat_pulldown": {LoadKg: 30}, "leg_press": {LoadKg: 80}, "seated_calf_raise": {LoadKg: 25},
 	}
@@ -260,17 +260,17 @@ func TestAHoldAppliesInTheWeekItWasSet(t *testing.T) {
 	f := constrained()
 	f.Constraints = []Constraint{all}
 
-	over := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
+	over := workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
 	for _, c := range []struct {
 		name string
-		plan model.Plan
+		plan workout.Plan
 		week int
 		want int
 	}{
 		{"week 7 under a hold set in week 7", slot(7, over), 7, 1},
 		// And it still must not judge the week before it was set.
 		{"week 6 under a hold set in week 7", slot(6, over), 6, 0},
-		{"holding at the load last carried", slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"}), 7, 0},
+		{"holding at the load last carried", slot(7, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"}), 7, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := count(Plan(c.plan, c.week, f), "constraint"); got != c.want {
@@ -284,7 +284,7 @@ func TestAnIssueDoesNotJudgeThePlanWrittenBeforeItWasReported(t *testing.T) {
 	f := constrained()
 	f.Constraints = []Constraint{knee(LevelLight)} // reported week 5, FromWeek 6
 	f.HeldAt = nil
-	e := model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"}
+	e := workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"}
 	for _, c := range []struct {
 		name string
 		week int
@@ -305,7 +305,7 @@ func TestANewMovementIsRefusedByAConstraintThatHasNoHistoryForIt(t *testing.T) {
 	// step_up has never been logged, so "lighter than last carried" has no
 	// number. Skipping it would let bulgarian_split_squat and step_up -- both
 	// new, both deep knee flexion -- through while the knee issue is open.
-	e := model.PlanExercise{PatternID: "step_up", TargetWeightKg: nil, Implement: "bodyweight"}
+	e := workout.PlanExercise{PatternID: "step_up", TargetWeightKg: nil, Implement: "bodyweight"}
 	for _, c := range []struct {
 		name string
 		cs   []Constraint
@@ -349,7 +349,7 @@ func TestLightMeansLighterAndHoldMeansNoHigher(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f.Constraints = []Constraint{knee(c.level)}
-			e := model.PlanExercise{PatternID: "seated_calf_raise", TargetWeightKg: kgp(c.load), Implement: "plate_loaded"}
+			e := workout.PlanExercise{PatternID: "seated_calf_raise", TargetWeightKg: kgp(c.load), Implement: "plate_loaded"}
 			if got := count(Plan(slot(7, e), 7, f), "constraint"); got != c.want {
 				t.Errorf("%s at %v: %d findings, want %d", c.level, c.load, got, c.want)
 			}
@@ -360,7 +360,7 @@ func TestLightMeansLighterAndHoldMeansNoHigher(t *testing.T) {
 func TestRuleFoursCeilingIsNotAlsoReportedAsAConstraint(t *testing.T) {
 	f := constrained()
 	f.Constraints = []Constraint{knee(LevelHold)}
-	e := model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(85), Implement: "plate_loaded"}
+	e := workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(85), Implement: "plate_loaded"}
 	fs := Plan(slot(7, e), 7, f)
 	if got := count(fs, "pain-override"); got != 1 {
 		t.Errorf("%d pain-override findings, want 1: %v", got, fs)
@@ -372,31 +372,31 @@ func TestRuleFoursCeilingIsNotAlsoReportedAsAConstraint(t *testing.T) {
 
 func TestALoadDoesNotRiseBetweenTwoDaysOfOneWeek(t *testing.T) {
 	f := constrained()
-	day := func(n int, load float64) model.PlanDay {
-		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{{
+	day := func(n int, load float64) workout.PlanDay {
+		return workout.PlanDay{DayNumber: n, Exercises: []workout.PlanExercise{{
 			PatternID: "lat_pulldown", TargetSets: 3, TargetReps: "8-10",
 			TargetWeightKg: kgp(load), Implement: "pin_stack",
 		}}}
 	}
 	for _, c := range []struct {
 		name string
-		days []model.PlanDay
+		days []workout.PlanDay
 		want int
 	}{
-		{"a load rising from day 1 to day 2", []model.PlanDay{day(1, 30), day(2, 35)}, 1},
+		{"a load rising from day 1 to day 2", []workout.PlanDay{day(1, 30), day(2, 35)}, 1},
 		// Held across the week is the usual shape: hip_abduction on days 3 and 6 at
 		// 45 both times.
-		{"the same load twice", []model.PlanDay{day(1, 30), day(2, 30)}, 0},
+		{"the same load twice", []workout.PlanDay{day(1, 30), day(2, 30)}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			p := model.Plan{Week: 7, Days: c.days}
+			p := workout.Plan{Week: 7, Days: c.days}
 			if got := count(Plan(p, 7, f), "mid-week-rise"); got != c.want {
 				t.Errorf("%d mid-week-rise findings, want %d", got, c.want)
 			}
 		})
 	}
 	// Reported on the later day whichever order the reply lists them in.
-	backwards := model.Plan{Week: 7, Days: []model.PlanDay{day(2, 35), day(1, 30)}}
+	backwards := workout.Plan{Week: 7, Days: []workout.PlanDay{day(2, 35), day(1, 30)}}
 	fs := Plan(backwards, 7, f)
 	if got := count(fs, "mid-week-rise"); got != 1 {
 		t.Errorf("days listed out of order: %d findings, want 1: %v", got, fs)
@@ -415,7 +415,7 @@ func TestAHoldDoesNotRemoveTheMovementItHolds(t *testing.T) {
 		ID: "front-shoulder", Level: LevelHold, FromWeek: 6,
 		Movements: map[string]bool{"lat_pulldown": true},
 	}}
-	absent := model.Plan{Week: 7, Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{{
+	absent := workout.Plan{Week: 7, Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{{
 		PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10",
 		TargetWeightKg: kgp(80), Implement: "plate_loaded",
 	}}}}}
@@ -472,7 +472,7 @@ func TestALoadClimbsAtMostOneStepOnItsOwnLadder(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f.LastCarried = map[string]Carried{c.pattern: c.last}
-			e := model.PlanExercise{PatternID: c.pattern, TargetWeightKg: kgp(c.load), Implement: c.implement}
+			e := workout.PlanExercise{PatternID: c.pattern, TargetWeightKg: kgp(c.load), Implement: c.implement}
 			if got := count(Plan(slot(7, e), 7, f), "step-size"); got != c.want {
 				t.Errorf("%d step-size findings, want %d", got, c.want)
 			}
@@ -521,13 +521,13 @@ func TestTheAssistStackRunsTheOtherWay(t *testing.T) {
 			f.MaxSteps = 1
 			f.Movements["assisted_pullup"] = true
 			f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
-			f.Implements["assist_stack"] = model.Implement{
+			f.Implements["assist_stack"] = workout.Implement{
 				Rungs: []float64{5}, BeyondStep: 5, Inverted: true,
 			}
 			// 30kg of assist at 90kg bodyweight is 60kg of real load.
 			f.LastCarried = map[string]Carried{"assisted_pullup": {LoadKg: 30, Implement: "assist_stack"}}
 			f.Constraints = c.cs
-			p := slot(7, model.PlanExercise{
+			p := slot(7, workout.PlanExercise{
 				PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack",
 			})
 			if got := count(Plan(p, 7, f), c.check); got != c.want {
@@ -542,24 +542,24 @@ func TestAMidWeekRiseOnTheAssistStackIsLessAssistNotMore(t *testing.T) {
 	f.HeldAt, f.BodyweightKg = nil, 90
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
 
-	day := func(n int, assist float64) model.PlanDay {
-		return model.PlanDay{DayNumber: n, Exercises: []model.PlanExercise{{
+	day := func(n int, assist float64) workout.PlanDay {
+		return workout.PlanDay{DayNumber: n, Exercises: []workout.PlanExercise{{
 			PatternID: "assisted_pullup", TargetSets: 3, TargetReps: "8-10",
 			TargetWeightKg: kgp(assist), Implement: "assist_stack",
 		}}}
 	}
 	for _, c := range []struct {
 		name string
-		days []model.PlanDay
+		days []workout.PlanDay
 		want int
 	}{
-		{"assist cut 30 -> 20 inside the week", []model.PlanDay{day(2, 30), day(5, 20)}, 1},
-		{"assist raised 30 -> 35 inside the week", []model.PlanDay{day(2, 30), day(5, 35)}, 0},
+		{"assist cut 30 -> 20 inside the week", []workout.PlanDay{day(2, 30), day(5, 20)}, 1},
+		{"assist raised 30 -> 35 inside the week", []workout.PlanDay{day(2, 30), day(5, 35)}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			p := model.Plan{Week: 7, Days: c.days}
+			p := workout.Plan{Week: 7, Days: c.days}
 			if got := count(Plan(p, 7, f), "mid-week-rise"); got != c.want {
 				t.Errorf("%d mid-week-rise findings, want %d", got, c.want)
 			}
@@ -624,7 +624,7 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 			f.HeldAt, f.MaxSteps = nil, 1
 			f.LastCarried = map[string]Carried{"lat_pulldown": c.last}
 			f.Constraints = c.cs
-			e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(c.load), Implement: "pin_stack"}
+			e := workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(c.load), Implement: "pin_stack"}
 			if got := count(Plan(slot(7, e), 7, f), "reduction"); got != c.want {
 				t.Errorf("%d reduction findings, want %d", got, c.want)
 			}
@@ -635,7 +635,7 @@ func TestALoadDoesNotDropForNoReason(t *testing.T) {
 // A lighter week lowers loads on purpose, so a drop needs no other reason; the
 // same drop in a normal week is the ratchet.
 func TestALighterWeekMayLowerALoad(t *testing.T) {
-	down := slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"})
+	down := slot(7, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"})
 	for _, c := range []struct {
 		name string
 		ease bool
@@ -665,10 +665,10 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	f.HeldAt, f.BodyweightKg = nil, 90
 	f.Movements["pull_up"] = true
 	f.MovementImplements["pull_up"] = []string{"assist_stack"}
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
 
-	at := func(assist float64) model.Plan {
-		return slot(7, model.PlanExercise{
+	at := func(assist float64) workout.Plan {
+		return slot(7, workout.PlanExercise{
 			PatternID: "pull_up", TargetWeightKg: kgp(assist), Implement: "assist_stack",
 		})
 	}
@@ -716,7 +716,7 @@ func TestAFirstPrescriptionDoesNotStartAtTheHardEndOfACounterweight(t *testing.T
 	// A normal ladder is never touched by this check.
 	f.LastCarried = nil
 	f.Movements["leg_press"] = true
-	normal := slot(7, model.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"})
+	normal := slot(7, workout.PlanExercise{PatternID: "leg_press", TargetWeightKg: kgp(80), Implement: "plate_loaded"})
 	if got := count(Plan(normal, 7, f), "first-load"); got != 0 {
 		t.Errorf("a first prescription on a normal ladder: %d findings, want 0", got)
 	}
@@ -730,7 +730,7 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 	// Lat pulldown: 30 on the heavy day, 20 on the light day, and the row
 	// describes the light one. 35 is one step from the top, not three.
 	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 20, TopKg: 30}}
-	e := model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
+	e := workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"}
 	if got := count(Plan(slot(4, e), 4, f), "step-size"); got != 0 {
 		t.Errorf("one step above the week's top: %d step-size findings, want 0", got)
 	}
@@ -743,9 +743,9 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 	// it: the number's basis is unknown, so nothing is compared.
 	f.Movements["smith_machine_squat"] = true
 	f.MovementImplements["smith_machine_squat"] = []string{"smith_bar"}
-	f.Implements["smith_bar"] = model.Implement{Rungs: []float64{0, 5}, BeyondStep: 5}
+	f.Implements["smith_bar"] = workout.Implement{Rungs: []float64{0, 5}, BeyondStep: 5}
 	f.LastCarried = map[string]Carried{"smith_machine_squat": {LoadKg: 5, Outgrown: true}}
-	sq := model.PlanExercise{PatternID: "smith_machine_squat", TargetWeightKg: kgp(25), Implement: "smith_bar"}
+	sq := workout.PlanExercise{PatternID: "smith_machine_squat", TargetWeightKg: kgp(25), Implement: "smith_bar"}
 	if got := count(Plan(slot(4, sq), 4, f), "step-size"); got != 0 {
 		t.Errorf("history on an outgrown implement: %d step-size findings, want 0", got)
 	}
@@ -755,13 +755,13 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 	f.Movements["triceps_pushdown"] = true
 	f.MovementImplements["triceps_pushdown"] = []string{"pin_stack"}
 	f.LastCarried = map[string]Carried{"triceps_pushdown": {LoadKg: 30}}
-	push := func(w float64) model.PlanExercise {
-		return model.PlanExercise{PatternID: "triceps_pushdown", TargetWeightKg: kgp(w), Implement: "pin_stack",
+	push := func(w float64) workout.PlanExercise {
+		return workout.PlanExercise{PatternID: "triceps_pushdown", TargetWeightKg: kgp(w), Implement: "pin_stack",
 			TargetSets: 3, TargetReps: "10-12"}
 	}
-	week := model.Plan{Week: 5, Days: []model.PlanDay{
-		{DayNumber: 1, Exercises: []model.PlanExercise{push(30)}},
-		{DayNumber: 4, Exercises: []model.PlanExercise{push(25)}},
+	week := workout.Plan{Week: 5, Days: []workout.PlanDay{
+		{DayNumber: 1, Exercises: []workout.PlanExercise{push(30)}},
+		{DayNumber: 4, Exercises: []workout.PlanExercise{push(25)}},
 	}}
 	if got := count(Plan(week, 5, f), "reduction"); got != 0 {
 		t.Errorf("a lighter second slot beside a held one: %d reduction findings, want 0", got)
@@ -773,16 +773,16 @@ func TestCalibrationFalseAlarms(t *testing.T) {
 }
 
 func TestAnAnchorHoldsUntilItHasHadThreeWeeks(t *testing.T) {
-	opens := func(ids ...string) model.Plan {
-		var es []model.PlanExercise
+	opens := func(ids ...string) workout.Plan {
+		var es []workout.PlanExercise
 		for _, id := range ids {
 			w := 5.0
 			if id == "lat_pulldown" {
 				w = 30
 			}
-			es = append(es, model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kgp(w), Implement: map[string]string{"lat_pulldown": "pin_stack", "incline_chest_press": "dumbbell"}[id]})
+			es = append(es, workout.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "8-10", TargetWeightKg: kgp(w), Implement: map[string]string{"lat_pulldown": "pin_stack", "incline_chest_press": "dumbbell"}[id]})
 		}
-		return model.Plan{Week: 5, Days: []model.PlanDay{{DayNumber: 1, Exercises: es}}}
+		return workout.Plan{Week: 5, Days: []workout.PlanDay{{DayNumber: 1, Exercises: es}}}
 	}
 	for _, c := range []struct {
 		name     string
@@ -819,7 +819,7 @@ func TestAnAnchorHoldsUntilItHasHadThreeWeeks(t *testing.T) {
 func TestAReductionNamesTheLoadThatPasses(t *testing.T) {
 	f := gym()
 	f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
-	p := slot(5, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(20), Implement: "pin_stack"})
+	p := slot(5, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(20), Implement: "pin_stack"})
 	var msg string
 	for _, x := range Plan(p, 5, f) {
 		if x.Check == "reduction" {
@@ -862,7 +862,7 @@ func TestAReductionToBodyweightNamesTheImplementsThatCarryTheLoad(t *testing.T) 
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f.LastCarried = map[string]Carried{c.id: {LoadKg: c.last, Implement: c.lastImpl}}
-			p := slot(5, model.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implement})
+			p := slot(5, workout.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implement})
 			var msg string
 			for _, x := range Plan(p, 5, f) {
 				if x.Check == "reduction" {
@@ -888,9 +888,9 @@ func TestAReductionOnAnAssistStackNamesTheMachinesNumbersAndDirection(t *testing
 	f.HeldAt, f.BodyweightKg = nil, 90
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
 	f.LastCarried = map[string]Carried{"assisted_pullup": {LoadKg: 40, Implement: "assist_stack"}}
-	p := slot(5, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(50), Implement: "assist_stack"})
+	p := slot(5, workout.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(50), Implement: "assist_stack"})
 	var msg string
 	for _, x := range Plan(p, 5, f) {
 		if x.Check == "reduction" {
@@ -920,7 +920,7 @@ func TestAReductionAfterTwoBadSessionsIsOneStepOnAnAssistStack(t *testing.T) {
 	f.HeldAt, f.BodyweightKg, f.MaxSteps = nil, 90, 1
 	f.Movements["assisted_pullup"] = true
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5}, BeyondStep: 5, Inverted: true}
 	f.LastCarried = map[string]Carried{"assisted_pullup": {
 		LoadKg: 40, Implement: "assist_stack", Difficulty: "hard", PrevUnderperformed: true,
 	}}
@@ -928,7 +928,7 @@ func TestAReductionAfterTwoBadSessionsIsOneStepOnAnAssistStack(t *testing.T) {
 		assist float64
 		want   int
 	}{{45, 0}, {50, 1}} {
-		p := slot(5, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
+		p := slot(5, workout.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"})
 		if got := count(Plan(p, 5, f), "reduction"); got != c.want {
 			t.Errorf("40 -> %v of assist: %d reduction findings, want %d", c.assist, got, c.want)
 		}
@@ -942,14 +942,14 @@ func TestTheFourthNeverDoneMovementOfAWeekIsNamed(t *testing.T) {
 		f.MovementImplements[id] = []string{"pin_stack"}
 	}
 	f.Trained = map[string]bool{"lat_pulldown": true}
-	ex := func(ids ...string) []model.PlanExercise {
-		var out []model.PlanExercise
+	ex := func(ids ...string) []workout.PlanExercise {
+		var out []workout.PlanExercise
 		for _, id := range ids {
-			out = append(out, model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "10", TargetWeightKg: kgp(5), Implement: "pin_stack"})
+			out = append(out, workout.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: "10", TargetWeightKg: kgp(5), Implement: "pin_stack"})
 		}
 		return out
 	}
-	week := []model.PlanDay{
+	week := []workout.PlanDay{
 		{DayNumber: 1, Exercises: ex("lat_pulldown", "a", "b")},
 		{DayNumber: 2, Exercises: ex("c", "a")}, // a again is not new again
 		{DayNumber: 3, Exercises: ex("d", "e")},

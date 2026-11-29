@@ -3,15 +3,15 @@ package digest
 import (
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func kg(v float64) *float64 { return &v }
 
-func sets(load float64, reps ...int) []model.LoggedSet {
-	out := make([]model.LoggedSet, len(reps))
+func sets(load float64, reps ...int) []workout.LoggedSet {
+	out := make([]workout.LoggedSet, len(reps))
 	for i, r := range reps {
-		out[i] = model.LoggedSet{WeightKg: kg(load), Reps: r}
+		out[i] = workout.LoggedSet{WeightKg: kg(load), Reps: r}
 	}
 	return out
 }
@@ -27,11 +27,11 @@ func byID(ms []Movement) map[string][]Exposure {
 func TestSlotsJoinTheLogToThePlan(t *testing.T) {
 	// The same movement twice in a day: each slot gets its own entry, whatever
 	// order they were logged in.
-	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{7: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "leg_press", TargetWeightKg: kg(100)},
 		{SlotID: "b", PatternID: "leg_press", TargetWeightKg: kg(80)},
 	}}}}}
-	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{7: {Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "b", PatternID: "leg_press", SetsLogged: sets(80, 12, 12)},
 		{SlotID: "a", PatternID: "leg_press", SetsLogged: sets(90, 8, 8)},
 	}}}}}
@@ -48,21 +48,21 @@ func TestSlotsJoinTheLogToThePlan(t *testing.T) {
 }
 
 func TestOffPlanWorkIsHistory(t *testing.T) {
-	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{7: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "seated_chest_press"},
 	}}}}}
-	logs := map[int]model.Log{7: {Days: []model.LogDay{
-		{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{7: {Days: []workout.LogDay{
+		{DayNumber: 1, Exercises: []workout.LogExercise{
 			{SlotID: "a", PatternID: "seated_chest_press", SetsLogged: sets(25, 10)},
 			{PatternID: "cable_crunch", Unplanned: true, SetsLogged: sets(20, 15)},
 		}},
 		// A rest day with no plan at all.
-		{DayNumber: 7, Exercises: []model.LogExercise{
-			{PatternID: "elliptical", Unplanned: true, SetsLogged: []model.LoggedSet{{Reps: 20}}},
+		{DayNumber: 7, Exercises: []workout.LogExercise{
+			{PatternID: "elliptical", Unplanned: true, SetsLogged: []workout.LoggedSet{{Reps: 20}}},
 		}},
 	}}}
 	// A week with a log and no plan.
-	logs[8] = model.Log{Days: []model.LogDay{{DayNumber: 2, Exercises: []model.LogExercise{
+	logs[8] = workout.Log{Days: []workout.LogDay{{DayNumber: 2, Exercises: []workout.LogExercise{
 		{PatternID: "cable_crunch", Unplanned: true, SetsLogged: sets(25, 12)},
 	}}}}
 	got := byID(Build(plans, logs, 0))
@@ -86,10 +86,10 @@ func TestOffPlanWorkIsHistory(t *testing.T) {
 }
 
 func TestTheOrderPerformedRidesOnTheExposure(t *testing.T) {
-	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{7: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "leg_press"},
 	}}}}}
-	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{7: {Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "a", PatternID: "leg_press", SetsLogged: sets(100, 10), PerformedOrder: 3},
 		{PatternID: "cable_crunch", SetsLogged: sets(20, 15), PerformedOrder: 4},
 	}}}}}
@@ -103,12 +103,12 @@ func TestTheOrderPerformedRidesOnTheExposure(t *testing.T) {
 }
 
 func TestOutcomes(t *testing.T) {
-	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{7: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "leg_press"},
 		{SlotID: "b", PatternID: "hip_abduction"},
 		{SlotID: "c", PatternID: "leg_extension"},
 	}}}}}
-	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{7: {Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{SlotID: "a", PatternID: "leg_press", SetsLogged: sets(100, 10, 6), Outcome: "incomplete"},
 		{SlotID: "b", PatternID: "hip_abduction", Outcome: "skipped"},
 	}}}}}
@@ -126,10 +126,10 @@ func TestOutcomes(t *testing.T) {
 }
 
 func TestLogsFromBeforeSlotsMatchByMovement(t *testing.T) {
-	plans := map[int]model.Plan{5: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{5: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "leg_press", TargetWeightKg: kg(100)},
 	}}}}}
-	logs := map[int]model.Log{5: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{5: {Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{PatternID: "leg_press", SetsLogged: sets(100, 10, 10)},
 	}}}}}
 	got := byID(Build(plans, logs, 0))["leg_press"]
@@ -139,11 +139,11 @@ func TestLogsFromBeforeSlotsMatchByMovement(t *testing.T) {
 }
 
 func TestASwappedSlotIsNotSkipped(t *testing.T) {
-	plans := map[int]model.Plan{7: {Days: []model.PlanDay{{DayNumber: 1, Exercises: []model.PlanExercise{
+	plans := map[int]workout.Plan{7: {Days: []workout.PlanDay{{DayNumber: 1, Exercises: []workout.PlanExercise{
 		{SlotID: "a", PatternID: "face_pull", TargetWeightKg: kg(15)},
 		{SlotID: "b", PatternID: "seated_cable_row", TargetWeightKg: kg(40)},
 	}}}}}
-	logs := map[int]model.Log{7: {Days: []model.LogDay{{DayNumber: 1, Exercises: []model.LogExercise{
+	logs := map[int]workout.Log{7: {Days: []workout.LogDay{{DayNumber: 1, Exercises: []workout.LogExercise{
 		{PatternID: "rear_delt_fly", Unplanned: true, InsteadOf: "a", SetsLogged: sets(25, 15)},
 	}}}}}
 	got := byID(Build(plans, logs, 0))

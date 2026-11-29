@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // The examples in docs/examples are the contract with the app: its schemas
@@ -146,7 +146,7 @@ func exampleBody(t *testing.T, name string) string {
 
 func TestResponsesMatchTheExamples(t *testing.T) {
 	m, p, srv, _ := setupWith(t, "", func(s *Server) {
-		s.CheckPlan = func(context.Context, int, model.Plan) ([]validate.Finding, error) {
+		s.CheckPlan = func(context.Context, int, workout.Plan) ([]validate.Finding, error) {
 			return []validate.Finding{{Severity: validate.Warn, Check: "week-shape", Where: "week", Message: "2 days, the schedule says 6"}}, nil
 		}
 	})

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"workouter-api/internal/eval"
-	"workouter-api/internal/model"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // Expect is one condition on the accepted day, checked by code, never by
@@ -129,7 +129,7 @@ func trim(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.2f", f), 
 
 // Grade checks an accepted day against the expectations. f is the facts the day
 // was judged by, so "up" means what the gate's own step counting means.
-func Grade(es []Expect, day model.PlanDay, f validate.Facts) []ExpectResult {
+func Grade(es []Expect, day workout.PlanDay, f validate.Facts) []ExpectResult {
 	out := make([]ExpectResult, len(es))
 	for i, e := range es {
 		pass, msg := e.check(day, f)
@@ -148,7 +148,7 @@ func failAll(es []Expect, why string) []ExpectResult {
 	return out
 }
 
-func (e Expect) check(day model.PlanDay, f validate.Facts) (bool, string) {
+func (e Expect) check(day workout.PlanDay, f validate.Facts) (bool, string) {
 	switch {
 	case len(e.Any) > 0:
 		var why []string
@@ -224,7 +224,7 @@ func (e Expect) check(day model.PlanDay, f validate.Facts) (bool, string) {
 	return move == e.Is, fmt.Sprintf("%s: want %s from %skg, submitted %s (%s)", e.Movement, e.Is, trim(*last), submitted(day, i, ok), move)
 }
 
-func find(day model.PlanDay, id string) (int, bool) {
+func find(day workout.PlanDay, id string) (int, bool) {
 	for i, e := range day.Exercises {
 		if e.PatternID == id {
 			return i, true
@@ -234,7 +234,7 @@ func find(day model.PlanDay, id string) (int, bool) {
 }
 
 // submitted says what the day held for a movement, in the words of a failure.
-func submitted(day model.PlanDay, i int, ok bool) string {
+func submitted(day workout.PlanDay, i int, ok bool) string {
 	if !ok {
 		ids := make([]string, len(day.Exercises))
 		for j, e := range day.Exercises {

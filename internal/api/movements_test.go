@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 )
 
 type fakeMovements struct{ asked []string }
@@ -59,7 +59,7 @@ func TestAMovementsListIsForTheDayType(t *testing.T) {
 }
 
 func TestLeftOutKeepsWhy(t *testing.T) {
-	got := leftOut([]dayctx.LeftOut{{PatternID: "deadlift", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}})
+	got := leftOut([]daycontext.LeftOut{{PatternID: "deadlift", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}})
 	if len(got) != 2 || got[0].PatternID != "deadlift" || !got[0].Excluded || got[1].PatternID != "leg_extension" || len(got[1].BlockedBy) != 1 || got[1].BlockedBy[0] != "knee" {
 		t.Errorf("got %+v, want deadlift excluded, then leg_extension blocked by knee", got)
 	}

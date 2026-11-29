@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // countRange is a rep target that is a plain count or a low-high range, the
@@ -21,7 +21,7 @@ var countRange = regexp.MustCompile(`^\s*\d+(?:\s*-\s*\d+)?\s*$`)
 // other check sees: the load is held, so reduction is silent, and the reps are
 // a legal shape. The range may stay or rise at a held or lower load; it comes
 // down only with the load (a step up, a lighter week, or pain).
-func repsLowered(ds []model.PlanDay, f Facts) []Finding {
+func repsLowered(ds []workout.PlanDay, f Facts) []Finding {
 	if f.Ease {
 		return nil
 	}
@@ -67,7 +67,7 @@ func repsLowered(ds []model.PlanDay, f Facts) []Finding {
 // recorded its implement was lifted on the movement's first, as the history
 // legend reads it. Most logged rows record none, so without this a movement
 // with two ladders (a pin stack and plate-loaded) would never be compared.
-func sameLadder(e model.PlanExercise, last Carried, f Facts) bool {
+func sameLadder(e workout.PlanExercise, last Carried, f Facts) bool {
 	if comparable(e, last, f) {
 		return true
 	}

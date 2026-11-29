@@ -3,7 +3,7 @@ package validate
 import (
 	"slices"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // comparable says whether a prescribed load and a historical one are on the same
@@ -15,7 +15,7 @@ import (
 // unrecorded implement on lat_pulldown can only have been the pin stack. So
 // only a multi-ladder movement whose two sides cannot be confirmed to match is
 // skipped.
-func comparable(e model.PlanExercise, last Carried, f Facts) bool {
+func comparable(e workout.PlanExercise, last Carried, f Facts) bool {
 	if last.Outgrown {
 		return false
 	}
@@ -68,7 +68,7 @@ func onAssistStack(implement, patternID string, f Facts) bool {
 
 // resolveImplement is the ladder a slot is on: the one it names, or the only one
 // the movement has. A movement with several and no name is genuinely unknown.
-func resolveImplement(implement, patternID string, f Facts) (model.Implement, string) {
+func resolveImplement(implement, patternID string, f Facts) (workout.Implement, string) {
 	if implement != "" {
 		if im, ok := f.Implements[implement]; ok {
 			return im, implement
@@ -79,7 +79,7 @@ func resolveImplement(implement, patternID string, f Facts) (model.Implement, st
 			return im, names[0]
 		}
 	}
-	return model.Implement{}, ""
+	return workout.Implement{}, ""
 }
 
 // usable says whether an implement exists in this gym and this movement can be

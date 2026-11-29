@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	"workouter-api/internal/agent"
-	"workouter-api/internal/dayctx"
+	"workouter-api/internal/daycontext"
 	"workouter-api/internal/groq"
-	"workouter-api/internal/model"
 	"workouter-api/internal/store"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 // What the production planner gives a day: reasoning effort, reply room per
@@ -29,7 +29,7 @@ const (
 type Result struct {
 	// Accepted says a submit passed the gate; Day is that day.
 	Accepted bool
-	Day      model.PlanDay
+	Day      workout.PlanDay
 	// Refused counts, by check, the errors that refused a submit, over every
 	// turn. Warned counts the warnings the gate raised.
 	Refused map[string]int
@@ -125,13 +125,13 @@ func (r Result) checks() []string {
 	return out
 }
 
-// Run plans the scenario's day through the production path -- dayctx reads the
+// Run plans the scenario's day through the production path -- daycontext reads the
 // store the scenario was seeded into, the agent converses with llm, submit_day
 // is the gate -- and grades the accepted day. cap is the most the run may
 // spend; 0 is no cap. Nothing is written to the store.
 func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, llm agent.Completer, cap int) Result {
 	var res Result
-	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, PersonID, sc.Week)
+	c, err := daycontext.Source{Rules: rules, DB: db}.Load(ctx, PersonID, sc.Week)
 	if err != nil {
 		res.Err = err
 		res.Expect = failAll(sc.Expect, err.Error())
@@ -183,7 +183,7 @@ func (s scripted) Complete(_ context.Context, chat groq.Chat) (groq.Completion, 
 	if err := s.offered(chat.Tools); err != nil {
 		return groq.Completion{}, groq.RateLimits{}, err
 	}
-	ex := make([]model.PlanExercise, len(s))
+	ex := make([]workout.PlanExercise, len(s))
 	for i, slot := range s {
 		ex[i] = slot.exercise()
 	}

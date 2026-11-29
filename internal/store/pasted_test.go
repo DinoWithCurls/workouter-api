@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 const pastedDoc = `{"week":4,"note":"from the skill","days":[
@@ -22,7 +22,7 @@ func slots(t *testing.T, db *DB, week int) (ids []string, source string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p model.Plan
+	var p workout.Plan
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func historyOf(t *testing.T, db *DB, week int) (n int, source string) {
 
 func TestAPastePlanReplacesAGeneratedWeek(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
-	day := model.PlanDay{DayNumber: 1, Exercises: []model.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
+	day := workout.PlanDay{DayNumber: 1, Exercises: []workout.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
 	if err := db.PutPlanDay(ctx, 4, day, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestTheAgentNeverWritesIntoAPastedWeek(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _, _ := db.WeekDoc(ctx, 4, "plan")
-	day := model.PlanDay{DayNumber: 2, Exercises: []model.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
+	day := workout.PlanDay{DayNumber: 2, Exercises: []workout.PlanExercise{{PatternID: "leg_press", TargetSets: 3, TargetReps: "8-10"}}}
 	if err := db.PutPlanDay(ctx, 4, day, "ease"); !errors.Is(err, ErrMigrated) {
 		t.Fatalf("PutPlanDay on a pasted week: got err %v, want ErrMigrated", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // repsFacts is the gym with a movement on a dumbbell and one on an assist
@@ -13,7 +13,7 @@ func repsFacts(reps int, c Carried) Facts {
 	f := gym()
 	f.HeldAt = nil
 	f.BodyweightKg = 80
-	f.Implements["assist_stack"] = model.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
+	f.Implements["assist_stack"] = workout.Implement{Rungs: []float64{5, 10, 15, 20, 25}, Inverted: true}
 	f.MovementImplements["assisted_pullup"] = []string{"assist_stack"}
 	f.LastCarried = map[string]Carried{
 		"lat_pulldown":    c,
@@ -22,7 +22,7 @@ func repsFacts(reps int, c Carried) Facts {
 	return f
 }
 
-func withReps(p model.Plan, reps string) model.Plan {
+func withReps(p workout.Plan, reps string) workout.Plan {
 	p.Days[0].Exercises[0].TargetReps = reps
 	return p
 }
@@ -60,7 +60,7 @@ func TestARepRangeDoesNotComeDownAtAHeldOrLowerLoad(t *testing.T) {
 			if c.tweak != nil {
 				c.tweak(&f)
 			}
-			p := withReps(slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: c.load, Implement: "pin_stack"}), c.reps)
+			p := withReps(slot(7, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: c.load, Implement: "pin_stack"}), c.reps)
 			fs := Plan(p, 7, f)
 			if got := count(fs, "reps-lowered"); got != c.want {
 				t.Errorf("%d reps-lowered findings, want %d: %v", got, c.want, fs)
@@ -85,7 +85,7 @@ func TestTheRepFloorReadsAnAssistStackBackwards(t *testing.T) {
 			f := repsFacts(12, Carried{LoadKg: 30, FewestReps: 12})
 			f.LastCarried["assisted_pullup"] = Carried{LoadKg: 20, Implement: "assist_stack", FewestReps: 12}
 			// A step up is exempt on a ladder; on a stack that is less assist.
-			p := withReps(slot(7, model.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"}), "8-10")
+			p := withReps(slot(7, workout.PlanExercise{PatternID: "assisted_pullup", TargetWeightKg: kgp(c.assist), Implement: "assist_stack"}), "8-10")
 			if got := count(Plan(p, 7, f), "reps-lowered"); got != c.want {
 				t.Errorf("assist %v: %d findings, want %d", c.assist, got, c.want)
 			}
@@ -95,7 +95,7 @@ func TestTheRepFloorReadsAnAssistStackBackwards(t *testing.T) {
 
 func TestTheRepFloorMessageNamesWhatIsAsked(t *testing.T) {
 	f := repsFacts(12, Carried{LoadKg: 30, FewestReps: 12})
-	p := withReps(slot(7, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"}), "8-10")
+	p := withReps(slot(7, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(30), Implement: "pin_stack"}), "8-10")
 	var got []Finding
 	for _, x := range Plan(p, 7, f) {
 		if x.Check == "reps-lowered" {
@@ -127,7 +127,7 @@ func TestTheRepFloorReadsAnUnrecordedImplementAsTheMovementsFirst(t *testing.T) 
 		t.Run(c.name, func(t *testing.T) {
 			f := repsFacts(12, Carried{LoadKg: 7.5, FewestReps: 12})
 			f.LastCarried["incline_chest_press"] = Carried{LoadKg: 7.5, FewestReps: 12}
-			p := withReps(slot(7, model.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: c.implement}), "8-10")
+			p := withReps(slot(7, workout.PlanExercise{PatternID: "incline_chest_press", TargetWeightKg: kgp(7.5), Implement: c.implement}), "8-10")
 			if got := count(Plan(p, 7, f), "reps-lowered"); got != c.want {
 				t.Errorf("implement %q: %d reps-lowered findings, want %d", c.implement, got, c.want)
 			}

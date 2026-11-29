@@ -3,7 +3,7 @@ package validate
 import (
 	"fmt"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 // constraints checks every slot against what the user or an open issue has
@@ -13,7 +13,7 @@ import (
 // `observedOn`) is not checked again at `hold`: the two would fire on the same
 // slot for the same reason and say it twice, and the pain-override message
 // names the movement it was actually reported on.
-func constraints(ds []model.PlanDay, week int, f Facts) []Finding {
+func constraints(ds []workout.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
 

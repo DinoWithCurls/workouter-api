@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"workouter-api/internal/model"
 	"workouter-api/internal/validate"
+	"workouter-api/internal/workout"
 )
 
 func kgp(f float64) *float64 { return &f }
@@ -15,17 +15,17 @@ func kgp(f float64) *float64 { return &f }
 func gradeFacts() validate.Facts {
 	return validate.Facts{
 		MovementImplements: map[string][]string{"pulldown": {"pin_stack"}, "curl": {"dumbbell"}},
-		Implements:         map[string]model.Implement{"pin_stack": {Rungs: []float64{35, 40, 45}}, "dumbbell": {Rungs: []float64{10}}},
+		Implements:         map[string]workout.Implement{"pin_stack": {Rungs: []float64{35, 40, 45}}, "dumbbell": {Rungs: []float64{10}}},
 		LastCarried:        map[string]validate.Carried{"pulldown": {LoadKg: 40}},
 	}
 }
 
-func dayOf(slots ...model.PlanExercise) model.PlanDay {
-	return model.PlanDay{DayNumber: 1, Exercises: slots}
+func dayOf(slots ...workout.PlanExercise) workout.PlanDay {
+	return workout.PlanDay{DayNumber: 1, Exercises: slots}
 }
 
-func slot(id, reps string, kg float64) model.PlanExercise {
-	return model.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: reps, TargetWeightKg: kgp(kg), Implement: "pin_stack"}
+func slot(id, reps string, kg float64) workout.PlanExercise {
+	return workout.PlanExercise{PatternID: id, TargetSets: 3, TargetReps: reps, TargetWeightKg: kgp(kg), Implement: "pin_stack"}
 }
 
 // Every form of expectation must be able to pass and to fail, or a green
@@ -165,18 +165,18 @@ func TestABrokenFixtureIsRefused(t *testing.T) {
 		"two forms in one expectation": func(s *Scenario) {
 			s.Expect = []Expect{{Movement: "seated_chest_press", Is: "up", AtMostOneOf: []string{"a"}}}
 		},
-		"le without a load":                func(s *Scenario) { s.Expect = []Expect{{Movement: "seated_chest_press", Is: "le"}} },
-		"a row outside the history":        func(s *Scenario) { s.Digests[0].Week = 4 },
-		"a row given to a week twice":      func(s *Scenario) { s.Digests = append(s.Digests, s.Digests[0]) },
-		"no wrong day":                     func(s *Scenario) { s.Wrong = nil },
-		"a day with no reason":             func(s *Scenario) { s.Wrong[0].Why = "" },
-		"a logged row with no reps":        func(s *Scenario) { s.Digests[0].Reps = nil },
-		"a day type dayctx does not know":  func(s *Scenario) { s.Type = "arms" },
-		"a movement the scenario omitted":  func(s *Scenario) { s.Movements = s.Movements[:1] },
-		"an expectation naming nothing":    func(s *Scenario) { s.Expect = []Expect{{}} },
-		"reps and is in one expectation":   func(s *Scenario) { s.Expect = []Expect{{Movement: "seated_chest_press", Is: "up", RepsEq: "8"}} },
-		"a scenario that tests no rule":    func(s *Scenario) { s.Rule = "" },
-		"a first week with no history yet": func(s *Scenario) { s.Week = 1 },
+		"le without a load":                   func(s *Scenario) { s.Expect = []Expect{{Movement: "seated_chest_press", Is: "le"}} },
+		"a row outside the history":           func(s *Scenario) { s.Digests[0].Week = 4 },
+		"a row given to a week twice":         func(s *Scenario) { s.Digests = append(s.Digests, s.Digests[0]) },
+		"no wrong day":                        func(s *Scenario) { s.Wrong = nil },
+		"a day with no reason":                func(s *Scenario) { s.Wrong[0].Why = "" },
+		"a logged row with no reps":           func(s *Scenario) { s.Digests[0].Reps = nil },
+		"a day type daycontext does not know": func(s *Scenario) { s.Type = "arms" },
+		"a movement the scenario omitted":     func(s *Scenario) { s.Movements = s.Movements[:1] },
+		"an expectation naming nothing":       func(s *Scenario) { s.Expect = []Expect{{}} },
+		"reps and is in one expectation":      func(s *Scenario) { s.Expect = []Expect{{Movement: "seated_chest_press", Is: "up", RepsEq: "8"}} },
+		"a scenario that tests no rule":       func(s *Scenario) { s.Rule = "" },
+		"a first week with no history yet":    func(s *Scenario) { s.Week = 1 },
 	} {
 		sc := byID(t, "S1") // a fresh copy each time; the slices are not shared with good
 		mutate(&sc)

@@ -14,7 +14,7 @@ database.
 
 One conversation per training day.
 
-1. `internal/dayctx` reads the store once for the target week and builds the
+1. `internal/daycontext` reads the store once for the target week and builds the
    day's facts: the day's movements and their implement ladders, recent history
    per movement, open issues and constraints already resolved to movements, the
    days of the week already decided, and the limits those days fix. The facts go
@@ -42,18 +42,18 @@ server rather than in the conversation. A clean day is one model turn of about
 |---|---|
 | `cmd/server`, `internal/api` | HTTP API: library, weeks, logs, profile, asynchronous per-day generation ([docs/api.md](docs/api.md)) |
 | `cmd/agent`, `internal/agent` | the agent loop, its tools and guards; the command runs it on days of a week |
-| `internal/dayctx` | the agent's context: reads the store for a target week, loads the rules, renders the day's facts |
+| `internal/daycontext` | the agent's context: reads the store for a target week, loads the rules, renders the day's facts |
 | `internal/validate` | the checks a day must pass (real rungs, step size, injury constraints, first loads, shape) and the warnings (anchor, variety, novelty); no database, no I/O |
 | `cmd/validate` | the checks over every stored week, compared with a reviewed file of expected errors |
 | `internal/store` | Postgres reads and writes |
 | `migrations/` | the schema, numbered, checksummed, embedded in the binary |
 | `cmd/dbmigrate`, `cmd/dbseed`, `cmd/dbingest` | apply the schema, load the reference data and stored weeks, derive the per-movement history |
-| `internal/seed`, `internal/load` | what `dbseed` does: read the JSON inputs, insert them, report drift and orphans |
+| `internal/seed` | what `dbseed` does: read the JSON inputs, insert them, report drift and orphans |
 | `internal/ingest`, `internal/digest`, `internal/classify` | distil stored weeks into `week_digests`: carried load, reps, drops, pain flags |
 | `internal/tokens`, `cmd/budget` | exact token counts (o200k_base) and the per-day budget assertion |
 | `internal/groq` | Groq client with tool calls and retries (429, 5xx, dropped connections) |
 | `internal/eval`, `cmd/eval` | scores generated weeks for repeatability and against a stored week, beside a repeat-last-week baseline |
-| `internal/model`, `internal/config` | shared types; `.env` and environment handling |
+| `internal/workout`, `internal/config` | the shared training types (plan, log, library, gym); `.env` and environment handling |
 
 ## Running it
 

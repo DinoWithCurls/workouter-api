@@ -3,7 +3,7 @@ package validate
 import (
 	"testing"
 
-	"workouter-api/internal/model"
+	"workouter-api/internal/workout"
 )
 
 func TestAConstraintJudgesOnlyItsWeeks(t *testing.T) {
@@ -29,8 +29,8 @@ func TestAConstraintJudgesOnlyItsWeeks(t *testing.T) {
 // keeps gating every later week.
 func TestAHoldEndsWithItsWeekAndAnIssueDoesNot(t *testing.T) {
 	last := map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
-	up := func(week int) model.Plan {
-		return slot(week, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"})
+	up := func(week int) workout.Plan {
+		return slot(week, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(35), Implement: "pin_stack"})
 	}
 	hold := Constraint{ID: "hold-all", Level: LevelHold, All: true, FromWeek: 7, ToWeek: 7}
 	issue := Constraint{ID: "knee", Level: LevelHold, Movements: map[string]bool{"lat_pulldown": true}, FromWeek: 6}
@@ -71,7 +71,7 @@ func TestALightHoldCoversAReductionOnlyInItsWeek(t *testing.T) {
 		f.HeldAt, f.MaxSteps = nil, 1
 		f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
 		f.Constraints = []Constraint{light}
-		p := slot(c.week, model.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"})
+		p := slot(c.week, workout.PlanExercise{PatternID: "lat_pulldown", TargetWeightKg: kgp(25), Implement: "pin_stack"})
 		if got := count(Plan(p, c.week, f), "reduction"); got != c.want {
 			t.Errorf("week %d: %d reduction findings, want %d", c.week, got, c.want)
 		}
