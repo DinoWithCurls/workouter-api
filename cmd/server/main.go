@@ -165,7 +165,7 @@ func run(log *slog.Logger, addr, rulesPath, effort string, maxOut, jobCap, daily
 	return nil
 }
 
-// listenCheck refuses to start where /v1 would be open to a stranger, and
+// listenCheck refuses to start where /v1 would be open to anyone without a token, and
 // returns the warning, if any, that the state deserves. With an app key /v1 is
 // closed whatever the tokens, so nothing is refused.
 func listenCheck(addr string, trustForwarded, haveAppKey bool, counts store.TokenCounts) (warn string, err error) {
