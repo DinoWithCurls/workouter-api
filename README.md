@@ -71,6 +71,9 @@ go run ./cmd/server             # the API on 127.0.0.1:8080
 `docker-compose.yml`) and the client's view of them (`DATABASE_URL`). They are
 the same account said twice and must agree. No trailing spaces: Compose keeps
 them, and a role named `admin ` fails authentication like a wrong password.
+Before the first commit, `brew install pre-commit && pre-commit install`: the hook runs
+gitleaks on what is staged, and CI's `secrets` job scans the whole history.
+
 A live API token (`go run ./cmd/token -new <name>`, one per device) is required for the
 server to listen beyond loopback; on loopback `/v1` is open until the first token is minted.
 

@@ -106,10 +106,10 @@ The one-time steps, in order:
    at `tailscale up`). It gives a client ID and an audience.
 5. Machines, the VM's menu, Edit ACL tags: add `tag:workouter`. Then on the VM:
    `sudo tailscale set --ssh`, and run `setup.sh` again (step 2 above) to create the account.
-6. GitHub, the repository's Actions variables (variables, not secrets: there is no secret):
-   `TS_CLIENT_ID` and `TS_AUDIENCE`; optionally `API_URL` (the Funnel URL, for a health check
-   from outside), `VM_HOST` (default `workouter-vm`) and `VM_ARCH` (default `amd64`, Oracle's E2 Micro; `arm64`
-   for its A1).
+6. GitHub, the repository's Actions variables: `TS_CLIENT_ID` and `TS_AUDIENCE` (identifiers,
+   not credentials), `VM_HOST` (default `workouter-vm`) and `VM_ARCH` (default `amd64`, Oracle's
+   E2 Micro; `arm64` for its A1). Optionally the Actions secret `API_URL` (the Funnel URL, for a
+   health check from outside): a secret only so that the public run logs mask it.
 
 What the guards are, and what they are not. The job runs only on a push to `main`, after the
 other three jobs; only it has `id-token: write`, and Tailscale's side accepts the identity
