@@ -119,15 +119,15 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib workout.Library) (
 	type text struct {
 		name, spotIt, youtube string
 		cues                  []string
-		rom                   map[string]workout.RomVariant
-		defaultRom            string
+		rom                   map[string]workout.ROMVariant
+		defaultROM            string
 	}
 	stored := map[string]text{}
 	for rows.Next() {
 		var id string
 		var t text
 		var raw, rom []byte
-		if err := rows.Scan(&id, &t.name, &t.spotIt, &t.youtube, &raw, &rom, &t.defaultRom); err != nil {
+		if err := rows.Scan(&id, &t.name, &t.spotIt, &t.youtube, &raw, &rom, &t.defaultROM); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("display text: %w", err)
 		}
@@ -167,10 +167,10 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib workout.Library) (
 		if !sameStrings(was.cues, p.Cues) {
 			changed = append(changed, "cues")
 		}
-		if !reflect.DeepEqual(was.rom, p.RomVariants) && (len(was.rom) > 0 || len(p.RomVariants) > 0) {
+		if !reflect.DeepEqual(was.rom, p.ROMVariants) && (len(was.rom) > 0 || len(p.ROMVariants) > 0) {
 			changed = append(changed, "rom_variants")
 		}
-		if was.defaultRom != p.DefaultRomVariant {
+		if was.defaultROM != p.DefaultROMVariant {
 			changed = append(changed, "default_rom_variant")
 		}
 		if len(changed) == 0 {
@@ -180,7 +180,7 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib workout.Library) (
 		if err != nil {
 			return nil, fmt.Errorf("movement %s cues: %w", p.ID, err)
 		}
-		rom, err := romVariantsJSON(p.RomVariants)
+		rom, err := romVariantsJSON(p.ROMVariants)
 		if err != nil {
 			return nil, fmt.Errorf("movement %s rom variants: %w", p.ID, err)
 		}
@@ -188,7 +188,7 @@ func syncDisplayText(ctx context.Context, conn *pgx.Conn, lib workout.Library) (
 			UPDATE movements SET name = $2, spot_it = $3, youtube = $4, cues = $5::jsonb,
 				rom_variants = $6::jsonb, default_rom_variant = $7
 			WHERE id = $1`,
-			p.ID, p.Name, nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultRomVariant)); err != nil {
+			p.ID, p.Name, nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultROMVariant)); err != nil {
 			return nil, fmt.Errorf("movement %s: %w", p.ID, err)
 		}
 		lines = append(lines, fmt.Sprintf("movement %s: %s updated", p.ID, strings.Join(changed, ", ")))

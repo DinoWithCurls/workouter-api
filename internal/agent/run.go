@@ -58,10 +58,10 @@ type Meta struct {
 	Started  time.Time
 }
 
-// Layout is the day layout every run is written with: numbered rules, a static
+// PromptLayout is the day layout every run is written with: numbered rules, a static
 // block in the system message and one line per movement. Run files keep it so a
 // run from the layout before it ("v1") is told apart.
-const Layout = "v2"
+const PromptLayout = "v2"
 
 // PromptVersion is the layout the run used: a file written before the field
 // existed reads as v1.
@@ -76,7 +76,7 @@ func (m Meta) PromptVersion() string {
 // time, the model, the checkout and the rules read. The caller sets the rest.
 func NewMeta(tool string, rules []byte, rulesPath, database string) Meta {
 	sum := sha256.Sum256(rules)
-	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), RulesFile: rulesPath, Prompt: Layout, Database: database,
+	m := Meta{Tool: tool, RulesSHA256: hex.EncodeToString(sum[:]), RulesFile: rulesPath, Prompt: PromptLayout, Database: database,
 		Model: groq.DefaultModel, Started: time.Now()}
 	m.PromptSHA256 = PromptSHA256(rules)
 	m.Commit, m.Dirty = checkout()
@@ -91,7 +91,7 @@ func NewMeta(tool string, rules []byte, rulesPath, database string) Meta {
 // enums. The static block and the day messages carry his data and are not in
 // it. The layout is hashed so an ID stays the one the same rules had before.
 func PromptSHA256(rules []byte) string {
-	return promptSHA256(Layout, rules, toolDefs(nil, nil))
+	return promptSHA256(PromptLayout, rules, toolDefs(nil, nil))
 }
 
 func promptSHA256(version string, rules []byte, defs []groq.Tool) string {

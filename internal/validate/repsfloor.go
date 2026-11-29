@@ -22,7 +22,7 @@ var countRange = regexp.MustCompile(`^\s*\d+(?:\s*-\s*\d+)?\s*$`)
 // a legal shape. The range may stay or rise at a held or lower load; it comes
 // down only with the load (a step up, a lighter week, or pain).
 func repsLowered(ds []workout.PlanDay, f Facts) []Finding {
-	if f.Ease {
+	if f.Lighter {
 		return nil
 	}
 	var out []Finding

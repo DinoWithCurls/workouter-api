@@ -648,7 +648,7 @@ func TestALighterWeekMayLowerALoad(t *testing.T) {
 			f := gym()
 			f.HeldAt = nil
 			f.LastCarried = map[string]Carried{"lat_pulldown": {LoadKg: 30, Implement: "pin_stack"}}
-			f.Ease = c.ease
+			f.Lighter = c.ease
 			if got := count(Plan(down, 7, f), "reduction"); got != c.want {
 				t.Errorf("%d reduction findings, want %d", got, c.want)
 			}

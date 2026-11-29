@@ -332,7 +332,7 @@ func TestOffPlanAnEverythingBlockLeavesOutTheDayTypeAndCardio(t *testing.T) {
 	}
 }
 
-func TestKeepIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
+func TestKeptMovementsIsThePreviousWeeksIdsForThisDayInPlanOrder(t *testing.T) {
 	c := agentFixture()
 	c.plans[4] = workout.Plan{Days: []workout.PlanDay{
 		{DayNumber: 2, Exercises: []workout.PlanExercise{{PatternID: "lat_pulldown"}}},
@@ -664,17 +664,17 @@ func TestSwapsLineSaysHowManyDropsAreFree(t *testing.T) {
 
 // Keep is last week's day without what is forced out, in plan order, and the
 // drops a smaller day gets free.
-func TestKeepIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
+func TestKeptMovementsIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
 	c, ids := shrunkFixture()
-	if got, free := c.Keep(4); !reflect.DeepEqual(got, ids) || free != 1 {
+	if got, free := c.KeptMovements(4); !reflect.DeepEqual(got, ids) || free != 1 {
 		t.Errorf("Keep = %v, %d; want %v, 1", got, free, ids)
 	}
 	c.hist["lateral_raise"] = []store.Digest{{Week: 4, PainFlag: true}}
 	want := []string{"seated_chest_press", "dumbbell_fly", "lat_pulldown", "leg_press", "chin_up"}
-	if got, free := c.Keep(4); !reflect.DeepEqual(got, want) || free != 0 {
+	if got, free := c.KeptMovements(4); !reflect.DeepEqual(got, want) || free != 0 {
 		t.Errorf("Keep with one out for pain = %v, %d; want %v, 0", got, free, want)
 	}
-	if got, free := c.Keep(2); got != nil || free != 0 {
+	if got, free := c.KeptMovements(2); got != nil || free != 0 {
 		t.Errorf("Keep for a day last week did not have = %v, %d; want nil, 0", got, free)
 	}
 }
@@ -833,13 +833,13 @@ func TestADaySizeFollowsLastWeekWithinTheBudget(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := sizedFixture(tc.last, tc.budget)
-			if got := c.Size(4); got != tc.size {
+			if got := c.ExerciseCount(4); got != tc.size {
 				t.Errorf("Size = %d, want %d", got, tc.size)
 			}
-			if lo, hi := c.SizeRange(4); lo != tc.lo || hi != tc.hi {
+			if lo, hi := c.ExerciseCountRange(4); lo != tc.lo || hi != tc.hi {
 				t.Errorf("SizeRange = %d, %d; want %d, %d", lo, hi, tc.lo, tc.hi)
 			}
-			if got := c.Budget(4); got != tc.budget {
+			if got := c.ProfileExerciseCount(4); got != tc.budget {
 				t.Errorf("Budget = %d, want the profile's %d", got, tc.budget)
 			}
 		})

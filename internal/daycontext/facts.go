@@ -11,11 +11,11 @@ import (
 	"workouter-api/internal/workout"
 )
 
-// StaticBlock is the part of the system message that is the same for every day
+// WeekContext is the part of the system message that is the same for every day
 // of the target week (so it can be a cached prefix later): the person, what
 // they asked, their open issues, the movements never first, and every ladder of
 // the gym.
-func (wk *Week) StaticBlock() string {
+func (wk *Week) WeekContext() string {
 	var b strings.Builder
 	b.WriteString(wk.sections.head)
 	if wk.sections.asked != "" {
@@ -38,15 +38,15 @@ func (wk *Week) StaticBlock() string {
 // read and rendered from; the checks (Check, the tests) compare it with the
 // functions that work the same facts out on their own, and the text with it.
 type DayFacts struct {
-	Day, Week, Budget int
-	// Size is what the task line asks for; SizeNote says it is last week's, not the budget.
-	Size        int
-	SizeNote    string
-	Label, Type string
+	Day, Week, ProfileExerciseCount int
+	// ExerciseCount is what the task line asks for; SizeNote says it is last week's, not the budget.
+	ExerciseCount     int
+	ExerciseCountNote string
+	Label, Type       string
 
 	FirstWeek  bool
 	FirstSlots string
-	Ease       bool
+	Lighter    bool
 
 	// The week so far: the decided days of this day's type, the movements the
 	// others use.
@@ -61,18 +61,18 @@ type DayFacts struct {
 	Open     *validate.Anchor
 
 	// The lists; each candidate is in exactly one.
-	Keep     []DayLine
+	Keep     []MovementLine
 	KeepSets bool
-	Could    []DayLine
-	Out      []DayLine
-	New      []NewLine
+	Could    []MovementLine
+	Out      []MovementLine
+	New      []NewMovementLine
 	Blocked  []BlockedLine
 	Excluded []string
 }
 
-// DayLine is one movement with history: the columns of KEEP, COULD COME IN and
+// MovementLine is one movement with history: the columns of KEEP, COULD COME IN and
 // OUT FOR PAIN.
-type DayLine struct {
+type MovementLine struct {
 	ID, Muscle string
 	// Implements is the implement shown first, then the others in gym order.
 	Implements []string
@@ -90,8 +90,8 @@ type DayLine struct {
 
 // LoadFact is the allowed-load column as its parts.
 type LoadFact struct {
-	// Hint is the movement's load hint; nil where it has none.
-	Hint *Hint
+	// AllowedLoad is the movement's load hint; nil where it has none.
+	AllowedLoad *AllowedLoad
 	// Fixed is a load an earlier day of the week fixed; it replaces the hint.
 	Fixed *fixedLoad
 	// FirstAssist is where a first assist session starts, when the movement is
@@ -163,8 +163,8 @@ func (wk *Week) returnFact(id, impl string, p Parked, f validate.Facts) *ReturnF
 	return &ReturnFact{Kg: kg, Inverted: im.Inverted, NeverPainFree: true}
 }
 
-// NewLine is a never-trained movement.
-type NewLine struct {
+// NewMovementLine is a never-trained movement.
+type NewMovementLine struct {
 	ID, Muscle  string
 	Implements  []string
 	FirstAssist float64
@@ -209,8 +209,8 @@ func (wk *Week) dayFacts(day int, decided []workout.PlanDay) (DayFacts, error) {
 	cs := wk.Constraints()
 	byID := wk.lib.ByID()
 
-	d := DayFacts{Day: day, Week: wk.target, Budget: wk.budget[day], Size: wk.Size(day), SizeNote: wk.sizeNote(day), Label: wk.Label(day), Type: wk.split[day],
-		FirstWeek: wk.FirstWeek(), Ease: wk.Ease()}
+	d := DayFacts{Day: day, Week: wk.target, ProfileExerciseCount: wk.budget[day], ExerciseCount: wk.ExerciseCount(day), ExerciseCountNote: wk.exerciseCountNote(day), Label: wk.DayLabel(day), Type: wk.split[day],
+		FirstWeek: wk.FirstWeek(), Lighter: wk.Lighter()}
 	if d.FirstWeek {
 		d.FirstSlots = firstWeekSlots[wk.split[day]]
 	}
@@ -264,30 +264,30 @@ func (wk *Week) dayFacts(day int, decided []workout.PlanDay) (DayFacts, error) {
 			members = append(members, id)
 		}
 	}
-	line := func(id string) DayLine {
+	line := func(id string) MovementLine {
 		rows := wk.hist[id]
 		if len(rows) > HistoryCap {
 			rows = rows[len(rows)-HistoryCap:]
 		}
-		l := DayLine{ID: id, Muscle: byID[id].Muscle, Rows: rows, Range: "-", Gym: wk.gym.Movements[id]}
+		l := MovementLine{ID: id, Muscle: byID[id].Muscle, Rows: rows, Range: "-", Gym: wk.gym.Movements[id]}
 		if n := len(wk.hist[id]); n > 0 {
 			if r := wk.hist[id][n-1].PrescribedReps; r != nil && *r != "" {
 				l.Range = *r
 			}
 		}
 		first := ""
-		if h, ok := wk.hint(id, f); ok {
-			l.Load.Hint = &h
+		if h, ok := wk.allowedLoad(id, f); ok {
+			l.Load.AllowedLoad = &h
 			first = h.Implement
 		}
 		l.Implements = shownImplements(wk.gym.Movements[id], first)
 		l.Load.Fixed = fixed[id]
-		if l.Load.Hint == nil && l.Load.Fixed == nil {
+		if l.Load.AllowedLoad == nil && l.Load.Fixed == nil {
 			if v, ok := validate.FirstAssist(id, f); ok {
 				l.Load.FirstAssist = v
 			}
 		}
-		l.Load.Bodyweight = l.Load.Hint == nil && l.Load.Fixed == nil && l.Load.FirstAssist == 0 && wk.bodyweightAtZero(id)
+		l.Load.Bodyweight = l.Load.AllowedLoad == nil && l.Load.Fixed == nil && l.Load.FirstAssist == 0 && wk.bodyweightAtZero(id)
 		l.Load.Tags = wk.loadTags(id, f, cs)
 		if p, ok := parked[id]; ok && p.WeeksAway == 0 {
 			l.Load.PainHold = true
@@ -319,7 +319,7 @@ func (wk *Week) dayFacts(day int, decided []workout.PlanDay) (DayFacts, error) {
 			d.Out = append(d.Out, l)
 		case lastSet[id]:
 			l := line(id)
-			if n, ok := sets[id]; ok && !wk.Ease() {
+			if n, ok := sets[id]; ok && !wk.Lighter() {
 				l.Sets = n
 				d.KeepSets = true
 			}
@@ -327,7 +327,7 @@ func (wk *Week) dayFacts(day int, decided []workout.PlanDay) (DayFacts, error) {
 		case len(wk.hist[id]) > 0:
 			d.Could = append(d.Could, line(id))
 		default:
-			n := NewLine{ID: id, Muscle: byID[id].Muscle, Implements: wk.gym.Movements[id], Fixed: fixed[id]}
+			n := NewMovementLine{ID: id, Muscle: byID[id].Muscle, Implements: wk.gym.Movements[id], Fixed: fixed[id]}
 			if v, ok := validate.FirstAssist(id, f); ok {
 				n.FirstAssist, n.Bodyweight = v, f.BodyweightKg
 			}
@@ -359,7 +359,7 @@ func (wk *Week) Loads(day int, decided []workout.PlanDay) map[string]string {
 			loads[id] = s
 		}
 	}
-	for _, lines := range [][]DayLine{d.Keep, d.Could, d.Out} {
+	for _, lines := range [][]MovementLine{d.Keep, d.Could, d.Out} {
 		for _, l := range lines {
 			add(l.ID, l.Load)
 		}
@@ -382,8 +382,8 @@ func (wk *Week) lightLoad(day int, id string, l LoadFact) float64 {
 		return 0
 	}
 	name := fx.Implement
-	if name == "" && l.Hint != nil {
-		name = l.Hint.Implement
+	if name == "" && l.AllowedLoad != nil {
+		name = l.AllowedLoad.Implement
 	}
 	return wk.gym.Implements[name].Below(fx.Kg)
 }
@@ -480,14 +480,14 @@ func (wk *Week) loadTags(id string, f validate.Facts, cs []validate.Constraint) 
 	return tags
 }
 
-// Session is one digest row as the day message prints it, used in a line's
+// SessionLine is one digest row as the day message prints it, used in a line's
 // last sessions and in get_history:
 //
 //	w6d4 20 15/12/12 x2 moderate dropped later (asked 25) "note"
 //
 // Load without "kg", `bw` where there is none; @implement only where it is not
 // the movement's first.
-func Session(g store.Digest, implements []string) string {
+func SessionLine(g store.Digest, implements []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "w%d", g.Week)
 	if g.Day != nil {
@@ -533,7 +533,7 @@ func sessions(rows []store.Digest, implements []string) string {
 	}
 	parts := make([]string, len(rows))
 	for i, g := range rows {
-		parts[i] = Session(g, implements)
+		parts[i] = SessionLine(g, implements)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -583,9 +583,9 @@ func (l LoadFact) load() (s string, notes []string) {
 		}
 		s = w + trimFloat(l.Fixed.Kg)
 		notes = append(notes, fmt.Sprintf("set by day %d", l.Fixed.Day))
-	case l.Hint != nil:
+	case l.AllowedLoad != nil:
 		var note string
-		s, note = l.Hint.text()
+		s, note = l.AllowedLoad.text()
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -612,12 +612,12 @@ func (l LoadFact) load() (s string, notes []string) {
 
 // text is the hint as the allowed-load column words it, and the phrase that
 // explains it, which the column puts in its one group.
-func (h Hint) text() (load, note string) {
+func (h AllowedLoad) text() (load, note string) {
 	assist := ""
 	if h.Inverted {
 		assist = "assist "
 	}
-	if h.Ease {
+	if h.Lighter {
 		if h.Down > 0 {
 			return fmt.Sprintf("take %s%s", assist, trimFloat(h.Down)), fmt.Sprintf("a rung below %s%s", assist, trimFloat(h.Last))
 		}
@@ -653,7 +653,7 @@ func implementsText(im []string) string {
 	return im[0] + " (or " + strings.Join(im[1:], ", ") + ")"
 }
 
-func (l DayLine) text(withSets bool) string {
+func (l MovementLine) text(withSets bool) string {
 	cols := []string{l.ID, l.Muscle, implementsText(l.Implements)}
 	if withSets {
 		sets := "-"
@@ -682,7 +682,7 @@ func (p Parked) text() string {
 	return s + ", never without pain"
 }
 
-func (n NewLine) text() string {
+func (n NewMovementLine) text() string {
 	parts := []string{n.Muscle, strings.Join(n.Implements, ", ")}
 	if n.FirstAssist > 0 {
 		parts = append(parts, fmt.Sprintf("a first session starts at %s assist or more, below bodyweight %s", trimFloat(n.FirstAssist), trimFloat(n.Bodyweight)))
@@ -712,7 +712,7 @@ func (d DayFacts) render() string {
 		if d.FirstSlots != "" {
 			fmt.Fprintf(&b, "SLOTS: one movement per job, jobs in this order until the day is full: %s. A job gets a second movement only once every job has one.\n", d.FirstSlots)
 		}
-	} else if d.Ease {
+	} else if d.Lighter {
 		b.WriteString(easeLine)
 	}
 	lines := d.weekLines()
@@ -728,7 +728,7 @@ func (d DayFacts) render() string {
 			b.WriteString("Swaps left today: none (the week has used both).")
 		}
 		if d.FreeDrops > 0 {
-			fmt.Fprintf(&b, " %d of KEEP may go without counting if the day goes down to its budget of %d.", d.FreeDrops, d.Budget)
+			fmt.Fprintf(&b, " %d of KEEP may go without counting if the day goes down to its budget of %d.", d.FreeDrops, d.ProfileExerciseCount)
 		}
 		b.WriteString("\n")
 	}
@@ -743,7 +743,7 @@ func (d DayFacts) render() string {
 		fmt.Fprintf(&b, "Open with %s (M2: it has opened every %s day for %s).\n", d.Open.ID, d.Type, plural(d.Open.Weeks, "week"))
 	}
 
-	list := func(heading string, lines []DayLine, withSets bool, cols string) {
+	list := func(heading string, lines []MovementLine, withSets bool, cols string) {
 		if len(lines) == 0 {
 			return
 		}
@@ -783,7 +783,7 @@ func (d DayFacts) render() string {
 	if len(d.Excluded) > 0 {
 		b.WriteString("\nEXCLUDED now (drop; not a swap): " + strings.Join(d.Excluded, ", ") + "\n")
 	}
-	fmt.Fprintf(&b, "\nPlan day %d of week %d: %s, %d exercises%s. Then call submit_day.\n", d.Day, d.Week, d.Label, d.Size, d.SizeNote)
+	fmt.Fprintf(&b, "\nPlan day %d of week %d: %s, %d exercises%s. Then call submit_day.\n", d.Day, d.Week, d.Label, d.ExerciseCount, d.ExerciseCountNote)
 	return b.String()
 }
 

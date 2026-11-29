@@ -135,7 +135,7 @@ func Run(o Options) error {
 		if err != nil {
 			return fmt.Errorf("movement %s cues: %w", p.ID, err)
 		}
-		rom, err := romVariantsJSON(p.RomVariants)
+		rom, err := romVariantsJSON(p.ROMVariants)
 		if err != nil {
 			return fmt.Errorf("movement %s rom variants: %w", p.ID, err)
 		}
@@ -144,7 +144,7 @@ func Run(o Options) error {
 			VALUES ($1, $2, $3, $4::text[], $5, $6, $7::jsonb, $8::jsonb, $9)
 			ON CONFLICT (id) DO NOTHING`,
 			p.ID, p.Muscle, p.Name, textArray(gym.Movements[p.ID]),
-			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultRomVariant))
+			nilIfEmpty(p.SpotIt), nilIfEmpty(p.Youtube), cues, rom, nilIfEmpty(p.DefaultROMVariant))
 		if err != nil {
 			return fmt.Errorf("movement %s: %w", p.ID, err)
 		}

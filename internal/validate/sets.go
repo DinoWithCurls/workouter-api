@@ -15,7 +15,7 @@ import (
 // note or a day that shrank. It does not apply where there is no last week to
 // compare with, or on a lighter week.
 func setsChanged(ds []workout.PlanDay, f Facts) []Finding {
-	if f.Ease {
+	if f.Lighter {
 		return nil
 	}
 	var out []Finding

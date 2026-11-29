@@ -6,24 +6,24 @@ import (
 	"workouter-api/internal/workout"
 )
 
-func TestYardstickTakesTheLoadsLineToTheLetterAndTouchesNothingElse(t *testing.T) {
+func TestRulesBaselineTakesTheLoadsLineToTheLetterAndTouchesNothingElse(t *testing.T) {
 	bodyweight := workout.PlanExercise{PatternID: "c", TargetSets: 3, TargetReps: "10"}
 	prev := []workout.PlanDay{
 		day(1, ex("a", 10, "pin_stack"), ex("b", 20, ""), ex("unlisted", 5, "")),
 		day(2, ex("a", 10, "pin_stack"), bodyweight),
 	}
-	take := func(id string) (Take, bool) {
+	take := func(id string) (LiteralLoad, bool) {
 		switch id {
 		case "a":
-			return Take{Kg: 12.5, Implement: "dumbbell"}, true
+			return LiteralLoad{Kg: 12.5, Implement: "dumbbell"}, true
 		case "b":
-			return Take{Kg: 20, Implement: "pin_stack"}, true
+			return LiteralLoad{Kg: 20, Implement: "pin_stack"}, true
 		case "c":
-			return Take{Kg: 5, Implement: "pin_stack"}, true
+			return LiteralLoad{Kg: 5, Implement: "pin_stack"}, true
 		}
-		return Take{}, false
+		return LiteralLoad{}, false
 	}
-	got := Yardstick(prev, take)
+	got := RulesBaseline(prev, take)
 
 	for _, c := range []struct {
 		name   string
@@ -74,7 +74,7 @@ func TestDepartCountsWhereTheSampleLeftTheLinesLoad(t *testing.T) {
 		ex("incline_press", 10, "dumbbell"),
 		ex("face_pull", 20, ""),
 	)}
-	lifted := map[string]Lifted{"assisted_pullup": {Kg: 45, Clean: true}, "face_pull": {Kg: 15}}
+	lifted := map[string]LoggedLoad{"assisted_pullup": {Kg: 45, Clean: true}, "face_pull": {Kg: 15}}
 	d := Depart(gen, yard, real, facts(), lifted)
 	if d.Shared != 4 || d.SameAsHint != 1 || d.Departed != 3 || d.DepartureMatched != 1 || d.HintMatched != 1 {
 		t.Errorf("shared %d same %d departed %d departure matched %d hint matched %d, want 4 1 3 1 1",

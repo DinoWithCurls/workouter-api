@@ -84,10 +84,10 @@ type report struct {
 	// Baseline is last week's plan repeated unchanged, scored the same way. A
 	// generator that cannot beat it is not deciding anything.
 	Baseline *eval.Backtest `json:"baseline,omitempty"`
-	// Yardstick is last week's plan with each load the allowed-load column gives taken
+	// RulesBaseline is last week's plan with each load the allowed-load column gives taken
 	// to the letter. A sample that does no better than this left its judgement
 	// to the code.
-	Yardstick *eval.Backtest `json:"yardstick,omitempty"`
+	RulesBaseline *eval.Backtest `json:"yardstick,omitempty"`
 	// SameDays is the yardstick cut to the days each sample reached, so a run
 	// that stopped early is held to the yardstick's same days.
 	SameDays []eval.Backtest `json:"sameDays,omitempty"`
@@ -97,7 +97,7 @@ type report struct {
 	Departures []eval.Departures `json:"departures,omitempty"`
 	// Lifted is what he did in the week, per movement; empty when the week has
 	// no log in the store.
-	Lifted map[string]eval.Lifted `json:"lifted,omitempty"`
+	Lifted map[string]eval.LoggedLoad `json:"lifted,omitempty"`
 	// Classes grades each sample's loads against Lifted, then the baseline's,
 	// then the yardstick's.
 	Classes  []classed            `json:"classes,omitempty"`
@@ -296,12 +296,12 @@ func score(ctx context.Context, db *store.DB, s settings, c *daycontext.Week, sa
 	real, haveReal := plans[s.Week]
 	prev, havePrev := plans[s.Week-1]
 	var err error
-	if rep.Lifted, err = lifted(ctx, db, s.Week); err != nil {
+	if rep.Lifted, err = loggedLoads(ctx, db, s.Week); err != nil {
 		return rep, err
 	}
-	var yard []workout.PlanDay
+	var rulesWeek []workout.PlanDay
 	if havePrev {
-		yard = eval.Yardstick(prev.Days, literal(c))
+		rulesWeek = eval.RulesBaseline(prev.Days, literal(c))
 	}
 	for _, sm := range samples {
 		rep.Findings = append(rep.Findings, validate.Days(sm.Days, s.Week, facts))
@@ -309,20 +309,20 @@ func score(ctx context.Context, db *store.DB, s settings, c *daycontext.Week, sa
 			rep.Backtests = append(rep.Backtests, eval.Compare(s.Week, sm.Days, real.Days, facts))
 		}
 		if haveReal && havePrev {
-			rep.SameDays = append(rep.SameDays, eval.Compare(s.Week, eval.OnDaysOf(yard, sm.Days), real.Days, facts))
+			rep.SameDays = append(rep.SameDays, eval.Compare(s.Week, eval.OnDaysOf(rulesWeek, sm.Days), real.Days, facts))
 		}
 		if havePrev {
-			rep.Departures = append(rep.Departures, eval.Depart(sm.Days, yard, real.Days, facts, rep.Lifted))
+			rep.Departures = append(rep.Departures, eval.Depart(sm.Days, rulesWeek, real.Days, facts, rep.Lifted))
 		}
 		rep.addClasses(sm.Label, sm.Days, facts)
 	}
 	if havePrev {
 		rep.addClasses(fmt.Sprintf("baseline: week %d repeated", s.Week-1), prev.Days, facts)
-		rep.addClasses("yardstick", yard, facts)
+		rep.addClasses("yardstick", rulesWeek, facts)
 	}
 	if haveReal && havePrev {
-		b, y := eval.Compare(s.Week, prev.Days, real.Days, facts), eval.Compare(s.Week, yard, real.Days, facts)
-		rep.Baseline, rep.Yardstick = &b, &y
+		b, y := eval.Compare(s.Week, prev.Days, real.Days, facts), eval.Compare(s.Week, rulesWeek, real.Days, facts)
+		rep.Baseline, rep.RulesBaseline = &b, &y
 		rep.Margins = map[string]eval.Ratio{}
 		for metric, v := range eval.Margins(rep.Backtests, rep.SameDays) {
 			rep.Margins[metric] = eval.Ratio(v)
@@ -340,10 +340,10 @@ func (r *report) addClasses(label string, days []workout.PlanDay, f validate.Fac
 }
 
 // literal is the allowed-load column read to the letter, as the yardstick takes it.
-func literal(c *daycontext.Week) func(id string) (eval.Take, bool) {
-	return func(id string) (eval.Take, bool) {
-		h, ok := c.Hint(id)
-		return eval.Take{Kg: h.Literal(), Implement: h.Implement}, ok
+func literal(c *daycontext.Week) func(id string) (eval.LiteralLoad, bool) {
+	return func(id string) (eval.LiteralLoad, bool) {
+		h, ok := c.AllowedLoad(id)
+		return eval.LiteralLoad{Kg: h.Literal(), Implement: h.Implement}, ok
 	}
 }
 
@@ -358,7 +358,7 @@ func gate(s settings, r report) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", s.Gate, err)
 	}
-	if r.Yardstick == nil {
+	if r.RulesBaseline == nil {
 		return fmt.Errorf("gate: week %d needs its real plan and week %d's plan in the store, for the yardstick", s.Week, s.Week-1)
 	}
 	lines, failed := eval.Gate(s.Week, floors, eval.Margins(r.Backtests, r.SameDays))

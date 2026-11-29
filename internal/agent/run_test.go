@@ -94,7 +94,7 @@ func TestNewMetaHashesTheRulesAndFailsSoftOutsideACheckout(t *testing.T) {
 	if m.Commit != "" || m.Dirty || m.RulesDirty {
 		t.Errorf("outside a checkout: commit %q dirty %v rules dirty %v, want none", m.Commit, m.Dirty, m.RulesDirty)
 	}
-	if m.RulesFile != "RULES.md" || m.Prompt != Layout || m.PromptID() != m.PromptSHA256[:8] {
+	if m.RulesFile != "RULES.md" || m.Prompt != PromptLayout || m.PromptID() != m.PromptSHA256[:8] {
 		t.Errorf("got rules file %q, prompt %q, id %q, want RULES.md, v2 and the hash's first eight digits", m.RulesFile, m.Prompt, m.PromptID())
 	}
 	if other := NewMeta("eval", []byte("other rules"), "RULES.md", "workouter"); other.RulesSHA256 == m.RulesSHA256 {
@@ -106,8 +106,8 @@ func TestAMetaWithoutAPromptReadsAsV1(t *testing.T) {
 	if got := (Meta{}).PromptVersion(); got != "v1" {
 		t.Errorf("an old run's prompt is %q, want v1", got)
 	}
-	if got := (Meta{Prompt: Layout}).PromptVersion(); got != Layout {
-		t.Errorf("a run's prompt is %q, want %s", got, Layout)
+	if got := (Meta{Prompt: PromptLayout}).PromptVersion(); got != PromptLayout {
+		t.Errorf("a run's prompt is %q, want %s", got, PromptLayout)
 	}
 }
 
@@ -132,7 +132,7 @@ func TestThePromptHashChangesWithTheVersionTheRulesAndAToolDescription(t *testin
 	if promptSHA256("v", []byte("2rules"), defs) == promptSHA256("v2", rules, defs) {
 		t.Error("moving a byte from the rules to the version kept the hash")
 	}
-	if promptSHA256(Layout, rules, defs) != base {
+	if promptSHA256(PromptLayout, rules, defs) != base {
 		t.Fatal("PromptSHA256 does not hash the tools with no enums")
 	}
 	for name, edit := range map[string]func([]groq.Tool){
@@ -141,7 +141,7 @@ func TestThePromptHashChangesWithTheVersionTheRulesAndAToolDescription(t *testin
 	} {
 		edited := toolDefs(nil, nil)
 		edit(edited)
-		if promptSHA256(Layout, rules, edited) == base {
+		if promptSHA256(PromptLayout, rules, edited) == base {
 			t.Errorf("changing %s kept the hash", name)
 		}
 	}

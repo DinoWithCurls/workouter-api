@@ -60,9 +60,9 @@ type Store interface {
 	MovementNames(ctx context.Context) (map[string]string, error)
 	DayLog(ctx context.Context, week, day int) (json.RawMessage, string, error)
 	PutDayLog(ctx context.Context, week, day int, raw []byte, ifMatch string) (string, bool, error)
-	TokenByHash(ctx context.Context, hash []byte) (store.Token, bool, error)
+	TokenByHash(ctx context.Context, hash []byte) (store.DeviceToken, bool, error)
 	TokenCounts(ctx context.Context) (store.TokenCounts, error)
-	EnrolDevice(ctx context.Context, hash []byte) (t store.Token, created bool, err error)
+	EnrolDevice(ctx context.Context, hash []byte) (t store.DeviceToken, created bool, err error)
 }
 
 // The limits on what one person can make the model spend. Groq's free tier is
@@ -478,18 +478,18 @@ func (s *Server) authed(next http.Handler) http.Handler {
 // device ID, no other device holds a token and this one was never revoked.
 // found is false for anything else, a second device or a revoked phone: the
 // caller answers 401.
-func (s *Server) enrol(ctx context.Context, bearer string) (t store.Token, found bool, err error) {
+func (s *Server) enrol(ctx context.Context, bearer string) (t store.DeviceToken, found bool, err error) {
 	// The key has no colon; the device ID is what follows the last one.
 	i := strings.LastIndex(bearer, ":")
 	if s.AppKey == "" || i < 0 || i == len(bearer)-1 || subtle.ConstantTimeCompare([]byte(bearer[:i]), []byte(s.AppKey)) != 1 {
-		return store.Token{}, false, nil
+		return store.DeviceToken{}, false, nil
 	}
 	t, created, err := s.Store.EnrolDevice(ctx, store.HashToken(bearer))
 	if errors.Is(err, store.ErrDeviceOwned) || errors.Is(err, store.ErrDeviceRevoked) {
-		return store.Token{}, false, nil
+		return store.DeviceToken{}, false, nil
 	}
 	if err != nil {
-		return store.Token{}, false, err
+		return store.DeviceToken{}, false, err
 	}
 	// The token's id and name, never the device ID: the server keeps only a hash
 	// of it, and a log line would be a plaintext copy.

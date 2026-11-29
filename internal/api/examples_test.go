@@ -222,9 +222,9 @@ func TestResponsesMatchTheExamples(t *testing.T) {
 
 type limitedMovements struct{}
 
-func (limitedMovements) Options(_ context.Context, week int, _ string) (Offer, error) {
-	return Offer{Movements: []Option{
-		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &Last{WeightKg: 80, Implement: "plate_loaded", Week: 6},
+func (limitedMovements) Options(_ context.Context, week int, _ string) (OffPlanOffer, error) {
+	return OffPlanOffer{Movements: []OffPlanOption{
+		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &LastLoad{WeightKg: 80, Implement: "plate_loaded", Week: 6},
 			LimitedBy: []Limit{{ID: "knee", Level: "hold"}}},
 		{PatternID: "elliptical", Implements: []string{"cardio"}},
 	}, LeftOut: []LeftOut{{PatternID: "barbell_back_squat", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}}}, nil

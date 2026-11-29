@@ -24,7 +24,7 @@ func hintFixture() *Week {
 	return c
 }
 
-func TestHintIsTheAllowedLoadColumn(t *testing.T) {
+func TestAllowedLoadIsTheColumn(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		ease      bool
@@ -45,7 +45,7 @@ func TestHintIsTheAllowedLoadColumn(t *testing.T) {
 			if c.ease {
 				ctx.SetPhase("ease")
 			}
-			h, ok := ctx.Hint(c.id)
+			h, ok := ctx.AllowedLoad(c.id)
 			if !ok {
 				t.Fatalf("Hint(%q) has no entry, want one", c.id)
 			}
@@ -65,7 +65,7 @@ func TestHintIsTheAllowedLoadColumn(t *testing.T) {
 	}
 }
 
-func TestHintHasNoEntryWhereTheColumnHasNone(t *testing.T) {
+func TestAllowedLoadHasNoEntryWhereTheColumnHasNone(t *testing.T) {
 	c := hintFixture()
 	kg := func(x float64) *float64 { return &x }
 	c.hist["lateral_raise"] = []store.Digest{{Week: 4, Reps: []int{12}}} // trained, but no load carried
@@ -73,7 +73,7 @@ func TestHintHasNoEntryWhereTheColumnHasNone(t *testing.T) {
 	c.excluded = map[string]bool{"pec_deck_fly": true}
 	for _, id := range []string{"pec_deck_fly", "lateral_raise", "dumbbell_fly", "never_trained", "no_such_movement"} {
 		t.Run(id, func(t *testing.T) {
-			if h, ok := c.Hint(id); ok {
+			if h, ok := c.AllowedLoad(id); ok {
 				t.Errorf("Hint(%q) = %+v, want no entry", id, h)
 			}
 		})
@@ -125,7 +125,7 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 			if got := ctx.lastCarried()["pec_deck_fly"].PrevUnderperformed; got != c.underBefore {
 				t.Errorf("PrevUnderperformed = %v, want %v", got, c.underBefore)
 			}
-			h, _ := ctx.Hint("pec_deck_fly")
+			h, _ := ctx.AllowedLoad("pec_deck_fly")
 			if h.Floor == c.mayGoLower {
 				t.Errorf("Hint floor = %v, want %v", h.Floor, !c.mayGoLower)
 			}
@@ -143,7 +143,7 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 // An earned step is told as an instruction, parallel to the not-earned mark, and
 // is never offered with "or"; the checker reads the old wording as a miss.
 func TestEarnedStepIsAnInstruction(t *testing.T) {
-	h, ok := hintFixture().Hint("seated_chest_press")
+	h, ok := hintFixture().AllowedLoad("seated_chest_press")
 	if !ok || !h.Earned {
 		t.Fatalf("Hint = %+v, %v, want an earned step", h, ok)
 	}
@@ -154,11 +154,11 @@ func TestEarnedStepIsAnInstruction(t *testing.T) {
 	if strings.Contains(col, ", or 25") {
 		t.Errorf("column %q offers the earned step with \"or\"", col)
 	}
-	if got := hintMisses(h, col); len(got) != 0 {
+	if got := allowedLoadMisses(h, col); len(got) != 0 {
 		t.Errorf("the right wording has misses: %v", got)
 	}
 	old := "20, or 25 earned"
-	got := strings.Join(hintMisses(h, old), "\n")
+	got := strings.Join(allowedLoadMisses(h, old), "\n")
 	if !strings.Contains(got, `lacks "; 25 earned: step up"`) || !strings.Contains(got, `has ", or 25"`) {
 		t.Errorf("the old wording %q gave misses %q, want it to lack the instruction and to have the offer", old, got)
 	}
@@ -167,7 +167,7 @@ func TestEarnedStepIsAnInstruction(t *testing.T) {
 // The column tells an earned step to be taken and names a step that is on the
 // ladder but not earned as not earned, and the carried facts the gate warns
 // from say the same as the hint.
-func TestHintColumnWordsTheStep(t *testing.T) {
+func TestAllowedLoadColumnWordsTheStep(t *testing.T) {
 	ctx := hintFixture()
 	for _, c := range []struct {
 		id, want string
@@ -175,7 +175,7 @@ func TestHintColumnWordsTheStep(t *testing.T) {
 		{"seated_chest_press", "20; 25 earned: step up"},
 		{"pec_deck_fly", "25; 30 not earned, or lower"},
 	} {
-		h, ok := ctx.Hint(c.id)
+		h, ok := ctx.AllowedLoad(c.id)
 		if !ok {
 			t.Fatalf("Hint(%q) has no entry", c.id)
 		}

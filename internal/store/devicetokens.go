@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Token is one device's access, as the server knows it. The token itself is
+// DeviceToken is one device's access, as the server knows it. The token itself is
 // not here and nowhere else: only its hash is stored.
-type Token struct {
+type DeviceToken struct {
 	ID        string     `json:"id"`
 	PersonID  string     `json:"personId"`
 	Name      string     `json:"name"`
@@ -46,22 +46,22 @@ func HashToken(token string) []byte {
 
 // CreateToken mints a token for a device. The plaintext is returned once and
 // cannot be read back.
-func (d *DB) CreateToken(ctx context.Context, personID, name string) (Token, string, error) {
+func (d *DB) CreateToken(ctx context.Context, personID, name string) (DeviceToken, string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return Token{}, "", err
+		return DeviceToken{}, "", err
 	}
 	plain := base64.RawURLEncoding.EncodeToString(raw)
 	id := make([]byte, 8)
 	if _, err := rand.Read(id); err != nil {
-		return Token{}, "", err
+		return DeviceToken{}, "", err
 	}
-	t := Token{ID: hex.EncodeToString(id), PersonID: personID, Name: name}
+	t := DeviceToken{ID: hex.EncodeToString(id), PersonID: personID, Name: name}
 	err := d.Conn.QueryRow(ctx, `
 		INSERT INTO api_tokens (id, person_id, name, hash) VALUES ($1, $2, $3, $4)
 		RETURNING created_at`, t.ID, t.PersonID, t.Name, HashToken(plain)).Scan(&t.CreatedAt)
 	if err != nil {
-		return Token{}, "", err
+		return DeviceToken{}, "", err
 	}
 	return t, plain, nil
 }
@@ -73,14 +73,14 @@ func (d *DB) CreateToken(ctx context.Context, personID, name string) (Token, str
 // enrols. A hash whose row is revoked is ErrDeviceRevoked, always: a lost phone
 // stays out, and RestoreToken is how a mistaken revoke is undone. created is
 // false when nothing was written.
-func (d *DB) EnrolDevice(ctx context.Context, hash []byte) (t Token, created bool, err error) {
+func (d *DB) EnrolDevice(ctx context.Context, hash []byte) (t DeviceToken, created bool, err error) {
 	tx, err := d.Conn.Begin(ctx)
 	if err != nil {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, enrolLock); err != nil {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
 	var live bool
 	err = tx.QueryRow(ctx, `
@@ -88,31 +88,31 @@ func (d *DB) EnrolDevice(ctx context.Context, hash []byte) (t Token, created boo
 	).Scan(&t.ID, &t.PersonID, &t.Name, &t.CreatedAt, &live)
 	known := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
 	if known && live {
 		return t, false, tx.Commit(ctx)
 	}
 	if known {
-		return Token{}, false, ErrDeviceRevoked
+		return DeviceToken{}, false, ErrDeviceRevoked
 	}
 	var others int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM api_tokens WHERE revoked_at IS NULL`).Scan(&others); err != nil {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
 	if others > 0 {
-		return Token{}, false, ErrDeviceOwned
+		return DeviceToken{}, false, ErrDeviceOwned
 	}
 	id := make([]byte, 8)
 	if _, err := rand.Read(id); err != nil {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
-	t = Token{ID: hex.EncodeToString(id), Name: fmt.Sprintf("phone-%x", hash[:4])}
+	t = DeviceToken{ID: hex.EncodeToString(id), Name: fmt.Sprintf("phone-%x", hash[:4])}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO api_tokens (id, name, hash) VALUES ($1, $2, $3)
 		RETURNING person_id, created_at`, t.ID, t.Name, hash).Scan(&t.PersonID, &t.CreatedAt)
 	if err != nil {
-		return Token{}, false, err
+		return DeviceToken{}, false, err
 	}
 	return t, true, tx.Commit(ctx)
 }
@@ -121,53 +121,53 @@ func (d *DB) EnrolDevice(ctx context.Context, hash []byte) (t Token, created boo
 // other token is live; else the error names the live one. ErrNotFound when
 // there is no revoked token by that name or id. It takes the lock enrolment
 // does, so a restore and a first request cannot both win.
-func (d *DB) RestoreToken(ctx context.Context, nameOrID string) (Token, error) {
+func (d *DB) RestoreToken(ctx context.Context, nameOrID string) (DeviceToken, error) {
 	tx, err := d.Conn.Begin(ctx)
 	if err != nil {
-		return Token{}, err
+		return DeviceToken{}, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, enrolLock); err != nil {
-		return Token{}, err
+		return DeviceToken{}, err
 	}
 	// The name first: restoring what is not revoked is not found, whoever is live.
-	var t Token
+	var t DeviceToken
 	err = tx.QueryRow(ctx, `
 		SELECT id, person_id, name, created_at FROM api_tokens
 		WHERE revoked_at IS NOT NULL AND (name = $1 OR id = $1)
 		ORDER BY revoked_at DESC LIMIT 1`, nameOrID,
 	).Scan(&t.ID, &t.PersonID, &t.Name, &t.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Token{}, ErrNotFound
+		return DeviceToken{}, ErrNotFound
 	}
 	if err != nil {
-		return Token{}, err
+		return DeviceToken{}, err
 	}
 	var live string
 	err = tx.QueryRow(ctx, `SELECT name FROM api_tokens WHERE revoked_at IS NULL LIMIT 1`).Scan(&live)
 	if err == nil {
-		return Token{}, fmt.Errorf("%w: %s is live; revoke it first", ErrDeviceOwned, live)
+		return DeviceToken{}, fmt.Errorf("%w: %s is live; revoke it first", ErrDeviceOwned, live)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return Token{}, err
+		return DeviceToken{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE api_tokens SET revoked_at = NULL WHERE id = $1`, t.ID); err != nil {
-		return Token{}, err
+		return DeviceToken{}, err
 	}
 	return t, tx.Commit(ctx)
 }
 
 // Tokens lists every token, newest first, revoked ones too. Never a hash.
-func (d *DB) Tokens(ctx context.Context) ([]Token, error) {
+func (d *DB) Tokens(ctx context.Context) ([]DeviceToken, error) {
 	rows, err := d.Conn.Query(ctx, `
 		SELECT id, person_id, name, created_at, revoked_at FROM api_tokens ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Token
+	var out []DeviceToken
 	for rows.Next() {
-		var t Token
+		var t DeviceToken
 		if err := rows.Scan(&t.ID, &t.PersonID, &t.Name, &t.CreatedAt, &t.RevokedAt); err != nil {
 			return nil, err
 		}
@@ -192,13 +192,13 @@ func (d *DB) RevokeToken(ctx context.Context, nameOrID string) error {
 }
 
 // TokenByHash is the unrevoked token whose hash this is.
-func (d *DB) TokenByHash(ctx context.Context, hash []byte) (Token, bool, error) {
-	var t Token
+func (d *DB) TokenByHash(ctx context.Context, hash []byte) (DeviceToken, bool, error) {
+	var t DeviceToken
 	err := d.Conn.QueryRow(ctx, `
 		SELECT id, person_id, name, created_at FROM api_tokens WHERE hash = $1 AND revoked_at IS NULL`, hash,
 	).Scan(&t.ID, &t.PersonID, &t.Name, &t.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Token{}, false, nil
+		return DeviceToken{}, false, nil
 	}
 	return t, err == nil, err
 }

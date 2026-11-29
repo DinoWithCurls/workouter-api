@@ -135,7 +135,7 @@ func TestNoOutForPainAtAwayZero(t *testing.T) {
 			t.Errorf("hammer_curl had pain last session and is out for pain")
 		}
 	}
-	var keep *DayLine
+	var keep *MovementLine
 	for i, l := range f.Keep {
 		if l.ID == "hammer_curl" {
 			keep = &f.Keep[i]
@@ -232,18 +232,18 @@ func TestCheckSeesWhatIsDropped(t *testing.T) {
 		{"the task line dropped", cut(line("Plan day")), nil, "task line"},
 		{"an away-1 movement listed as a swap", text, func(f *DayFacts) {
 			f.Could = append(f.Could, f.Out[1])
-			f.Out = append([]DayLine{f.Out[0]}, f.Out[2:]...)
+			f.Out = append([]MovementLine{f.Out[0]}, f.Out[2:]...)
 		}, "out for pain"},
 		{"a candidate left out of every list in the facts", text, func(f *DayFacts) { f.Could = f.Could[1:] }, "0 lists"},
 		{"a candidate on two lists in the facts", text, func(f *DayFacts) { f.Could = append(f.Could, f.Keep[0]) }, "2 lists"},
-		{"a blocked movement left in KEEP", text, func(f *DayFacts) { f.Blocked = f.Blocked[1:]; f.Keep = append(f.Keep, DayLine{ID: "upright_row"}) }, "upright_row"},
+		{"a blocked movement left in KEEP", text, func(f *DayFacts) { f.Blocked = f.Blocked[1:]; f.Keep = append(f.Keep, MovementLine{ID: "upright_row"}) }, "upright_row"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			ff := f
 			if m.edit != nil {
-				ff.Keep, ff.Could = append([]DayLine(nil), f.Keep...), append([]DayLine(nil), f.Could...)
+				ff.Keep, ff.Could = append([]MovementLine(nil), f.Keep...), append([]MovementLine(nil), f.Could...)
 				ff.Blocked = append([]BlockedLine(nil), f.Blocked...)
-				ff.Out = append([]DayLine(nil), f.Out...)
+				ff.Out = append([]MovementLine(nil), f.Out...)
 				m.edit(&ff)
 			} else if m.text == text {
 				t.Fatal("the mutation changed nothing")
@@ -261,9 +261,9 @@ func TestCheckSeesWhatIsDropped(t *testing.T) {
 
 // The static block is the same for every day of the week, carries the person,
 // what they asked, their open issues, and the ladders of every implement.
-func TestStaticBlock(t *testing.T) {
+func TestWeekContext(t *testing.T) {
 	c := profiled(t, fullWeek())
-	s := c.StaticBlock()
+	s := c.WeekContext()
 	for _, want := range []string{
 		"PERSON\n189cm 91kg.",
 		"\nASKED (authority 1): the person's own instructions for this plan week.\n- ask-pushdown (said 2026-10-02, on triceps_pushdown): No more weight on the pushdown — keep prescribing these, add no weight\n",
@@ -288,7 +288,7 @@ func TestStaticBlock(t *testing.T) {
 	// The same for every day, so it can be a cached prefix.
 	for _, other := range dayCases() {
 		if other.C.target == c.target && other.Name != "a hold asked light" && other.Name != "a person's hold on everything, one issue level hold only" {
-			if got := profiled(t, other.C).StaticBlock(); got != s {
+			if got := profiled(t, other.C).WeekContext(); got != s {
 				t.Errorf("the static block differs for %q:\n%s", other.Name, firstDiff(got, s))
 			}
 		}
@@ -301,12 +301,12 @@ func TestStaticBlock(t *testing.T) {
 	}
 }
 
-func TestSessionFormat(t *testing.T) {
-	got := Session(row("face_pull", 3, 4, 15, []int{15, 15, 15}, "12-15", hard(), exposures(2), incomplete(), offPlan(), dropped(), later(), asked(20), noteOf(`say "hi"`), onImpl("dumbbell")), []string{"pin_stack", "dumbbell"})
+func TestSessionLineFormat(t *testing.T) {
+	got := SessionLine(row("face_pull", 3, 4, 15, []int{15, 15, 15}, "12-15", hard(), exposures(2), incomplete(), offPlan(), dropped(), later(), asked(20), noteOf(`say "hi"`), onImpl("dumbbell")), []string{"pin_stack", "dumbbell"})
 	if want := `w3d4 15@dumbbell 15/15/15 x2 hard couldn't complete off-plan dropped later (asked 20) "say 'hi'"`; got != want {
 		t.Errorf("Session = %q, want %q", got, want)
 	}
-	if got, want := Session(row("push_up", 4, 1, 0, []int{15}, "", noLoad(), noDay(), onImpl("bodyweight")), []string{"bodyweight"}), "w4 bw 15"; got != want {
+	if got, want := SessionLine(row("push_up", 4, 1, 0, []int{15}, "", noLoad(), noDay(), onImpl("bodyweight")), []string{"bodyweight"}), "w4 bw 15"; got != want {
 		t.Errorf("Session = %q, want %q", got, want)
 	}
 	c := profiled(t, fullWeek())
@@ -347,7 +347,7 @@ func TestPromptLint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sent = append(sent, s, v.StaticBlock())
+		sent = append(sent, s, v.WeekContext())
 	}
 	for _, s := range sent {
 		for _, id := range idRe.FindAllString(s, -1) {

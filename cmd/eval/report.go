@@ -71,7 +71,7 @@ func printBacktest(r report) {
 	if bl := r.Baseline; bl != nil {
 		fmt.Println(backRow(fmt.Sprintf("baseline: week %d repeated unchanged", bl.Week-1), *bl))
 	}
-	if y := r.Yardstick; y != nil {
+	if y := r.RulesBaseline; y != nil {
 		fmt.Println(backRow(fmt.Sprintf("yardstick: week %d + allowed loads, no model", y.Week-1), *y))
 		fmt.Printf("  margin over the yardstick on the days each sample reached, mean of %d samples: load of real %s, direction %s\n",
 			len(r.Backtests), signed(float64(r.Margins[eval.MetricLoad])), signed(float64(r.Margins[eval.MetricDirection])))

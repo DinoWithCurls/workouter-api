@@ -238,8 +238,8 @@ func (s *Server) dayPlan(w http.ResponseWriter, r *http.Request) {
 // maxPlan is what a pasted week may hold. A real week is ~10 KB.
 const maxPlan = 128 << 10
 
-// Found is a finding as the app reads it.
-type Found struct {
+// AppFinding is a finding as the app reads it.
+type AppFinding struct {
 	Severity string `json:"severity"`
 	Check    string `json:"check"`
 	Where    string `json:"where"`
@@ -287,7 +287,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	found := []Found{}
+	found := []AppFinding{}
 	if s.CheckPlan != nil {
 		fs, err := s.CheckPlan(r.Context(), week, p)
 		if errors.Is(err, store.ErrNotFound) {
@@ -313,7 +313,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		for _, f := range fs {
-			found = append(found, Found{string(f.Severity), f.Check, named(f.Where), named(f.Message)})
+			found = append(found, AppFinding{string(f.Severity), f.Check, named(f.Where), named(f.Message)})
 		}
 	}
 	if r.URL.Query().Get("dryRun") == "true" {

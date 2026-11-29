@@ -48,7 +48,7 @@ func TestSetsThatDifferFromLastWeeksAreWarnedOncePerDay(t *testing.T) {
 	if got := sets(gym(), day(1, 2, 4)); len(got) != 0 {
 		t.Errorf("no last week: %v, want none", got)
 	}
-	f.Ease = true
+	f.Lighter = true
 	if got := sets(f, day(1, 2, 4)); len(got) != 0 {
 		t.Errorf("a lighter week: %v, want none", got)
 	}

@@ -119,10 +119,10 @@ func TestMeaningDriftStillRefuses(t *testing.T) {
 	}
 }
 
-func TestRomVariantsAreSeededAndSynced(t *testing.T) {
+func TestROMVariantsAreSeededAndSynced(t *testing.T) {
 	ctx, conn := seedDB(t)
-	variants := func(label string) map[string]workout.RomVariant {
-		return map[string]workout.RomVariant{
+	variants := func(label string) map[string]workout.ROMVariant {
+		return map[string]workout.ROMVariant{
 			"upright": {Label: label, Cues: []string{"tall"}},
 			"leaning": {Label: "Leaning", Cues: []string{"forward"}},
 		}
@@ -137,7 +137,7 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	}
 
 	// The stored movement has none; the file now gives it some.
-	lib, _ := fileMovement(func(p *workout.Pattern) { p.RomVariants = variants("Upright"); p.DefaultRomVariant = "upright" })
+	lib, _ := fileMovement(func(p *workout.Pattern) { p.ROMVariants = variants("Upright"); p.DefaultROMVariant = "upright" })
 	lines, err := syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants, default_rom_variant updated" {
 		t.Fatalf("report %q, %v, want [%q] and nil error", lines, err, "movement upright_row: rom_variants, default_rom_variant updated")
@@ -153,8 +153,8 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 
 	// A changed label is updated and reported alone.
 	lib, _ = fileMovement(func(p *workout.Pattern) {
-		p.RomVariants = variants("Upright (triceps)")
-		p.DefaultRomVariant = "upright"
+		p.ROMVariants = variants("Upright (triceps)")
+		p.DefaultROMVariant = "upright"
 	})
 	lines, err = syncDisplayText(ctx, conn, lib)
 	if err != nil || len(lines) != 1 || lines[0] != "movement upright_row: rom_variants updated" {
@@ -175,11 +175,11 @@ func TestRomVariantsAreSeededAndSynced(t *testing.T) {
 	}
 }
 
-func TestRomVariantsJSON(t *testing.T) {
+func TestROMVariantsJSON(t *testing.T) {
 	if got, err := romVariantsJSON(nil); got != nil || err != nil {
 		t.Errorf("none: got %v, %v, want nil and nil error", got, err)
 	}
-	got, err := romVariantsJSON(map[string]workout.RomVariant{"a": {Label: "A", Cues: []string{"c"}}})
+	got, err := romVariantsJSON(map[string]workout.ROMVariant{"a": {Label: "A", Cues: []string{"c"}}})
 	if err != nil || got == nil || *got != `{"a":{"label":"A","cues":["c"]}}` {
 		t.Errorf("one: got %v, %v, want %q and nil error", got, err, `{"a":{"label":"A","cues":["c"]}}`)
 	}

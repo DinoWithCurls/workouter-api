@@ -24,7 +24,7 @@ func (wk *Week) Rules() string { return wk.rules }
 // System is the system message: the rules, a blank line, then the static
 // block, which is the same for every day of the target week.
 func (wk *Week) System() string {
-	return wk.rules + "\n\n" + wk.StaticBlock()
+	return wk.rules + "\n\n" + wk.WeekContext()
 }
 
 // Days is the training days of the week, 1..N.
@@ -36,22 +36,22 @@ func (wk *Week) Days() []int {
 	return out
 }
 
-// Budget is how many exercises the profile gives a day.
-func (wk *Week) Budget(day int) int { return wk.budget[day] }
+// ProfileExerciseCount is how many exercises the profile gives a day.
+func (wk *Week) ProfileExerciseCount(day int) int { return wk.budget[day] }
 
-// Size is how many exercises a day's message asks for: the size of last week's
+// ExerciseCount is how many exercises a day's message asks for: the size of last week's
 // same day, else the budget.
-func (wk *Week) Size(day int) int {
+func (wk *Week) ExerciseCount(day int) int {
 	if n := len(wk.lastWeekExercises(day)); n > 0 {
 		return n
 	}
 	return wk.budget[day]
 }
 
-// SizeRange is the sizes a submitted day may have: from the smaller to the
+// ExerciseCountRange is the sizes a submitted day may have: from the smaller to the
 // larger of last week's size and the budget, ignoring either when it is 0.
 // 0, 0 when neither is known.
-func (wk *Week) SizeRange(day int) (lo, hi int) {
+func (wk *Week) ExerciseCountRange(day int) (lo, hi int) {
 	last, budget := len(wk.lastWeekExercises(day)), wk.budget[day]
 	switch {
 	case last == 0:
@@ -62,11 +62,11 @@ func (wk *Week) SizeRange(day int) (lo, hi int) {
 	return min(last, budget), max(last, budget)
 }
 
-// sizeNote says a day's size is not its budget but last week's: "" when they
+// exerciseCountNote says a day's size is not its budget but last week's: "" when they
 // agree or there is no budget. It does not name the budget, which the model
 // reads as the size to plan.
-func (wk *Week) sizeNote(day int) string {
-	if size, budget := wk.Size(day), wk.budget[day]; budget > 0 && size != budget {
+func (wk *Week) exerciseCountNote(day int) string {
+	if size, budget := wk.ExerciseCount(day), wk.budget[day]; budget > 0 && size != budget {
 		return ", as last week"
 	}
 	return ""
@@ -194,14 +194,14 @@ func (wk *Week) neverTrained(lib workout.Library) map[string]bool {
 	return out
 }
 
-// Hint is what a movement's allowed-load column says: the loads the checks
+// AllowedLoad is what a movement's allowed-load column says: the loads the checks
 // pass without a reason, and whether the column marks the step earned. The
 // column and anything that reads it literally are both built from it, so the
 // two cannot drift apart.
-type Hint struct {
+type AllowedLoad struct {
 	validate.LoadChoice
-	// Ease is a lighter week: no step is offered, and the rung below is the load.
-	Ease bool
+	// Lighter is a lighter week: no step is offered, and the rung below is the load.
+	Lighter bool
 	// Earned marks Up as the step the movement's rows earned (L1). It is never
 	// set for a step that is only allowed (HoldBack), or on a lighter week.
 	Earned bool
@@ -211,9 +211,9 @@ type Hint struct {
 // the rung below, else the last load; on any other week the step where it is
 // earned, else the last load. Difficulty, pain and notes, which the line leaves
 // to the agent, play no part.
-func (h Hint) Literal() float64 {
+func (h AllowedLoad) Literal() float64 {
 	switch {
-	case h.Ease && h.Down > 0:
+	case h.Lighter && h.Down > 0:
 		return h.Down
 	case h.Earned:
 		return h.Up
@@ -221,20 +221,20 @@ func (h Hint) Literal() float64 {
 	return h.Last
 }
 
-// Hint is the allowed-load hint for a movement. ok is false where there is none:
+// AllowedLoad is the allowed-load hint for a movement. ok is false where there is none:
 // a movement that is excluded, has no comparable history or no load to step
 // from (an unloaded movement progresses by reps), or is blocked.
-func (wk *Week) Hint(id string) (Hint, bool) { return wk.hint(id, wk.Facts()) }
+func (wk *Week) AllowedLoad(id string) (AllowedLoad, bool) { return wk.allowedLoad(id, wk.Facts()) }
 
-func (wk *Week) hint(id string, f validate.Facts) (Hint, bool) {
+func (wk *Week) allowedLoad(id string, f validate.Facts) (AllowedLoad, bool) {
 	if wk.excluded[id] || len(wk.hist[id]) == 0 {
-		return Hint{}, false
+		return AllowedLoad{}, false
 	}
 	lc, ok := validate.NextLoad(id, wk.target, f)
 	if !ok || lc.Last == 0 {
-		return Hint{}, false
+		return AllowedLoad{}, false
 	}
-	return Hint{LoadChoice: lc, Ease: f.Ease, Earned: lc.Up > 0 && !f.Ease && !lc.HoldBack && earned(wk.hist[id])}, true
+	return AllowedLoad{LoadChoice: lc, Lighter: f.Lighter, Earned: lc.Up > 0 && !f.Lighter && !lc.HoldBack && earned(wk.hist[id])}, true
 }
 
 // earned is the step's trigger (L1) read off a movement's rows, oldest first: every
@@ -410,11 +410,11 @@ func (wk *Week) freeDrops(day int, forced func(string) bool) int {
 	return 0
 }
 
-// Keep is last week's movements for a day that nothing forces out, in plan
+// KeptMovements is last week's movements for a day that nothing forces out, in plan
 // order, and how many of them a smaller day may drop without counting. It is
 // what a refused swap is told to keep: the refusal alone names only the one
 // that went, and a model that does not know the rest drops another.
-func (wk *Week) Keep(day int) (ids []string, free int) {
+func (wk *Week) KeptMovements(day int) (ids []string, freeDrops int) {
 	forced := wk.forcedOut()
 	for _, id := range wk.lastWeekIDs(day) {
 		if !forced(id) {

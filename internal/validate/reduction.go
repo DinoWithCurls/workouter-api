@@ -27,7 +27,7 @@ import (
 // day, and the movement as a whole has not come down. Keeping triceps pushdown
 // at 30 on day 1 and adding a lighter one on day 4 is not a drop.
 func reductions(ds []workout.PlanDay, week int, f Facts) []Finding {
-	if f.Ease {
+	if f.Lighter {
 		return nil
 	}
 	var out []Finding
