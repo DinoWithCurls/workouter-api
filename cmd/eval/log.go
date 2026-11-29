@@ -9,9 +9,9 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// loggedLoads is what he did in a week, per movement, from the week's digests: the
-// last exposure of each movement trained. Empty when the week has no log in the
-// store, whether it was not trained or not ingested.
+// loggedLoads is what the person did in a week, per movement, from the week's
+// digests: the last exposure of each movement trained. Empty when the week has
+// no log in the store, whether it was not trained or not ingested.
 func loggedLoads(ctx context.Context, db *store.DB, week int) (map[string]eval.LoggedLoad, error) {
 	rows, err := db.History(ctx, 1, week)
 	if err != nil {
@@ -29,7 +29,7 @@ func loggedLoads(ctx context.Context, db *store.DB, week int) (map[string]eval.L
 	return out, nil
 }
 
-// loggedLoadFrom reads a digest row as what he did. ok is false where the row
+// loggedLoadFrom reads a digest row as what the person did. ok is false where the row
 // cannot be graded: no load carried, or no range prescribed to reach the
 // bottom of.
 func loggedLoadFrom(d store.Digest) (eval.LoggedLoad, bool) {

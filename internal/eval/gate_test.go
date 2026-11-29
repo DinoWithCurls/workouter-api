@@ -41,7 +41,7 @@ func TestParseFloorsNamesTheBadLine(t *testing.T) {
 	}
 }
 
-func TestMarginsAreTheMeanOverSamplesOfSampleMinusYardstick(t *testing.T) {
+func TestMarginsAreTheMeanOverSamplesOfSampleMinusRulesBaseline(t *testing.T) {
 	real := []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}
 	yard := Compare(5, []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 41, ""))}, real, facts())   // 3/4
 	better := Compare(5, []workout.PlanDay{day(1, ex("a", 10, ""), ex("b", 20, ""), ex("c", 30, ""), ex("d", 40, ""))}, real, facts()) // 4/4
@@ -53,9 +53,9 @@ func TestMarginsAreTheMeanOverSamplesOfSampleMinusYardstick(t *testing.T) {
 	}
 }
 
-// Each sample is held to the yardstick's same days, so a run that stopped early
+// Each sample is held to the rules baseline's same days, so a run that stopped early
 // is not marked down for the days it never planned; direction is margined too.
-func TestMarginsPairEachSampleWithItsOwnYardstickAndCoverDirection(t *testing.T) {
+func TestMarginsPairEachSampleWithItsOwnRulesBaselineAndCoverDirection(t *testing.T) {
 	real := []workout.PlanDay{
 		day(1, ex("lat_pulldown", 40, "")),    // 35 top -> 40: up
 		day(2, ex("assisted_pullup", 45, "")), // less assist: up
@@ -65,13 +65,13 @@ func TestMarginsPairEachSampleWithItsOwnYardstickAndCoverDirection(t *testing.T)
 	sample := Compare(5, []workout.PlanDay{day(1, ex("lat_pulldown", 40, ""))}, real, facts()) // stopped after day 1
 	got := Margins([]Backtest{sample}, []Backtest{Compare(5, oneDay, real, facts())})
 	if got[MetricLoad] != 0 || got[MetricDirection] != 0 {
-		t.Errorf("a run that planned day 1 as the yardstick did: margins %v, want 0 and 0", got)
+		t.Errorf("a run that planned day 1 as the rules baseline did: margins %v, want 0 and 0", got)
 	}
-	// Against the whole yardstick week the same run would be flattered by the
-	// yardstick's miss on a day the run never planned.
+	// Against the whole rules baseline week the same run would be flattered by the
+	// rules baseline's miss on a day the run never planned.
 	against := Margins([]Backtest{sample}, []Backtest{Compare(5, full, real, facts())})
 	if against[MetricLoad] != 0.5 {
-		t.Errorf("load margin against the whole yardstick week = %v, want +0.5 (the yardstick's day-2 miss)", against[MetricLoad])
+		t.Errorf("load margin against the whole rules baseline week = %v, want +0.5 (the rules baseline's day-2 miss)", against[MetricLoad])
 	}
 	better := Compare(5, []workout.PlanDay{day(1, ex("lat_pulldown", 40, "")), day(2, ex("assisted_pullup", 45, ""))}, real, facts())
 	yard := Compare(5, full, real, facts()) // day 2 held: direction 1 of 2, load 1 of 2

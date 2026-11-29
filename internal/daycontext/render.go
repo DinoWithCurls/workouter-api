@@ -1,7 +1,8 @@
-// Package daycontext builds what the agent is told about one training day: it reads
-// the store once per target week (Source.Load), loads the rules, and renders
-// the day's facts compactly. Every token here is re-sent on every turn of a
-// day's conversation, so the renderers keep only what the agent can act on.
+// Package daycontext is context assembly for the agent: it builds what the
+// agent is told about one training day. It reads the store once per target
+// week (Source.Load), loads the rules, and renders the day's facts compactly.
+// Every token here is re-sent on every turn of a day's conversation, so the
+// renderers keep only what the agent can act on.
 package daycontext
 
 import (

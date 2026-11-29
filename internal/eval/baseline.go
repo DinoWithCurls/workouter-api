@@ -5,10 +5,10 @@ import (
 	"workouter-api/internal/workout"
 )
 
-// The yardstick is the week with no model in it: last week's plan, each load
+// The rules baseline is the week with no model in it: last week's plan, each load
 // the allowed-load column gives taken to the letter. A generated week that cannot beat
 // it has decided nothing the code had not already said, so what it adds is
-// measured as a margin over the yardstick, not as a score.
+// measured as a margin over the rules baseline, not as a score.
 
 // LiteralLoad is the load a literal reading of the allowed-load column gives for a movement.
 type LiteralLoad struct {
@@ -36,7 +36,7 @@ func RulesBaseline(prev []workout.PlanDay, take func(id string) (LiteralLoad, bo
 }
 
 // OnDaysOf is days cut to the day numbers like has. A run that stopped after
-// Push is held to the yardstick's Push, not its whole week.
+// Push is held to the rules baseline's Push, not its whole week.
 func OnDaysOf(days, like []workout.PlanDay) []workout.PlanDay {
 	var out []workout.PlanDay
 	for _, d := range days {
@@ -47,34 +47,38 @@ func OnDaysOf(days, like []workout.PlanDay) []workout.PlanDay {
 	return out
 }
 
-// Departure is a slot the sample and the yardstick both hold, at different
-// loads: the only place the sample's own judgement shows.
+// Departure is a slot the sample and the rules baseline both hold, at
+// different loads: the only place the sample's own judgement shows. Its field
+// names are the report file's keys.
 type Departure struct {
 	Day      int
 	Movement string
 	// Last is the load it was last carried at, nil when there is no comparable
-	// history; Hint is the yardstick's load, Real his, Gen the sample's.
+	// history; Hint is the rules baseline's load, Real the real plan's, Gen the
+	// sample's.
 	Last, Hint, Real, Gen *float64
-	// Lifted is what the log says he did on the movement, "" without a log.
+	// Lifted is what the log says was done on the movement, "" without a log.
 	Lifted string
 }
 
-// Departures is how a sample's loads stand against the yardstick's, slot by slot.
+// Departures is how a sample's loads stand against the rules baseline's, slot
+// by slot. SameAsHint and HintMatched are report keys; "hint" is the rules
+// baseline's load.
 type Departures struct {
 	// Shared is the (day, movement) slots both hold; SameAsHint and Departed
 	// split them by load.
 	Shared, SameAsHint, Departed int
 	// DepartureMatched and HintMatched count the departed slots where the
-	// sample's load, or the yardstick's, is the load he planned. A departure
-	// that matched him is judgement that paid; one the hint matched is judgement
-	// that cost.
+	// sample's load, or the rules baseline's, is the real plan's load. A
+	// departure that matched the real plan is judgement that paid; one the rules
+	// baseline matched is judgement that cost.
 	DepartureMatched, HintMatched int
 	Rows                          []Departure
 }
 
-// Depart lines a sample's days up with the yardstick's. real is his plan for
-// the week, nil when there is none (nothing then matches him); lifted is what
-// he did per movement, nil without a log.
+// Depart lines a sample's days up with the rules baseline's. real is the real
+// plan for the week, nil when there is none (nothing then matches it); lifted
+// is what was done per movement, nil without a log.
 func Depart(gen, rulesWeek, real []workout.PlanDay, f validate.Facts, lifted map[string]LoggedLoad) Departures {
 	var d Departures
 	for _, gd := range gen {

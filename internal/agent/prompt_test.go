@@ -21,6 +21,6 @@ func (staticWeek) System() string { return "RULES\n\nSTATIC" }
 // The system message is System(), not Rules().
 func TestOpeningSendsTheSystemMessage(t *testing.T) {
 	if got := opening(staticWeek{&week{}}, "DAY"); got[0].Content != "RULES\n\nSTATIC" || got[1].Content != "DAY" {
-		t.Errorf("messages %q, want the rules and the static block, then the day", got)
+		t.Errorf("messages %q, want the rules and the week context, then the day", got)
 	}
 }

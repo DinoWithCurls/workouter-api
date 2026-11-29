@@ -221,7 +221,7 @@ func (h AllowedLoad) Literal() float64 {
 	return h.Last
 }
 
-// AllowedLoad is the allowed-load hint for a movement. ok is false where there is none:
+// AllowedLoad is a movement's allowed load. ok is false where there is none:
 // a movement that is excluded, has no comparable history or no load to step
 // from (an unloaded movement progresses by reps), or is blocked.
 func (wk *Week) AllowedLoad(id string) (AllowedLoad, bool) { return wk.allowedLoad(id, wk.Facts()) }

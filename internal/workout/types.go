@@ -37,11 +37,13 @@ type ROMVariant struct {
 	Cues  []string `json:"cues"`
 }
 
+// Library is the movement library: every movement a plan may name.
 type Library struct {
 	Version  int       `json:"version"`
 	Patterns []Pattern `json:"patterns"`
 }
 
+// ByID is the library's movements by id.
 func (l Library) ByID() map[string]Pattern {
 	m := make(map[string]Pattern, len(l.Patterns))
 	for _, p := range l.Patterns {
@@ -63,6 +65,8 @@ type Implement struct {
 	Inverted bool `json:"inverted,omitempty"`
 }
 
+// GymProfile is one gym: its implements and what each movement can be loaded
+// with.
 type GymProfile struct {
 	ID         string               `json:"id"`
 	Name       string               `json:"name"`
@@ -80,12 +84,14 @@ type Plan struct {
 	Days        []PlanDay `json:"days"`
 }
 
+// PlanDay is one training day of a plan.
 type PlanDay struct {
 	DayNumber int            `json:"dayNumber"`
 	Label     string         `json:"label,omitempty"`
 	Exercises []PlanExercise `json:"exercises"`
 }
 
+// PlanExercise is one prescribed movement: sets, reps, load and rest.
 type PlanExercise struct {
 	// SlotID names this slot for the logs that fill it. The store assigns it
 	// when the day is stored; a day planned again gets new slots.
@@ -111,6 +117,7 @@ type Log struct {
 	Days     []LogDay `json:"days"`
 }
 
+// LogDay is one day as it was trained.
 type LogDay struct {
 	DayNumber int    `json:"dayNumber"`
 	LoggedAt  string `json:"loggedAt,omitempty"`
@@ -133,6 +140,7 @@ func (d LogDay) Trained() bool {
 	return false
 }
 
+// LogExercise is one movement as it was done, planned or off-plan.
 type LogExercise struct {
 	// SlotID is the plan slot this entry filled. Empty on an off-plan entry,
 	// and on logs written without slots, which are matched to the plan by movement.
@@ -165,6 +173,7 @@ type LogExercise struct {
 	Outcome string `json:"outcome,omitempty"`
 }
 
+// LoggedSet is one set as it was done.
 type LoggedSet struct {
 	WeightKg *float64 `json:"weightKg"`
 	Reps     int      `json:"reps"`

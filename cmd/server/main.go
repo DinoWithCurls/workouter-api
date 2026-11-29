@@ -7,7 +7,7 @@
 // WORKOUTER_APP_KEY when a phone enrols itself. Tokens are in the database, one
 // per device (cmd/token). Without a live token or an app key the server refuses
 // to listen anywhere but loopback, and behind a proxy at all: an open /v1 on a
-// public address would let anyone spend the Groq budget and read the user's
+// public address would let anyone spend the Groq budget and read the person's
 // profile and notes. On loopback, /v1 is open until the first token is minted
 // and needs one from then on. With an app key it is never open: the first
 // device to send the key and its ID enrols, and a revoke frees the place.

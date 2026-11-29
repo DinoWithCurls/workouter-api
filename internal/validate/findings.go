@@ -48,6 +48,7 @@ func sortFindings(out []Finding) {
 	})
 }
 
+// Errors is how many of the findings are errors.
 func Errors(fs []Finding) int {
 	n := 0
 	for _, f := range fs {

@@ -22,7 +22,7 @@ import (
 //
 //	every candidate is on exactly one list, in the facts and in the text;
 //	every session of its history is on its line, field by field;
-//	its allowed load is what its hint says (Last, Up, Down, "or lower",
+//	its allowed load is what its AllowedLoad says (Last, Up, Down, "or lower",
 //	earned, held), or the limit an earlier day fixed;
 //	its tags are the constraints and pins that apply to it;
 //	its carried sets, last range and implements are on its line;
@@ -243,7 +243,7 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 		if _, ok := parked[id]; !ok && strings.Contains(loadCol, painHoldTag) {
 			miss("%s: says pain last session with none parked", id)
 		}
-		// The allowed load, against the fixed limit or the hint.
+		// The allowed load, against the fixed limit or the allowed load.
 		fixed := fixedFor(wk, day, decided, id)
 		if fixed != nil {
 			w := "at most " + trimFloat(fixed.Kg)
@@ -268,7 +268,7 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 					miss("%s: bodyweight at 0 last session, and the load column says %q", id, loadCol)
 				}
 			case !strings.HasPrefix(loadCol, "-") && !strings.HasPrefix(loadCol, "assist at least"):
-				miss("%s: no hint, and the load column says %q", id, loadCol)
+				miss("%s: no allowed load, and the load column says %q", id, loadCol)
 			}
 		}
 		// The light option: on the listed movements' second day, one rung under the
@@ -475,8 +475,8 @@ func sessionMisses(id string, g store.Digest, s string, impls []string) []string
 	return out
 }
 
-// allowedLoadMisses is what the allowed-load column lacks of the hint, said from the
-// hint's own fields and not from the renderer.
+// allowedLoadMisses is what the allowed-load column lacks of h, said from h's
+// own fields and not from the renderer.
 func allowedLoadMisses(h AllowedLoad, col string) []string {
 	var out []string
 	need := func(s string) {
@@ -563,7 +563,7 @@ func (wk *Week) expectedTags(id string, f validate.Facts) []string {
 	return out
 }
 
-// RuleTextWarnings is any "rule N" in the static block, which is the person's
+// RuleTextWarnings is any "rule N" in the week context, which is the person's
 // data and is not edited by the code: the rules document names its rules by
 // letter and number (L1, P4), so a "rule N" names none of them.
 func (wk *Week) RuleTextWarnings() []string {

@@ -21,6 +21,7 @@ type OffPlanOption struct {
 	LimitedBy []Limit `json:"limitedBy,omitempty"`
 }
 
+// Limit is an open issue or hold on a movement: its id and level.
 type Limit struct {
 	ID    string `json:"id"`
 	Level string `json:"level"`
@@ -40,6 +41,7 @@ type OffPlanOffer struct {
 	LeftOut   []LeftOut
 }
 
+// LastLoad is the load a movement was last logged at, and in which week.
 type LastLoad struct {
 	WeightKg  float64 `json:"weightKg"`
 	Implement string  `json:"implement,omitempty"`
@@ -58,6 +60,8 @@ type StoreMovements struct {
 	Rules []byte
 }
 
+// Options is the off-plan offer for one day type in a week, each movement with
+// the last load it was logged at.
 func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (OffPlanOffer, error) {
 	c, err := daycontext.Source{Rules: m.Rules, DB: m.DB}.Load(ctx, PersonID, week)
 	if err != nil {

@@ -23,6 +23,8 @@ type Week struct {
 	Days  []WeekDay `json:"days"`
 }
 
+// WeekDay is one day of the week view: its type, label, and where its plan
+// and log stand.
 type WeekDay struct {
 	Day   int    `json:"day"`
 	Type  string `json:"type"`

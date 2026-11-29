@@ -7,7 +7,7 @@ import (
 	"workouter-api/internal/workout"
 )
 
-// personText is what the static block says of a profile: the person, what they
+// personText is what the week context says of a profile: the person, what they
 // asked and their open issues.
 func personText(raw []byte, week int) (string, error) {
 	p, err := personSections(raw, week)

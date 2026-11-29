@@ -55,6 +55,7 @@ type Week interface {
 	MovementHistory(ctx context.Context, id string, weeks int) (string, error)
 }
 
+// Completer sends one chat request. *groq.Client and groq.Retrying are two.
 type Completer interface {
 	Complete(context.Context, groq.Chat) (groq.Completion, groq.RateLimits, error)
 }
@@ -77,6 +78,8 @@ var ErrNoCandidates = errors.New("no candidate movements")
 // before the model runs.
 const tpm = 8000
 
+// Agent plans the days of one week, one conversation per day, with Week as
+// its tools and Facts as the gate on submit.
 type Agent struct {
 	Week   Week
 	Facts  validate.Facts
@@ -123,6 +126,7 @@ type Day struct {
 	Messages []groq.Message
 }
 
+// Tokens is what the day's turns spent, as Groq counted them.
 func (d Day) Tokens() int {
 	n := 0
 	for _, t := range d.Turns {
@@ -357,7 +361,7 @@ func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, 
 	if hi > 0 && (len(args.Exercises) < lo || len(args.Exercises) > hi) {
 		holds := fmt.Sprint(lo)
 		if lo != hi {
-			// Both ends are known, and Size is last week's, so the other end is the budget.
+			// Both ends are known, and ExerciseCount is last week's, so the other end is the budget.
 			last := a.Week.ExerciseCount(day)
 			holds = fmt.Sprintf("%d (last week) or %d (the budget)", last, lo+hi-last)
 		}

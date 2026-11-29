@@ -1,5 +1,8 @@
 // Package digest compacts training history into what the agent needs.
 //
+// A digest is one movement's summary for one week, stored in the week_digests
+// table: a materialized view of the logs that the agent reads instead of them.
+//
 // Raw logs are the growth term in a request: ~1.7-2.2k tokens per logged week.
 // The agent does not need every set. It needs, per movement: what load was last
 // carried, how the reps went, how hard it felt, and anything the person said.

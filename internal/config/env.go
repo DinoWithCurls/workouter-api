@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// KeyName is the variable APIKey reads.
 const KeyName = "GROQ_API_KEY"
 
 // AppKeyName is the key the phone's build carries. When it is set, a device
@@ -59,6 +60,8 @@ func LoadEnvFile(path string) error {
 	return sc.Err()
 }
 
+// APIKey is the Groq API key from the environment, or an error saying where to
+// put it.
 func APIKey() (string, error) {
 	key := strings.TrimSpace(os.Getenv(KeyName))
 	if key == "" {

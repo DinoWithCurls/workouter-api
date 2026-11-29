@@ -74,6 +74,7 @@ func scanJob(row pgx.Row) (Job, error) {
 	return j, err
 }
 
+// CreateJob stores a new job as queued.
 func (d *DB) CreateJob(ctx context.Context, j Job) error {
 	_, err := d.Conn.Exec(ctx, `
 		INSERT INTO jobs (id, kind, person_id, week, days, backtest, phase, idempotency_key, request_hash)
@@ -127,12 +128,15 @@ func (d *DB) Attempts(ctx context.Context, personID string, week, day int, since
 	return n, err
 }
 
+// SetJob records a job's status, its spend and, when it failed, why.
 func (d *DB) SetJob(ctx context.Context, id, status string, spent int, errText string, reason *Reason) error {
 	_, err := d.Conn.Exec(ctx, `UPDATE jobs SET status = $2, spent = $3, error = NULLIF($4, ''), reason = $5, updated_at = now() WHERE id = $1`,
 		id, status, spent, errText, reason)
 	return err
 }
 
+// Job is one job and what it did with each day, ErrNotFound when there is
+// none.
 func (d *DB) Job(ctx context.Context, id string) (Job, []JobDay, error) {
 	j, err := scanJob(d.Conn.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -216,6 +220,8 @@ func (d *DB) PendingJobs(ctx context.Context) ([]string, error) {
 	return ids, rows.Err()
 }
 
+// PutJobDay records what a job did with one day, replacing an earlier record
+// of the same day.
 func (d *DB) PutJobDay(ctx context.Context, jobID string, week int, x JobDay) error {
 	turns := x.Turns
 	if len(turns) == 0 {

@@ -38,6 +38,8 @@ type WeekInfo struct {
 	Sets int `json:"sets"`
 }
 
+// WeekIndex is one row per stored week, what its plan and log are, in week
+// order.
 func (d *DB) WeekIndex(ctx context.Context) ([]WeekInfo, error) {
 	rows, err := d.Conn.Query(ctx, `
 		SELECT week, kind, source, COALESCE(jsonb_array_length(doc->'days'), 0),

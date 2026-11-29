@@ -97,7 +97,7 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 
 	fmt.Println()
 	fmt.Printf("the load came down in %d of them.\n", c.Dropped)
-	fmt.Println("  Why it came down is NOT stored. It is in `note`, in the user's words,")
+	fmt.Println("  Why it came down is NOT stored. It is in `note`, in the person's words,")
 	fmt.Println("  and a model reads it at generation time. Keywords cannot classify the")
 	fmt.Println("  reason reliably.")
 

@@ -72,8 +72,8 @@ func printBacktest(r report) {
 		fmt.Println(backRow(fmt.Sprintf("baseline: week %d repeated unchanged", bl.Week-1), *bl))
 	}
 	if y := r.RulesBaseline; y != nil {
-		fmt.Println(backRow(fmt.Sprintf("yardstick: week %d + allowed loads, no model", y.Week-1), *y))
-		fmt.Printf("  margin over the yardstick on the days each sample reached, mean of %d samples: load of real %s, direction %s\n",
+		fmt.Println(backRow(fmt.Sprintf("rules baseline: week %d + allowed loads, no model", y.Week-1), *y))
+		fmt.Printf("  margin over the rules baseline on the days each sample reached, mean of %d samples: load of real %s, direction %s\n",
 			len(r.Backtests), signed(float64(r.Margins[eval.MetricLoad])), signed(float64(r.Margins[eval.MetricDirection])))
 	}
 	for i, b := range r.Backtests {
@@ -87,7 +87,7 @@ func printBacktest(r report) {
 			continue
 		}
 		if first {
-			fmt.Printf("\n  where the loads differ from his plan, %s:\n", r.Samples[0].Label)
+			fmt.Printf("\n  where the loads differ from the real plan, %s:\n", r.Samples[0].Label)
 			first = false
 		}
 		fmt.Printf("    day %d %-28s last %-6s real %-6s %-5s  generated %-6s %s\n", row.Day, row.Movement,
@@ -104,15 +104,15 @@ func backRow(label string, b eval.Backtest) string {
 }
 
 // printDepartures is where a sample's judgement shows: the slots where it left
-// the load the yardstick takes from the allowed-load column.
+// the load the rules baseline takes from the allowed-load column.
 func printDepartures(r report) {
 	if len(r.Departures) == 0 {
 		return
 	}
-	fmt.Println("\nDEPARTURES — slots a sample shares with the yardstick, and who matched his plan where they differ")
-	fmt.Println("  sample                                               shared  same as hint  departed  departure matched him  hint matched him")
+	fmt.Println("\nDEPARTURES — slots a sample shares with the rules baseline, and who matched the real plan where they differ")
+	fmt.Println("  sample                                               shared  same as rules  departed  departure matched real  rules matched real")
 	for i, d := range r.Departures {
-		fmt.Printf("  %-52s %6d  %12d  %8d  %21d  %16d\n", trim(r.Samples[i].Label, 52), d.Shared, d.SameAsHint, d.Departed, d.DepartureMatched, d.HintMatched)
+		fmt.Printf("  %-52s %6d  %13d  %8d  %22d  %18d\n", trim(r.Samples[i].Label, 52), d.Shared, d.SameAsHint, d.Departed, d.DepartureMatched, d.HintMatched)
 	}
 	if len(r.Departures) > 3 {
 		fmt.Println("  (the slots of each sample are in the report file)")
@@ -122,7 +122,7 @@ func printDepartures(r report) {
 		if len(d.Rows) == 0 {
 			continue
 		}
-		fmt.Printf("\n  %s\n    day movement                      last   hint   his    generated  lifted\n", r.Samples[i].Label)
+		fmt.Printf("\n  %s\n    day movement                      last   rules  real   generated  lifted\n", r.Samples[i].Label)
 		for _, row := range d.Rows {
 			fmt.Printf("    %3d %-28s %-6s %-6s %-6s %-9s  %s\n", row.Day, row.Movement, kg(row.Last), kg(row.Hint), kg(row.Real), kg(row.Gen), row.Lifted)
 		}
@@ -134,10 +134,10 @@ func printDepartures(r report) {
 func printLog(r report) {
 	week := r.Settings.Week
 	if len(r.Lifted) == 0 {
-		fmt.Printf("\nAGAINST THE LOG — week %d has no log in the store: loads are scored against his plan only\n", week)
+		fmt.Printf("\nAGAINST THE LOG — week %d has no log in the store: loads are scored against the real plan only\n", week)
 		return
 	}
-	fmt.Printf("\nAGAINST THE LOG — week %d: %d movements logged; each load graded against what he lifted on the same implement\n", week, len(r.Lifted))
+	fmt.Printf("\nAGAINST THE LOG — week %d: %d movements logged; each load graded against what was lifted on the same implement\n", week, len(r.Lifted))
 	fmt.Printf("  %-52s", "")
 	for _, k := range eval.LoadClasses {
 		fmt.Printf("  %s", k)
@@ -152,7 +152,7 @@ func printLog(r report) {
 		}
 		fmt.Printf("  %5d\n", total)
 	}
-	fmt.Println("  (the baseline and the yardstick are whole weeks; a sample is the days it reached)")
+	fmt.Println("  (the repeat baseline and the rules baseline are whole weeks; a sample is the days it reached)")
 }
 
 func pct(f float64) string {

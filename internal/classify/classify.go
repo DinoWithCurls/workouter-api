@@ -2,7 +2,7 @@
 // down, whether a note mentions pain and where, and how reps fall across sets.
 //
 // The number does not carry the reason. A drop from 25 to 20 looks identical
-// whether the user was in pain, chose to hold, or said nothing, and those
+// whether the person was in pain, chose to hold, or said nothing, and those
 // demand different things of the next week. What separates them is the note, so
 // this package stores the fact (the load came down) next to the note and leaves
 // the reading of the note to the agent. Substring matching cannot read a

@@ -28,10 +28,12 @@ type Conn interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
+// DB is the store over one connection or pool.
 type DB struct {
 	Conn Conn
 }
 
+// New is a store over conn.
 func New(conn Conn) *DB { return &DB{Conn: conn} }
 
 // Weeks reads every stored plan and log.

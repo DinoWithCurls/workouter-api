@@ -44,7 +44,8 @@ type Scenario struct {
 	Tags []string `json:"tags"`
 	// Rule is the ids and the sentence of RULES.md the expectation comes from.
 	Rule string `json:"rule"`
-	// Skill is where skill-v2/SKILL.md says something different or more, when it does.
+	// Skill is where the planning skill's own rules say something different or
+	// more, when they do.
 	Skill string `json:"skill,omitempty"`
 
 	// Week is the week being planned; the history is weeks 1 to Week-1, and week

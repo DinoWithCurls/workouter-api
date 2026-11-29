@@ -662,7 +662,7 @@ func TestSwapsLineSaysHowManyDropsAreFree(t *testing.T) {
 	}
 }
 
-// Keep is last week's day without what is forced out, in plan order, and the
+// KeptMovements is last week's day without what is forced out, in plan order, and the
 // drops a smaller day gets free.
 func TestKeptMovementsIsLastWeeksDayLessWhatIsForcedOut(t *testing.T) {
 	c, ids := shrunkFixture()

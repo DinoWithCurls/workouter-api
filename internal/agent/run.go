@@ -33,7 +33,7 @@ type Meta struct {
 	// whole of the code that ran.
 	Dirty bool
 	// RulesSHA256 is the rules file's hash alone; PromptSHA256 is PromptID's
-	// whole, over everything the model is given that is not his data.
+	// whole, over everything the model is given that is not the person's data.
 	RulesSHA256  string
 	PromptSHA256 string
 	// RulesFile is the rules path as the tool was given it. RulesDirty says the
@@ -46,7 +46,7 @@ type Meta struct {
 	Week     int
 	Days     []int
 	Phase    string
-	// Prompt is the day layout the run used: Layout for every run this code
+	// Prompt is the day layout the run used: PromptLayout for every run this code
 	// writes; "v1" in an older file, or empty in one older still, is the
 	// layout before it.
 	Prompt   string
@@ -88,7 +88,7 @@ func NewMeta(tool string, rules []byte, rulesPath, database string) Meta {
 
 // PromptSHA256 is the hash of the prompt's constant part: the layout, the
 // rules, and the tool definitions' schema and descriptions without the day's
-// enums. The static block and the day messages carry his data and are not in
+// enums. The week context and the day messages carry the person's data and are not in
 // it. The layout is hashed so an ID stays the one the same rules had before.
 func PromptSHA256(rules []byte) string {
 	return promptSHA256(PromptLayout, rules, toolDefs(nil, nil))
