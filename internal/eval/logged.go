@@ -13,9 +13,9 @@ import (
 // was within reach, and right one he could not complete. Lifted is the log's
 // side of it, so a load can be graded against what he did.
 
-// Lifted is what he did on one movement in a week: the load carried, on what,
+// LoggedLoad is what he did on one movement in a week: the load carried, on what,
 // and whether the exposure was clean.
-type Lifted struct {
+type LoggedLoad struct {
 	Kg        float64
 	Implement string
 	// Clean says every set reached the bottom of the range it was prescribed,
@@ -24,7 +24,7 @@ type Lifted struct {
 	Clean bool
 }
 
-func (l Lifted) String() string {
+func (l LoggedLoad) String() string {
 	if l.Kg == 0 {
 		return ""
 	}
@@ -56,7 +56,7 @@ var LoadClasses = []string{AsLifted, OnePast, Under, MatchedMiss, EasedMiss, Too
 // Classify grades a generated exercise's load against what he lifted on the
 // movement. The week's log has one exposure per movement, so a movement on two
 // days is graded against the same one.
-func Classify(e workout.PlanExercise, l Lifted, f validate.Facts) string {
+func Classify(e workout.PlanExercise, l LoggedLoad, f validate.Facts) string {
 	if e.TargetWeightKg == nil || l.Kg == 0 {
 		return Unscored
 	}
@@ -95,7 +95,7 @@ func implementOf(name, id string, f validate.Facts) string {
 }
 
 // LoadClassCounts counts a sample's exercises by class.
-func LoadClassCounts(days []workout.PlanDay, lifted map[string]Lifted, f validate.Facts) map[string]int {
+func LoadClassCounts(days []workout.PlanDay, lifted map[string]LoggedLoad, f validate.Facts) map[string]int {
 	out := map[string]int{}
 	for _, d := range days {
 		for _, e := range d.Exercises {

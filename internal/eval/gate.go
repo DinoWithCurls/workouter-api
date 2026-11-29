@@ -59,11 +59,11 @@ func ParseFloors(r io.Reader) ([]Floor, error) {
 // Load is the share of his slots kept at his load, so a sample that drops a
 // movement loses by it; direction is the share of compared rows that moved as
 // his did. A sample with nothing to score is left out of its metric's mean.
-func Margins(samples, yards []Backtest) map[string]float64 {
+func Margins(samples, rulesWeeks []Backtest) map[string]float64 {
 	mean := func(score func(Backtest) float64) float64 {
 		sum, n := 0.0, 0
 		for i, b := range samples {
-			if d := score(b) - score(yards[i]); !math.IsNaN(d) {
+			if d := score(b) - score(rulesWeeks[i]); !math.IsNaN(d) {
 				sum += d
 				n++
 			}

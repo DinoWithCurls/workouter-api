@@ -227,7 +227,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 	}
 	if dry {
 		r := tokens.Count(c.Rules())
-		s := tokens.Count(c.StaticBlock())
+		s := tokens.Count(c.WeekContext())
 		fmt.Printf("system prompt: %d tokens (rules %d, static %d), prompt %s\n", tokens.Count(c.System()), r, s, agent.PromptSHA256(rules)[:8])
 		if check {
 			return checkWeek(c, days, decided)
@@ -239,7 +239,7 @@ func run(week int, dayList, rulesPath, effort string, maxOut, turns, budget int,
 				return err
 			}
 			fmt.Printf("\n=== day %d (%s): %d candidate movements, %d implements; first message = %d tokens\n%s\n",
-				d, c.Label(d), len(mv), len(im), tokens.Count(s), s)
+				d, c.DayLabel(d), len(mv), len(im), tokens.Count(s), s)
 		}
 		return nil
 	}
@@ -335,8 +335,8 @@ func checkWeek(c *daycontext.Week, days []int, decided []workout.PlanDay) error 
 		fmt.Println("warning:", w)
 	}
 	if misses > 0 {
-		return fmt.Errorf("week %d: %d facts dropped", c.Target(), misses)
+		return fmt.Errorf("week %d: %d facts dropped", c.TargetWeek(), misses)
 	}
-	fmt.Printf("week %d: nothing dropped (%d days)\n", c.Target(), len(days))
+	fmt.Printf("week %d: nothing dropped (%d days)\n", c.TargetWeek(), len(days))
 	return nil
 }

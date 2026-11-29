@@ -18,7 +18,7 @@ import (
 func unearnedSteps(ds []workout.PlanDay, week int, f Facts) []Finding {
 	var out []Finding
 	add := adder(&out)
-	if f.Ease {
+	if f.Lighter {
 		return nil
 	}
 	for _, d := range ds {

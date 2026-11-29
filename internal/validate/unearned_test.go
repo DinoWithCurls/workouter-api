@@ -60,7 +60,7 @@ func TestAStepUpWarnsUnlessRule3AllowsIt(t *testing.T) {
 		{"more assist is a hold or lower, not a step", "assisted_pullup", Carried{LoadKg: 20, Implement: "assist_stack"}, 25, "assist_stack", false, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f.Ease = c.ease
+			f.Lighter = c.ease
 			f.LastCarried = map[string]Carried{c.id: c.last}
 			e := workout.PlanExercise{PatternID: c.id, TargetWeightKg: kgp(c.load), Implement: c.implm}
 			got := unearned(Plan(slot(7, e), 7, f))

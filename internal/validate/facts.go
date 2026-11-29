@@ -33,9 +33,9 @@ type Facts struct {
 	ExercisesPerDay map[int]int
 	// Days is how many days the week should have.
 	Days int
-	// Ease is a lighter week, chosen by the person: loads come down on purpose,
+	// Lighter is a lighter week, chosen by the person: loads come down on purpose,
 	// so a load going down needs no other reason.
-	Ease bool
+	Lighter bool
 	// Constraints is what the user or an open issue has limited, already resolved to
 	// movements by the caller. See Constraint.
 	Constraints []Constraint

@@ -176,7 +176,7 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 		k := 3
 		if list == "KEEP" {
 			wantSets := "-"
-			if n, ok := sets[id]; ok && !wk.Ease() {
+			if n, ok := sets[id]; ok && !wk.Lighter() {
 				wantSets = fmt.Sprintf("x%d", n)
 			}
 			if cols[3] != wantSets {
@@ -253,11 +253,11 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 			if !strings.HasPrefix(loadCol, w+" (") || !strings.Contains(loadCol, "set by day "+strconv.Itoa(fixed.Day)) {
 				miss("%s: the load fixed by day %d (%s) is not %q", id, fixed.Day, w, loadCol)
 			}
-		} else if h, ok := wk.hint(id, facts); ok {
+		} else if h, ok := wk.allowedLoad(id, facts); ok {
 			if !strings.HasPrefix(cols[2], h.Implement) {
 				miss("%s: the implement column %q does not lead with %s", id, cols[2], h.Implement)
 			}
-			for _, m := range hintMisses(h, loadCol) {
+			for _, m := range allowedLoadMisses(h, loadCol) {
 				miss("%s: %s (load %q)", id, m, loadCol)
 			}
 		} else {
@@ -275,11 +275,11 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 		// fixed load, and nowhere else.
 		wantLight := ""
 		if p, ok := parked[id]; fixed != nil && !(ok && p.WeeksAway == 0) {
-			var hint *Hint
-			if h, ok := wk.hint(id, facts); ok {
-				hint = &h
+			var allowed *AllowedLoad
+			if h, ok := wk.allowedLoad(id, facts); ok {
+				allowed = &h
 			}
-			if kg := wk.lightLoad(day, id, LoadFact{Fixed: fixed, Hint: hint}); kg > 0 {
+			if kg := wk.lightLoad(day, id, LoadFact{Fixed: fixed, AllowedLoad: allowed}); kg > 0 {
 				wantLight = "; " + lightText(kg)
 				if kg >= fixed.Kg {
 					miss("%s: the light load %s is not under the fixed %s", id, trimFloat(kg), trimFloat(fixed.Kg))
@@ -361,7 +361,7 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 		if slots, ok := firstWeekSlots[wk.split[day]]; ok && !strings.Contains(text, "SLOTS: one movement per job, jobs in this order until the day is full: "+slots+".") {
 			miss("the first week's slots are not said")
 		}
-	case wk.Ease():
+	case wk.Lighter():
 		if !strings.Contains(text, easeLine) {
 			miss("the lighter week's line is not said")
 		}
@@ -378,7 +378,7 @@ func (wk *Week) checkFacts(day int, decided []workout.PlanDay, f DayFacts, text 
 	if (len(f.Same) > 0) != strings.Contains(text, "never copies it (M3)") {
 		miss("the variation line (M3) and the same-type days disagree")
 	}
-	if !strings.Contains(text, fmt.Sprintf("Plan day %d of week %d: %s, %d exercises%s. Then call submit_day.", day, wk.target, wk.Label(day), wk.Size(day), wk.sizeNote(day))) {
+	if !strings.Contains(text, fmt.Sprintf("Plan day %d of week %d: %s, %d exercises%s. Then call submit_day.", day, wk.target, wk.DayLabel(day), wk.ExerciseCount(day), wk.exerciseCountNote(day))) {
 		miss("the task line is wrong")
 	}
 	return out
@@ -475,9 +475,9 @@ func sessionMisses(id string, g store.Digest, s string, impls []string) []string
 	return out
 }
 
-// hintMisses is what the allowed-load column lacks of the hint, said from the
+// allowedLoadMisses is what the allowed-load column lacks of the hint, said from the
 // hint's own fields and not from the renderer.
-func hintMisses(h Hint, col string) []string {
+func allowedLoadMisses(h AllowedLoad, col string) []string {
 	var out []string
 	need := func(s string) {
 		if !strings.Contains(col, s) {
@@ -493,7 +493,7 @@ func hintMisses(h Hint, col string) []string {
 	if h.Inverted {
 		assist = "assist "
 	}
-	if h.Ease {
+	if h.Lighter {
 		if h.Down > 0 {
 			need("take " + assist + trimFloat(h.Down))
 			need("a rung below " + assist + trimFloat(h.Last))

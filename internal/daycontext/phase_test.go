@@ -31,10 +31,10 @@ func TestPhaseIsTheWeeksOwnThenTheCallersThenBuild(t *testing.T) {
 			if got := ctx.Phase(); got != c.want {
 				t.Errorf("Phase() = %q, want %q", got, c.want)
 			}
-			if got := ctx.Ease(); got != wantEase {
+			if got := ctx.Lighter(); got != wantEase {
 				t.Errorf("Ease() = %v, want %v", got, wantEase)
 			}
-			if got := ctx.Facts().Ease; got != wantEase {
+			if got := ctx.Facts().Lighter; got != wantEase {
 				t.Errorf("Facts().Ease = %v, want %v", got, wantEase)
 			}
 		})
@@ -106,8 +106,8 @@ func TestAFirstWeekIsEasedAndSaysSoInsteadOfTheNoveltyLimit(t *testing.T) {
 	if !c.FirstWeek() {
 		t.Fatalf("FirstWeek() = false with no history, want true")
 	}
-	if got := c.Phase(); got != "ease" || !c.Ease() {
-		t.Errorf("a first week with no phase asked: Phase() = %q, Ease() = %v, want ease, true", got, c.Ease())
+	if got := c.Phase(); got != "ease" || !c.Lighter() {
+		t.Errorf("a first week with no phase asked: Phase() = %q, Ease() = %v, want ease, true", got, c.Lighter())
 	}
 	got, err := c.DayContext(1, nil)
 	if err != nil {

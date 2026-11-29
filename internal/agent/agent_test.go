@@ -54,16 +54,16 @@ func labelOrPush(label string) string {
 
 var names = map[string]string{"incline_chest_press": "Incline Chest Press", "lat_pulldown": "Lat Pulldown"}
 
-func (w *week) Target() int      { return 5 }
-func (w *week) FirstWeek() bool  { return w.firstWeek }
-func (w *week) Label(int) string { return labelOrPush(w.label) }
-func (w *week) Size(int) int {
+func (w *week) TargetWeek() int     { return 5 }
+func (w *week) FirstWeek() bool     { return w.firstWeek }
+func (w *week) DayLabel(int) string { return labelOrPush(w.label) }
+func (w *week) ExerciseCount(int) int {
 	if w.last > 0 {
 		return w.last
 	}
 	return 2
 }
-func (w *week) SizeRange(int) (lo, hi int) {
+func (w *week) ExerciseCountRange(int) (lo, hi int) {
 	if w.noRange {
 		return 0, 0
 	}
@@ -83,7 +83,7 @@ func (w *week) Swaps(_ int, days []workout.PlanDay) (int, []string) {
 	}
 	return w.swapTotal, dropped
 }
-func (w *week) Keep(int) ([]string, int) { return w.keep, w.free }
+func (w *week) KeptMovements(int) ([]string, int) { return w.keep, w.free }
 func (w *week) Candidates(int) ([]string, []string) {
 	return []string{"incline_chest_press", "lat_pulldown"}, []string{"dumbbell", "pin_stack"}
 }

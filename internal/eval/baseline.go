@@ -10,16 +10,16 @@ import (
 // it has decided nothing the code had not already said, so what it adds is
 // measured as a margin over the yardstick, not as a score.
 
-// Take is the load a literal reading of the allowed-load column gives for a movement.
-type Take struct {
+// LiteralLoad is the load a literal reading of the allowed-load column gives for a movement.
+type LiteralLoad struct {
 	Kg        float64
 	Implement string
 }
 
-// Yardstick is prev with every loaded exercise the line has an entry for
+// RulesBaseline is prev with every loaded exercise the line has an entry for
 // (take) moved to that entry's load and implement. An exercise the line does
 // not list keeps last week's load, which is what the line's silence means.
-func Yardstick(prev []workout.PlanDay, take func(id string) (Take, bool)) []workout.PlanDay {
+func RulesBaseline(prev []workout.PlanDay, take func(id string) (LiteralLoad, bool)) []workout.PlanDay {
 	out := make([]workout.PlanDay, len(prev))
 	for i, d := range prev {
 		out[i] = d
@@ -75,10 +75,10 @@ type Departures struct {
 // Depart lines a sample's days up with the yardstick's. real is his plan for
 // the week, nil when there is none (nothing then matches him); lifted is what
 // he did per movement, nil without a log.
-func Depart(gen, yard, real []workout.PlanDay, f validate.Facts, lifted map[string]Lifted) Departures {
+func Depart(gen, rulesWeek, real []workout.PlanDay, f validate.Facts, lifted map[string]LoggedLoad) Departures {
 	var d Departures
 	for _, gd := range gen {
-		yd, ok := findDay(yard, gd.DayNumber)
+		yd, ok := findDay(rulesWeek, gd.DayNumber)
 		if !ok {
 			continue
 		}

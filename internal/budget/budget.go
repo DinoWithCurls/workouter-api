@@ -108,7 +108,7 @@ func Check(ctx context.Context, src daycontext.Source, personID string, week, re
 		if err != nil {
 			return r, err
 		}
-		r.Days = append(r.Days, Day{Day: d, Label: c.Label(d), Sent: sent, Left: left})
+		r.Days = append(r.Days, Day{Day: d, Label: c.DayLabel(d), Sent: sent, Left: left})
 	}
 	return r, nil
 }

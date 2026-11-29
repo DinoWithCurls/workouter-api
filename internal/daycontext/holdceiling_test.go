@@ -92,7 +92,7 @@ func TestAllowedLoadOffersTheHeavierEarlierWeekUnderAHold(t *testing.T) {
 		t.Errorf("a held movement with no heavier week is offered more than its load: %q", col)
 	}
 	// Read to the letter, an allowed step is not taken: the yardstick holds.
-	if h, _ := c.Hint("seated_chest_press"); h.Earned || h.Literal() != 20 {
+	if h, _ := c.AllowedLoad("seated_chest_press"); h.Earned || h.Literal() != 20 {
 		t.Errorf("Hint(seated_chest_press) = earned %v literal %v, want false and 20", h.Earned, h.Literal())
 	}
 }

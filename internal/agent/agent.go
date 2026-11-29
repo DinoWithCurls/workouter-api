@@ -37,16 +37,16 @@ const findingLoadNote = "Finding your working load: an easy effort, about 5-6 of
 
 // Week is what the tools read. *daycontext.Week is one.
 type Week interface {
-	Target() int
+	TargetWeek() int
 	FirstWeek() bool
-	Label(day int) string
+	DayLabel(day int) string
 	MovementName(id string) string
-	Size(day int) int
-	SizeRange(day int) (lo, hi int)
+	ExerciseCount(day int) int
+	ExerciseCountRange(day int) (lo, hi int)
 	Swaps(day int, days []workout.PlanDay) (int, []string)
-	Keep(day int) (ids []string, free int)
+	KeptMovements(day int) (ids []string, freeDrops int)
 	Rules() string
-	// System is the system message: the rules, then the static block.
+	// System is the system message: the rules, then the week context.
 	System() string
 	Candidates(day int) (movements, implements []string)
 	DayContext(day int, decided []workout.PlanDay) (string, error)
@@ -334,7 +334,7 @@ func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, 
 	var args struct {
 		Exercises []workout.PlanExercise `json:"exercises"`
 	}
-	pd := workout.PlanDay{DayNumber: day, Label: a.Week.Label(day)}
+	pd := workout.PlanDay{DayNumber: day, Label: a.Week.DayLabel(day)}
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return "refused: arguments are not valid JSON: " + err.Error(), false, pd, nil
 	}
@@ -343,12 +343,12 @@ func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, 
 	filled := Fill(week[len(week)-1:], a.Facts)
 	var mine []validate.Finding
 	where := fmt.Sprintf("day %d", day)
-	for _, f := range validate.Days(week, a.Week.Target(), a.Facts) {
+	for _, f := range validate.Days(week, a.Week.TargetWeek(), a.Facts) {
 		if f.Where == where || strings.HasPrefix(f.Where, where+" ") {
 			mine = append(mine, f)
 		}
 	}
-	lo, hi := a.Week.SizeRange(day)
+	lo, hi := a.Week.ExerciseCountRange(day)
 	if hi > 0 {
 		// The range decides a day's size, so the validator's budget warning would
 		// come back as a demand for the smaller day.
@@ -358,7 +358,7 @@ func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, 
 		holds := fmt.Sprint(lo)
 		if lo != hi {
 			// Both ends are known, and Size is last week's, so the other end is the budget.
-			last := a.Week.Size(day)
+			last := a.Week.ExerciseCount(day)
 			holds = fmt.Sprintf("%d (last week) or %d (the budget)", last, lo+hi-last)
 		}
 		mine = append(mine, validate.Finding{Severity: validate.Error, Check: "shape", Where: where,
@@ -374,7 +374,7 @@ func (a *Agent) submit(day int, decided []workout.PlanDay, raw string) (string, 
 	if total, dropped := a.Week.Swaps(day, week); total > daycontext.MaxSwapsPerWeek && len(dropped) > 0 {
 		// The refusal names what to keep as well as what went: told only the
 		// one dropped, the model drops another from a list it has not got.
-		keep, free := a.Week.Keep(day)
+		keep, free := a.Week.KeptMovements(day)
 		which := fmt.Sprintf("keep last week's day %d", day)
 		if free > 0 && free < len(keep) {
 			which = fmt.Sprintf("keep %d of last week's day %d", len(keep)-free, day)

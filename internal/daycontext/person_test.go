@@ -14,7 +14,7 @@ func personText(raw []byte, week int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return (&Week{sections: p}).StaticBlock(), nil
+	return (&Week{sections: p}).WeekContext(), nil
 }
 
 // A plan for week 5 must not be sent a hold set in week 7 or an issue reported

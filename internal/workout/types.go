@@ -15,11 +15,11 @@ type Pattern struct {
 	SpotIt  string   `json:"spotIt,omitempty"`
 	Youtube string   `json:"youtube,omitempty"`
 	Cues    []string `json:"cues,omitempty"`
-	// RomVariants are the ways a movement is done that read differently (a dip
+	// ROMVariants are the ways a movement is done that read differently (a dip
 	// upright for triceps or leaning for chest), by variant id, and
 	// DefaultRomVariant is the one shown first. Display text only.
-	RomVariants       map[string]RomVariant `json:"romVariants,omitempty"`
-	DefaultRomVariant string                `json:"defaultRomVariant,omitempty"`
+	ROMVariants       map[string]ROMVariant `json:"romVariants,omitempty"`
+	DefaultROMVariant string                `json:"defaultRomVariant,omitempty"`
 	// LoadPatterns is what this movement asks of a joint -- deep_knee_flexion,
 	// loaded_ankle, horizontal_press and so on. It is what lets an open issue
 	// whose handling says "avoid deep loaded knee flexion" become a check
@@ -31,8 +31,8 @@ type Pattern struct {
 	LoadPatterns []string `json:"loadPatterns,omitempty"`
 }
 
-// RomVariant is one way of doing a movement: its label and its own cues.
-type RomVariant struct {
+// ROMVariant is one way of doing a movement: its label and its own cues.
+type ROMVariant struct {
 	Label string   `json:"label"`
 	Cues  []string `json:"cues"`
 }

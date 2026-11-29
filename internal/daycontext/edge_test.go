@@ -56,7 +56,7 @@ func TestListsAreInTheirOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := func(ls []DayLine) string {
+	ids := func(ls []MovementLine) string {
 		var out []string
 		for _, l := range ls {
 			out = append(out, l.ID)
@@ -177,7 +177,7 @@ func TestEdgeFacts(t *testing.T) {
 	t.Run("a block with no never-first movements", func(t *testing.T) {
 		c := profiled(t, fullWeek())
 		c.sections.neverFirst = nil
-		if s := c.StaticBlock(); strings.Contains(s, "Never first") {
+		if s := c.WeekContext(); strings.Contains(s, "Never first") {
 			t.Errorf("an empty never-first line:\n%s", s)
 		}
 	})

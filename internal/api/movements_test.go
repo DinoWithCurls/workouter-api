@@ -12,13 +12,13 @@ import (
 
 type fakeMovements struct{ asked []string }
 
-func (f *fakeMovements) Options(_ context.Context, week int, dayType string) (Offer, error) {
+func (f *fakeMovements) Options(_ context.Context, week int, dayType string) (OffPlanOffer, error) {
 	f.asked = append(f.asked, dayType)
 	if dayType == "rest" {
-		return Offer{}, nil
+		return OffPlanOffer{}, nil
 	}
-	return Offer{Movements: []Option{{PatternID: "elliptical", Implements: []string{"cardio"}},
-		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &Last{WeightKg: 100, Implement: "plate_loaded", Week: week}}},
+	return OffPlanOffer{Movements: []OffPlanOption{{PatternID: "elliptical", Implements: []string{"cardio"}},
+		{PatternID: "leg_press", Implements: []string{"plate_loaded"}, Last: &LastLoad{WeightKg: 100, Implement: "plate_loaded", Week: week}}},
 		LeftOut: []LeftOut{{PatternID: "barbell_back_squat", Excluded: true}, {PatternID: "leg_extension", BlockedBy: []string{"knee"}}}}, nil
 }
 

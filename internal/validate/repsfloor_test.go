@@ -56,7 +56,7 @@ func TestARepRangeDoesNotComeDownAtAHeldOrLowerLoad(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := repsFacts(12, c.last)
-			f.Ease = c.ease
+			f.Lighter = c.ease
 			if c.tweak != nil {
 				c.tweak(&f)
 			}

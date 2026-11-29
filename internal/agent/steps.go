@@ -23,7 +23,7 @@ func (a *Agent) step(day int, format string, args ...any) {
 
 // startStep is "Planning Day 3 · Legs"; a day with no type is "Planning Day 3".
 func (a *Agent) startStep(day int) {
-	if label := a.Week.Label(day); label != "" && label != fmt.Sprintf("Day %d", day) {
+	if label := a.Week.DayLabel(day); label != "" && label != fmt.Sprintf("Day %d", day) {
 		a.step(day, "Planning Day %d · %s", day, label)
 		return
 	}

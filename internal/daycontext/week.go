@@ -173,10 +173,10 @@ func (s Source) Load(ctx context.Context, personID string, targetWeek int) (*Wee
 	return c, nil
 }
 
-func (wk *Week) Target() int { return wk.target }
+func (wk *Week) TargetWeek() int { return wk.target }
 
-// Label is what a day is called: its day type, capitalised.
-func (wk *Week) Label(day int) string {
+// DayLabel is what a day is called: its day type, capitalised.
+func (wk *Week) DayLabel(day int) string {
 	if day <= 0 || day >= len(wk.split) || wk.split[day] == "" {
 		return fmt.Sprintf("Day %d", day)
 	}
@@ -267,7 +267,7 @@ func (wk *Week) Trained(day int) bool { return wk.trained[day] }
 // asDone is a trained log day as a plan day: what was done, one exercise per
 // entry that has sets or was done without them.
 func (wk *Week) asDone(d workout.LogDay) workout.PlanDay {
-	pd := workout.PlanDay{DayNumber: d.DayNumber, Label: wk.Label(d.DayNumber)}
+	pd := workout.PlanDay{DayNumber: d.DayNumber, Label: wk.DayLabel(d.DayNumber)}
 	for _, e := range d.Exercises {
 		x := workout.PlanExercise{PatternID: e.PatternID, Implement: e.Implement}
 		if len(e.SetsLogged) > 0 {
@@ -412,7 +412,7 @@ func (wk *Week) Facts() validate.Facts {
 		HeldAt:             map[string]validate.Hold{},
 		ExercisesPerDay:    wk.budget,
 		Days:               len(wk.split) - 1,
-		Ease:               wk.Ease(),
+		Lighter:            wk.Lighter(),
 	}
 	for _, p := range wk.lib.Patterns {
 		f.Movements[p.ID] = true
@@ -656,7 +656,7 @@ func (wk *Week) Phase() string {
 // DayContext, which read it.
 func (wk *Week) SetPhase(p string) { wk.phase = p }
 
-func (wk *Week) Ease() bool { return wk.Phase() == "ease" }
+func (wk *Week) Lighter() bool { return wk.Phase() == "ease" }
 
 // Rest is how long to rest between sets of a movement: what the latest stored
 // plan that prescribed it said, and otherwise the usual rest for its muscle

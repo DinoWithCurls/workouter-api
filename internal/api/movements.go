@@ -9,13 +9,13 @@ import (
 	"workouter-api/internal/store"
 )
 
-// Option is a movement the app can offer for off-plan work, with what it was
+// OffPlanOption is a movement the app can offer for off-plan work, with what it was
 // last logged at so the app can pre-fill it the way it pre-fills a planned
 // set. The app shows the last load; it does not decide one.
-type Option struct {
-	PatternID  string   `json:"patternId"`
-	Implements []string `json:"implements"`
-	Last       *Last    `json:"last,omitempty"`
+type OffPlanOption struct {
+	PatternID  string    `json:"patternId"`
+	Implements []string  `json:"implements"`
+	Last       *LastLoad `json:"last,omitempty"`
 	// LimitedBy is the open issues and holds on this movement, so the app can
 	// show why a load is held.
 	LimitedBy []Limit `json:"limitedBy,omitempty"`
@@ -34,13 +34,13 @@ type LeftOut struct {
 	BlockedBy []string `json:"blockedBy,omitempty"`
 }
 
-// Offer is a day's off-plan options and what was left out of them.
-type Offer struct {
-	Movements []Option
+// OffPlanOffer is a day's off-plan options and what was left out of them.
+type OffPlanOffer struct {
+	Movements []OffPlanOption
 	LeftOut   []LeftOut
 }
 
-type Last struct {
+type LastLoad struct {
 	WeightKg  float64 `json:"weightKg"`
 	Implement string  `json:"implement,omitempty"`
 	Week      int     `json:"week"`
@@ -48,7 +48,7 @@ type Last struct {
 
 // Movements lists the off-plan options for a day type in a week.
 type Movements interface {
-	Options(ctx context.Context, week int, dayType string) (Offer, error)
+	Options(ctx context.Context, week int, dayType string) (OffPlanOffer, error)
 }
 
 // StoreMovements reads the options from the store, through the same context
@@ -58,28 +58,28 @@ type StoreMovements struct {
 	Rules []byte
 }
 
-func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (Offer, error) {
+func (m StoreMovements) Options(ctx context.Context, week int, dayType string) (OffPlanOffer, error) {
 	c, err := daycontext.Source{Rules: m.Rules, DB: m.DB}.Load(ctx, PersonID, week)
 	if err != nil {
-		return Offer{}, err
+		return OffPlanOffer{}, err
 	}
 	// The latest row of each movement up to and including this week: a load
 	// logged earlier this week is the one to pre-fill.
 	hist, err := m.DB.History(ctx, 1, week)
 	if err != nil {
-		return Offer{}, err
+		return OffPlanOffer{}, err
 	}
 	ids, left := c.OffPlan(dayType)
-	out := Offer{Movements: []Option{}, LeftOut: leftOut(left)}
+	out := OffPlanOffer{Movements: []OffPlanOption{}, LeftOut: leftOut(left)}
 	for _, id := range ids {
-		o := Option{PatternID: id, Implements: c.Implements(id)}
+		o := OffPlanOption{PatternID: id, Implements: c.Implements(id)}
 		if o.Implements == nil {
 			o.Implements = []string{}
 		}
 		// A load of 0 is cardio or bodyweight: nothing to pre-fill.
 		if rows := hist[id]; len(rows) > 0 && rows[len(rows)-1].CarriedLoadKg != nil && *rows[len(rows)-1].CarriedLoadKg > 0 {
 			g := rows[len(rows)-1]
-			o.Last = &Last{WeightKg: *g.CarriedLoadKg, Week: g.Week}
+			o.Last = &LastLoad{WeightKg: *g.CarriedLoadKg, Week: g.Week}
 			switch {
 			case g.Implement != nil:
 				o.Last.Implement = *g.Implement
@@ -129,7 +129,7 @@ func (s *Server) dayMovements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if offer.Movements == nil {
-		offer.Movements = []Option{}
+		offer.Movements = []OffPlanOption{}
 	}
 	if offer.LeftOut == nil {
 		offer.LeftOut = []LeftOut{}
