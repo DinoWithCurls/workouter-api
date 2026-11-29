@@ -432,7 +432,7 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 // cmd/token -restore. An
 // address that keeps failing is slowed down, but a right token is always
 // looked up first: behind a proxy every caller can share one address, and a
-// stranger's guesses must not lock the phone out.
+// caller guessing tokens must not lock the phone out.
 func (s *Server) authed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/v1/") {
