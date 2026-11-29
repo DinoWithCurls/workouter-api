@@ -1,164 +1,140 @@
 # workouter-api
 
-The backend for a gym-tracker app. A tool-using planning agent (Groq's
-`openai/gpt-oss-120b`) plans each training day from a Postgres store: it fetches
-the history it needs through tools, writes the day, and submits it. A validator
-is the gate on submit, so a day that breaks a check is refused with findings that
-name what would pass. The app shows the plan and records what was lifted; it
-decides nothing.
+A Go backend in which an **LLM agent plans a person's gym training, one day at a time**, from
+the history in a Postgres store. The model (`openai/gpt-oss-120b` on Groq) gets the day's facts,
+can fetch more history through a tool, and submits a day. **A validator is the gate on that
+submit:** a day that breaks a rule is refused with findings that say what would pass, and the
+model tries again. Code supplies the facts, the tools, the loop and the guardrails. The model
+makes the training calls.
 
-Go 1.27, Postgres 17, no framework. The only external services are Groq and the
-database.
+It runs for one person, every training day. Its phone app is
+[workouter](https://github.com/DinoWithCurls/workouter), which shows the plan and records the
+log and decides nothing.
 
-## How the agent works
+```mermaid
+sequenceDiagram
+  participant App as workouter (phone)
+  participant API as API (Go)
+  participant DB as Postgres
+  participant LLM as gpt-oss-120b (Groq)
+  App->>API: POST /v1/jobs (plan week 10, day 2)
+  API->>DB: read the week: rules, person, library, history, decided days
+  API->>LLM: system: rules + week context · user: the day's facts
+  LLM-->>API: tool call get_history(movement) (only if needed)
+  API-->>LLM: older sessions for that movement
+  LLM-->>API: tool call submit_day(day)
+  API->>API: validate against the rules and the days already decided
+  alt refused
+    API-->>LLM: findings: what failed, what would pass
+    LLM-->>API: submit_day(fixed day)
+  end
+  API->>DB: store the accepted day
+  App->>API: GET /v1/jobs/{id}, then the week
+```
 
-One conversation per training day.
+## Results so far
 
-1. `internal/daycontext` reads the store once for the target week and builds the
-   day's facts: the day's movements and their implement ladders, recent history
-   per movement, open issues and constraints already resolved to movements, the
-   days of the week already decided, and the limits those days fix. The facts go
-   in the first message, one line per movement. The system prompt is the rules
-   (`RULES.md`, numbered rules sent whole) and a block that is the same for every
-   day of the week: the person, what they asked, their open issues and the gym's
-   ladders.
-2. `internal/agent` offers two tools, `get_history` (a movement's older
-   exposures) and `submit_day`. The model calls them one at a time.
-3. `submit_day` is the gate. `internal/validate` judges the day beside the days
-   already decided. Errors refuse it and the findings come back in the tool
-   result; warnings (judgement calls such as a copied day) come back once and the
-   model may keep the day as it is.
-4. The conversation ends the moment a submit is accepted. The accepted day goes
-   into the week's plan, and the next day starts a fresh conversation.
+The question the project set itself: **does an agent constrained to this schema plan a week as
+good as one the person actually trained?**
 
-Tokens are the budget, not time. Every turn re-sends the whole conversation, so
-the design keeps the first message complete, tool results small, and state on the
-server rather than in the conversation. A clean day is one model turn of about
-5.5k tokens.
+- **Week 9 was planned by the agent and picked in a blind A/B** against the same week planned by
+  a Claude skill that had planned the earlier weeks. One weight was changed. It's one week, so it's
+  a first yes, not a verdict.
+- **Cost:** a day's first request is counted exactly before it is sent, and must fit Groq's
+  free-tier gate (8,000 tokens per minute, prompt plus reply room). The first agent spent 13.6k
+  tokens a day and hit its cap on day 5. Stating the limits as lines in the context instead of
+  leaving the model to derive them took it to **5.3k a day, every day accepted on the first try**
+  (week 5). The rules have grown since: week 9 cost **8.6k a day**, with four of six days needing
+  one repair turn. That's the current cost to win back.
+- **Quality against the real log:** on week 5, the agent's loads moved the way the person's
+  actually did 60% of the time, against 34% for "repeat last week" (one sample).
+
+`cmd/eval` produces these numbers, and `cmd/budget` the token table.
+
+## Engineering choices
+
+| choice | why |
+|---|---|
+| **The model plans; code never does** | A one-shot prompt without tools was tried first (24-36k tokens a week, clean in 2 of 6 runs, 42% of tokens spent on repairs). The agent with tools and a gate replaced it. Code works out facts and legal loads, and the model makes the calls. |
+| **Validation as the submit gate** | `internal/validate` runs on every `submit_day`. Errors refuse the day and come back as findings that name what would pass. Warnings come back once, and the model may keep the day. A day that breaks a rule never reaches the store. |
+| **Tokens are the budget, not latency** | Every turn re-sends the conversation, so the first message carries everything a day needs, tool results stay small, and state lives on the server. Counts are exact (`internal/tokens`, o200k_base). Groq's count differs by a measured constant (`tokens.AdmissionOverhead`). |
+| **Rules sent whole, data by tool** | `RULES.md` is the head of the system prompt on every request, because a rule the model didn't think to fetch fails silently. History is a tool, because a fetch that fails, fails loudly. |
+| **A derived table for history** | `ingest` distils every logged week into `week_digests`, one row per movement per week (carried load, reps, drops, pain flags), so the agent reads a summary, not raw logs. |
+| **Golden-set regression on real data** | `cmd/validate -all -pins <file>` runs the checks over every stored week and compares the result with a reviewed list of expected findings. A new finding means a check got stricter, and a missing one means it got looser. |
+| **Scenario tests for the hard cases** | `internal/eval/scenario` holds 40 synthetic situations (a hold in a sick week, three weeks away, a note that tries to instruct the model), each with a right day and one or two wrong ones. With a scripted model, CI proves the right day passes the gate and the grader, and that each wrong day is stopped. With the real model, the same run says whether it makes the call. |
+| **Fakes at the model boundary** | The agent loop is tested against a scripted model (`Completer`). The store and API tests each get their own throwaway Postgres database. |
 
 ## Package map
 
 | path | what it is |
 |---|---|
-| `cmd/server`, `internal/api` | HTTP API: library, weeks, logs, profile, asynchronous per-day generation ([docs/api.md](docs/api.md)) |
-| `cmd/agent`, `internal/agent` | the agent loop, its tools and guards; the command runs it on days of a week |
-| `internal/daycontext` | the agent's context: reads the store for a target week, loads the rules, renders the day's facts |
-| `internal/validate` | the checks a day must pass (real rungs, step size, injury constraints, first loads, shape) and the warnings (anchor, variety, novelty); no database, no I/O |
-| `cmd/validate` | the checks over every stored week, compared with a reviewed file of expected errors |
-| `internal/store` | Postgres reads and writes |
-| `migrations/` | the schema, numbered, checksummed, embedded in the binary |
-| `cmd/dbmigrate`, `cmd/dbseed`, `cmd/dbingest` | apply the schema, load the reference data and stored weeks, derive the per-movement history |
-| `internal/seed` | what `dbseed` does: read the JSON inputs, insert them, report drift and orphans |
-| `internal/ingest`, `internal/digest`, `internal/classify` | distil stored weeks into `week_digests`: carried load, reps, drops, pain flags |
-| `internal/tokens`, `cmd/budget` | exact token counts (o200k_base) and the per-day budget assertion |
-| `internal/groq` | Groq client with tool calls and retries (429, 5xx, dropped connections) |
-| `internal/eval`, `cmd/eval` | scores generated weeks for repeatability and against a stored week, beside a repeat-last-week baseline and a rules baseline (last week with each allowed load taken literally) |
-| `internal/workout`, `internal/config` | the shared training types (plan, log, library, gym); `.env` and environment handling |
+| `cmd/server`, `internal/api` | HTTP API: library, weeks, day plans and logs, profile, asynchronous planning jobs ([docs/api.md](docs/api.md)) |
+| `internal/agent`, `cmd/agent` | the agent loop, its tools (`get_history`, `submit_day`) and guards; the command plans days from the shell |
+| `internal/daycontext` | context assembly: reads the store for a target week and renders the week context and each day's facts |
+| `internal/validate`, `cmd/validate` | the checks a day must pass (real rungs, step size, injury constraints, first loads, shape) and the warnings. No database, no I/O |
+| `internal/eval`, `cmd/eval` | scores generated weeks against the real week, a repeat-last-week baseline and a rules-only baseline; the scenario suite |
+| `internal/store`, `migrations/` | Postgres reads and writes; the schema, numbered, checksummed and embedded in the binary |
+| `internal/ingest`, `internal/digest`, `internal/classify` | rebuild `week_digests` from the stored weeks |
+| `internal/seed`, `cmd/dbseed`, `cmd/dbmigrate`, `cmd/dbingest` | load the reference data and stored weeks, apply the schema, derive the history |
+| `internal/tokens`, `internal/budget`, `cmd/budget` | exact token counts and the per-day budget check against the gate |
+| `internal/groq` | Groq client: tool calls, retries on 429, 5xx and dropped connections, the real limit numbers kept from error bodies |
+| `internal/workout` | the shared shapes: plan, log, library, implement ladders |
+| `internal/note`, `internal/config`, `internal/testdb`, `cmd/token` | free-text sanitising before the model sees it; environment; per-test databases; minting device tokens |
+| `deploy/` | one VM under systemd, shipped by CI over Tailscale on every merge to `main` ([deploy/README.md](deploy/README.md)) |
 
-## Running it
+## Run it
 
-Prerequisites: Go, Docker.
+Prerequisites: Go 1.27+, Docker.
 
 ```sh
 cp .env.example .env            # fill in GROQ_API_KEY; the Postgres defaults work as they are
 docker compose up -d            # Postgres on 127.0.0.1:5433
 go run ./cmd/dbmigrate          # apply migrations/*.sql
-go run ./cmd/dbseed             # load the JSON inputs (see below)
+go run ./cmd/dbseed             # load the JSON inputs (below)
 go run ./cmd/dbingest           # derive week_digests, the history the agent reads
 go run ./cmd/server             # the API on 127.0.0.1:8080
 ```
 
-`.env` carries both the container credentials (`POSTGRES_DB_NAME`,
-`POSTGRES_DB_ADMIN`, `POSTGRES_DB_ADMIN_PASSWORD`, interpolated into
-`docker-compose.yml`) and the client's view of them (`DATABASE_URL`). They are
-the same account said twice and must agree. No trailing spaces: Compose keeps
-them, and a role named `admin ` fails authentication like a wrong password.
-Before the first commit, `brew install pre-commit && pre-commit install`: the hook runs
-gitleaks on what is staged, and CI's `secrets` job scans the whole history.
+Before the first commit, `brew install pre-commit && pre-commit install`. The hook runs gitleaks
+on what is staged, and CI's `secrets` job scans the whole history.
 
-A live API token (`go run ./cmd/token -new <name>`, one per device) is required for the
-server to listen beyond loopback; on loopback `/v1` is open until the first token is minted.
+**Seed inputs** are data, not part of the repo. `dbseed` reads them from `-root` (default `..`):
+`skill-v2/references/{movement-library,gym-profile,user-profile}.json` and
+`plans and logs/week-N-plan.json` / `workout-log-week-N.json`. `implements` and a movement's id,
+muscle and implements are append-only (a trigger refuses UPDATE and DELETE), so a stale app build
+can never disagree with the server about what a movement is.
 
-**Seed inputs.** `dbseed` reads them from `-root` (default `..`, the parent of
-this repo); they are data, not part of the repo:
+To start over: `docker compose down -v && docker compose up -d`, then the three `db` commands again.
+`dbmigrate` refuses an applied migration that has since been edited (it compares checksums), and
+`-status` lists applied and pending files.
 
-```
-<root>/skill-v2/references/movement-library.json
-<root>/skill-v2/references/gym-profile.json
-<root>/skill-v2/references/user-profile.json
-<root>/plans and logs/week-N-plan.json
-<root>/plans and logs/workout-log-week-N.json
-```
-
-`dbseed` prints what it wrote and what it did not: movement ids that stored weeks
-reference but the library lacks, and counts of logged rows missing information.
-`implements` is append-only (a trigger refuses UPDATE and DELETE); so are a
-movement's id, muscle and implements, and the row itself. A seed that disagrees
-with the stored rows on any of those fails and names the fields. A movement's
-display text (name, spot_it, youtube, cues) is updated from the file, one line
-printed per movement. `-reset` deletes weeks and digests and reloads them; `-dry-run` reports
-only. To start over completely:
-
-```sh
-docker compose down -v && docker compose up -d
-go run ./cmd/dbmigrate && go run ./cmd/dbseed && go run ./cmd/dbingest
-```
-
-An applied migration that has since been edited is refused (`dbmigrate` compares
-checksums). `go run ./cmd/dbmigrate -status` lists applied and pending files.
+A live device token (`go run ./cmd/token -new <name>`) is required for the server to listen beyond
+loopback. On loopback `/v1` is open until the first token is minted.
 
 ### Commands that spend nothing
 
 ```sh
-go test ./...
-go run ./cmd/budget                                       # every day's first request, asserted against the gate
+go test ./...                                             # DB tests need TEST_DATABASE_URL, or they skip
+go run ./cmd/budget                                       # every day's first request, checked against the gate
 go run ./cmd/agent -week 7 -days 1 -dry                   # a day's first message with token counts; no Groq call
-go run ./cmd/agent -week 7 -days 1,2,3 -dry -check        # assert each day's message drops nothing the store holds
-go run ./cmd/validate -all -pins path/to/calibration.txt  # stored weeks against reviewed errors
-go run ./cmd/validate -week 4                             # one stored week
+go run ./cmd/agent -week 7 -days 1,2,3 -dry -check        # check each day's message drops nothing the store holds
+go run ./cmd/validate -all -pins path/to/calibration.txt  # stored weeks against reviewed findings
+go run ./cmd/eval -week 7 runs/*-agent-*.json             # score runs already on disk
 ```
-
-`cmd/agent` and `cmd/server` read `GROQ_API_KEY` from the environment or `.env`;
-`-dry` makes no request.
 
 ### Commands that spend Groq tokens
 
 ```sh
 go run ./cmd/agent -week 7 -days 1,4        # plan days 1 and 4; day 4 sees day 1 once accepted
 go run ./cmd/eval -week 5 -n 1              # plan week 5 and score it against the stored week 5
-go run ./cmd/eval -week 7 -n 3 -dry         # what an eval would cost; spends nothing
-go run ./cmd/eval -week 7 runs/*-agent-*.json   # score runs already on disk; spends nothing
 ```
 
 Runs are written to `runs/` (gitignored).
 
-### Calibration pins
+## CI and deploy
 
-`validate -all` does not ask for zero errors, because stored weeks that were
-really trained are not always clean. It asks for exactly the errors listed in a
-pins file, each one reviewed: a new error means a check got stricter or broke, a
-missing one means a check got looser. The file is tab-separated,
-`week<TAB>check<TAB>where<TAB>why`, with `#` comments. The pins describe the
-stored data, so they live outside the repo and are passed with `-pins <file>`;
-`-all` without `-pins` is an error. `go run ./cmd/validate -all -pins f.txt -pin`
-rewrites the file from what the run finds now (existing comments and reasons are
-kept; new lines arrive without a reason, add one).
-
-## How token cost is measured
-
-Groq admits a request on prompt plus `max_completion_tokens` against the
-tier's per-minute limit (8,000 TPM on the free tier for this model) before the
-model runs. `internal/tokens` counts exactly under o200k_base. Against Groq's
-reported `prompt_tokens` the difference is a constant 71 tokens of chat template
-per request, and the admission gate counts three more; `tokens.AdmissionOverhead`
-is that 74. `cmd/budget` prints, for every day of a week, the tokens of the first
-request and what it leaves of the gate for the reply, and exits non-zero if any
-day leaves less than `-reserve` or the rules exceed their ceiling. `cmd/eval`
-reports tokens per generated week.
-
-## Layout notes
-
-- `RULES.md` is the training rules, at the head of the agent's system prompt.
-- The API contract is in [docs/api.md](docs/api.md).
-- Deploying is [deploy/README.md](deploy/README.md): one VM, the binaries under systemd.
-  CI installs the same kit on a fresh Ubuntu VM on every PR.
+Every PR runs `check` (gofmt, vet, staticcheck, govulncheck), `test` (race detector, a real
+Postgres), `deploy` (the deploy kit on a fresh Ubuntu VM: install, enrol, refuse a second device,
+roll back) and `secrets` (gitleaks over all history). A merge to `main` runs `ship`: it builds the
+release and sends it to the VM over Tailscale SSH with a short-lived identity, as an account that
+can only install a release.
