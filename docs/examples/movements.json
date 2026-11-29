@@ -1,8 +1,8 @@
 {"day": 3, "type": "legs", "movements": [
   {"patternId": "leg_press", "implements": ["plate_loaded"], "last": {"weightKg": 80, "implement": "plate_loaded", "week": 6},
-   "limitedBy": [{"id": "knee-and-achilles-2026-08", "level": "hold"}]},
+   "limitedBy": [{"id": "left-knee-2026-08", "level": "hold"}]},
   {"patternId": "elliptical", "implements": ["cardio"]}
 ], "leftOut": [
   {"patternId": "barbell_back_squat", "excluded": true},
-  {"patternId": "leg_extension", "blockedBy": ["knee-and-achilles-2026-08"]}
+  {"patternId": "leg_extension", "blockedBy": ["left-knee-2026-08"]}
 ]}
