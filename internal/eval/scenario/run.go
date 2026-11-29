@@ -128,11 +128,10 @@ func (r Result) checks() []string {
 // Run plans the scenario's day through the production path -- dayctx reads the
 // store the scenario was seeded into, the agent converses with llm, submit_day
 // is the gate -- and grades the accepted day. cap is the most the run may
-// spend; 0 is no cap. prompt is the prompt version the caller chose (v1 or v2).
-// Nothing is written to the store.
-func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, prompt string, llm agent.Completer, cap int) Result {
+// spend; 0 is no cap. Nothing is written to the store.
+func Run(ctx context.Context, sc Scenario, db *store.DB, rules []byte, llm agent.Completer, cap int) Result {
 	var res Result
-	c, err := dayctx.Source{Rules: rules, DB: db, Prompt: prompt}.Load(ctx, PersonID, sc.Week)
+	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, PersonID, sc.Week)
 	if err != nil {
 		res.Err = err
 		res.Expect = failAll(sc.Expect, err.Error())

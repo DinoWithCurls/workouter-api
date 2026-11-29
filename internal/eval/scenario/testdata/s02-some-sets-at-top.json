@@ -1,7 +1,7 @@
 {
   "id": "S2",
   "tags": ["progression", "rule-3"],
-  "rule": "3. Take the step when every set reached the top of the rep range, or when some did and every set did the session before at this load.",
+  "rule": "L1. Code judged earned from the reps: every set reached the top of the range, or some did and every set did the session before at this load.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
   "digests": [

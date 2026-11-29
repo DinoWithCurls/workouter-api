@@ -345,7 +345,7 @@ func TestTheDaysOfAStoredPlanAreDecidedExceptTheJobsOwn(t *testing.T) {
 		want string
 	}{
 		{"another day of the plan", 2, "Already decided, same day type, day 1: lat_pulldown 3x12-15 25@pin_stack"},
-		{"the day being planned again", 1, "No other day of this week is decided yet."},
+		{"the day being planned again", 1, "WEEK SO FAR: no other day decided."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db, llm := plannerDB(t, "pull", "pull"), &submitter{}
@@ -385,8 +385,8 @@ func TestADayAcceptedEarlierInTheJobIsDecidedForTheNext(t *testing.T) {
 	if !r.days[1].Accepted {
 		t.Fatalf("day 1: got %+v, want it accepted", r.days[1])
 	}
-	if got := dayText(llm, 0); !strings.Contains(got, "No other day of this week is decided yet.") {
-		t.Errorf("day 1 says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
+	if got := dayText(llm, 0); !strings.Contains(got, "WEEK SO FAR: no other day decided.") {
+		t.Errorf("day 1 says:\n%s\nwant %q", got, "WEEK SO FAR: no other day decided.")
 	}
 	if got := dayText(llm, 1); !strings.Contains(got, "Already decided, same day type, day 1:") {
 		t.Errorf("day 2 says:\n%s\nwant %q", got, "Already decided, same day type, day 1:")
@@ -448,8 +448,8 @@ func TestABacktestReadsNothingOfTheWeekAndWritesNothingToIt(t *testing.T) {
 			}
 			// Day 1 has sets in the log and is planned all the same.
 			wantCalls(t, llm, 1)
-			if got := dayText(llm, 0); !strings.Contains(got, "No other day of this week is decided yet.") {
-				t.Errorf("the day says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
+			if got := dayText(llm, 0); !strings.Contains(got, "WEEK SO FAR: no other day decided.") {
+				t.Errorf("the day says:\n%s\nwant %q", got, "WEEK SO FAR: no other day decided.")
 			}
 			if x := r.days[1]; !x.Accepted || len(x.Doc) == 0 {
 				t.Errorf("day 1: got %+v, want it accepted with a Doc", x)
@@ -591,8 +591,8 @@ func TestADayThatKeepsFailingTheChecksIsLostAndTheNextIsPlanned(t *testing.T) {
 	if _, ok := plan[1]; ok || len(plan) != 1 {
 		t.Errorf("the week's plan holds days %v, want only day 2", plan)
 	}
-	if got := dayText(llm, 2); !strings.Contains(got, "No other day of this week is decided yet.") {
-		t.Errorf("day 2 says:\n%s\nwant %q", got, "No other day of this week is decided yet.")
+	if got := dayText(llm, 2); !strings.Contains(got, "WEEK SO FAR: no other day decided.") {
+		t.Errorf("day 2 says:\n%s\nwant %q", got, "WEEK SO FAR: no other day decided.")
 	}
 }
 

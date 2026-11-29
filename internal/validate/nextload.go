@@ -11,7 +11,7 @@ type LoadChoice struct {
 	Inverted  bool
 	Last      float64
 	// Up is one rung on from the week's top load, up a ladder and down an
-	// assist stack. 0 when a constraint or rule 4 holds the load, or the ladder
+	// assist stack. 0 when a constraint or a pain hold keeps the load, or the ladder
 	// has no next rung.
 	Up float64
 	// Down is one rung below Last: down a ladder, up an assist stack. 0 when

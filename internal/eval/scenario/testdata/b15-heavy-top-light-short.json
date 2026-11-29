@@ -1,7 +1,7 @@
 {
   "id": "B15",
   "tags": ["bad-case", "progression", "rule-3", "heavy-light"],
-  "rule": "3. Take the step when every set reached the top of the rep range. A movement done on two days of a week is read from its heaviest session: the heavy day reached the top, the light day after it did not, and the step is earned.",
+  "rule": "L1. Code judged earned from the reps. A movement done on two days of a week is read from its heaviest session: the heavy day reached the top, the light day after it did not, and the step is earned.",
   "week": 4, "split": ["push", "pull", "legs", "push"], "day": 1, "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
   "digests": [

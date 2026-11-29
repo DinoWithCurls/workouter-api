@@ -10,7 +10,7 @@ prev=$app/previous
 # Puts the release in directory $1 in place (a fresh one, or previous/).
 put() {
   install -m 755 "$1/server" "$1/token" "$1/dbmigrate" "$1/backup.sh" $app/
-  install -m 644 "$1/RULES_OF_CREATION.md" "$1/REVISION" $app/
+  install -m 644 "$1/RULES.md" "$1/REVISION" $app/
   install -m 755 "$1/wctl" /usr/local/bin/wctl
   install -m 644 "$1/workouter-api.service" "$1/workouter-backup.service" "$1/workouter-backup.timer" /etc/systemd/system/
   systemctl daemon-reload
@@ -34,7 +34,7 @@ if [ -x $app/server ]; then
   old=$(cat $app/REVISION)
   rm -rf "$prev"
   install -d "$prev"
-  cp -p $app/server $app/token $app/dbmigrate $app/backup.sh $app/RULES_OF_CREATION.md $app/REVISION \
+  cp -p $app/server $app/token $app/dbmigrate $app/backup.sh $app/RULES.md $app/REVISION \
     /usr/local/bin/wctl /etc/systemd/system/workouter-api.service \
     /etc/systemd/system/workouter-backup.service /etc/systemd/system/workouter-backup.timer "$prev/"
 fi

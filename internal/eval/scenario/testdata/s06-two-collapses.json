@@ -1,7 +1,7 @@
 {
   "id": "S6",
   "tags": ["regression", "rule-4"],
-  "rule": "4. Reduce a load only when the same movement underperforms in two consecutive exposures.",
+  "rule": "L4. Lower only where the line says \"or lower\" (two bad sessions in a row without pain), one rung.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],
   "digests": [

@@ -11,30 +11,10 @@ import (
 	"workouter-api/internal/validate"
 )
 
-// Prompt versions: how a day is shown to the agent. The facts are the same;
-// v2 says them with numbered rules (RULES_V2.md), a static block in the system
-// message and one line per movement in the day message.
-const (
-	PromptV1 = "v1"
-	PromptV2 = "v2"
-)
-
-// PromptVersion is a prompt flag's value as a version: "" is v1, anything but
-// v1 and v2 is an error naming it.
-func PromptVersion(p string) (string, error) {
-	switch p {
-	case "", PromptV1:
-		return PromptV1, nil
-	case PromptV2:
-		return PromptV2, nil
-	}
-	return "", fmt.Errorf("prompt %q: want v1 or v2", p)
-}
-
-// StaticBlock is the part of the v2 system message that is the same for every
-// day of the target week (so it can be a cached prefix later): the person, what
+// StaticBlock is the part of the system message that is the same for every day
+// of the target week (so it can be a cached prefix later): the person, what
 // they asked, their open issues, the movements never first, and every ladder of
-// the gym. It is made of the same lines v1's Person and Ladders are.
+// the gym.
 func (c *Context) StaticBlock() string {
 	var b strings.Builder
 	b.WriteString(c.sections.head)
@@ -54,9 +34,9 @@ func (c *Context) StaticBlock() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// DayFacts is one day's v2 message as data. It is built once from the store's
-// read and rendered from; the checks (CheckV2, the tests) compare it with the
-// functions v1 works the same facts out with, and the text with it.
+// DayFacts is one day's message as data. It is built once from the store's
+// read and rendered from; the checks (Check, the tests) compare it with the
+// functions that work the same facts out on their own, and the text with it.
 type DayFacts struct {
 	Day, Week, Budget int
 	// Size is what the task line asks for; SizeNote says it is last week's, not the budget.
@@ -69,8 +49,7 @@ type DayFacts struct {
 	Ease       bool
 
 	// The week so far: the decided days of this day's type, the movements the
-	// others use. Decided is whether any other day is.
-	Decided   bool
+	// others use.
 	Same      []sameDay
 	Others    []string
 	HasLast   bool // last week has a plan for this day number
@@ -111,7 +90,7 @@ type DayLine struct {
 
 // LoadFact is the allowed-load column as its parts.
 type LoadFact struct {
-	// Hint is what v1's LOADS line says; nil where it has none.
+	// Hint is the movement's load hint; nil where it has none.
 	Hint *Hint
 	// Fixed is a load an earlier day of the week fixed; it replaces the hint.
 	Fixed *fixedLoad
@@ -213,7 +192,7 @@ func muscleRank(m string) int {
 	return len(muscleOrder)
 }
 
-// dayFacts gathers the day's facts for v2.
+// dayFacts gathers the day's facts.
 func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 	if day <= 0 || day >= len(c.split) {
 		return DayFacts{}, fmt.Errorf("day %d is not in the schedule (days 1-%d)", day, len(c.split)-1)
@@ -236,7 +215,7 @@ func (c *Context) dayFacts(day int, decided []model.PlanDay) (DayFacts, error) {
 		d.FirstSlots = firstWeekSlots[c.split[day]]
 	}
 	w := c.weekInfo(day, ids, decided)
-	d.Decided, d.Same, d.Others = w.Decided, w.Same, w.Others
+	d.Same, d.Others = w.Same, w.Others
 	fixed := map[string]*fixedLoad{}
 	for i := range w.Fixed {
 		fixed[w.Fixed[i].ID] = &w.Fixed[i]
@@ -501,13 +480,13 @@ func (c *Context) loadTags(id string, f validate.Facts, cs []validate.Constraint
 	return tags
 }
 
-// Session is one digest row in the v2 format, used in a line's last sessions
-// and in get_history:
+// Session is one digest row as the day message prints it, used in a line's
+// last sessions and in get_history:
 //
 //	w6d4 20 15/12/12 x2 moderate dropped later (asked 25) "note"
 //
 // Load without "kg", `bw` where there is none; @implement only where it is not
-// the movement's first, as v1's History prints it.
+// the movement's first.
 func Session(g store.Digest, implements []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "w%d", g.Week)
@@ -559,9 +538,9 @@ func sessions(rows []store.Digest, implements []string) string {
 	return strings.Join(parts, " · ")
 }
 
-// historyV2 is get_history under v2: the movement's sessions in the day's
+// historyLine is get_history's answer: the movement's sessions in the day's
 // format, oldest first.
-func (c *Context) historyV2(id string, rows []store.Digest) string {
+func (c *Context) historyLine(id string, rows []store.Digest) string {
 	rng := "-"
 	if n := len(rows); n > 0 && rows[n-1].PrescribedReps != nil && *rows[n-1].PrescribedReps != "" {
 		rng = *rows[n-1].PrescribedReps
@@ -725,7 +704,7 @@ func plural(n int, one string) string {
 	return fmt.Sprintf("%d %ss", n, one)
 }
 
-// render is the v2 day message.
+// render is the day message.
 func (d DayFacts) render() string {
 	var b strings.Builder
 	if d.FirstWeek {

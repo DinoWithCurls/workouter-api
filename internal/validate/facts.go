@@ -19,7 +19,7 @@ type Facts struct {
 	Excluded map[string]bool
 	// NeverFirst is deferredInPractice: fine mid-session, never leading.
 	NeverFirst map[string]bool
-	// HeldAt is the ceiling rule 4 imposes: the last load carried on a movement
+	// HeldAt is the ceiling a pain hold imposes (P2, P3): the last load carried on a movement
 	// an open issue was reported on, before the week being judged, and the week
 	// that issue was reported.
 	//
@@ -120,7 +120,7 @@ type Carried struct {
 	// FewestReps is the fewest reps of any set in that last exposure, zeros
 	// ignored; 0 when it logged none.
 	FewestReps int
-	// Earned says the reps met rule 3's trigger: every set of the latest
+	// Earned says the reps met the step's trigger (L1): every set of the latest
 	// exposure reached the top of its range, or the one before did and some of
 	// the latest. Reps and RepTop are what it was read from, for the finding.
 	Earned bool
@@ -170,7 +170,7 @@ func (c Carried) heldAt() float64 {
 // The levels are the difference between a constraint and a ratchet. `block` is
 // the only one that removes a movement, and it is used only when the user says
 // the word block. `light` keeps prescribing it, lower. `hold` keeps prescribing it
-// at the same load. Holding by deleting is rule 1's downward ratchet wearing a
+// at the same load. Holding by deleting is the downward ratchet wearing a
 // caution's clothes.
 type Constraint struct {
 	// ID is the issue or hold this came from, quoted in the finding.

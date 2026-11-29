@@ -7,6 +7,16 @@ import (
 	"workouter-api/internal/model"
 )
 
+// personText is what the static block says of a profile: the person, what they
+// asked and their open issues.
+func personText(raw []byte, week int) (string, error) {
+	p, err := personSections(raw, week)
+	if err != nil {
+		return "", err
+	}
+	return (&Context{sections: p}).StaticBlock(), nil
+}
+
 // A plan for week 5 must not be sent a hold set in week 7 or an issue reported
 // during week 5: the model would obey instructions that did not exist yet. An
 // issue reported in the app during week 5 says so with fromWeek, and is sent.
@@ -36,7 +46,7 @@ func TestPersonIsAsOfTheTargetWeek(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := Person(raw, c.week)
+			got, err := personText(raw, c.week)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -61,7 +71,7 @@ func TestPersonBodyweight(t *testing.T) {
 		{"a decimal", "90.5", "180cm 90.5kg."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := Person([]byte(`{"body": {"heightCm": 180, "weightKg": `+c.kg+`, "trainingAge": "a year"}}`), 1)
+			out, err := personText([]byte(`{"body": {"heightCm": 180, "weightKg": `+c.kg+`, "trainingAge": "a year"}}`), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -95,7 +105,7 @@ func TestIssueConstraintStartsWhereThePromptDoes(t *testing.T) {
 // A hold on some movements names them: the gate refuses them, and a prompt that
 // only said "patterns" would leave the model to find out by being refused.
 func TestHoldNamesItsMovements(t *testing.T) {
-	out, err := Person([]byte(`{"holds": [
+	out, err := personText([]byte(`{"holds": [
 		{"id": "hold-lateral_raise", "said": "2026-10-14", "week": 7, "scope": "patterns", "level": "block", "text": "elbow", "movements": ["lateral_raise", "cable_curl"]},
 		{"id": "hold-all", "said": "2026-09-16", "week": 7, "scope": "everything", "level": "hold", "text": "no increases"}
 	]}`), 7)
@@ -117,7 +127,7 @@ func TestHoldNamesItsMovements(t *testing.T) {
 func TestAFirstRunProfileReads(t *testing.T) {
 	raw := []byte(`{"body":{"heightCm":180,"weightKg":80,"trainingAge":"two years"},"goals":["build strength"],"schedule":{"daysPerWeek":4,` +
 		`"split":["push","pull","legs","full","rest","rest","rest"],"sessionBudget":{"weekday":{"minutes":60},"saturday":{"minutes":90}}}}`)
-	out, err := Person(raw, 1)
+	out, err := personText(raw, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +141,8 @@ func TestAFirstRunProfileReads(t *testing.T) {
 	}
 }
 
-// A hold gates the plan week it was said for and no later one, in the facts the
-// prompt carries and in the constraints the gate reads; an issue goes on.
+// A hold gates the plan week it was said for and no later one, in the
+// constraints the day's lines and the gate read; an issue goes on.
 func TestAHoldEndsWithItsWeekInTheConstraints(t *testing.T) {
 	c := &Context{
 		lib: model.Library{Patterns: []model.Pattern{{ID: "leg_press", LoadPatterns: []string{"deep_knee_flexion"}}}},
@@ -147,12 +157,12 @@ func TestAHoldEndsWithItsWeekInTheConstraints(t *testing.T) {
 		hold bool
 	}{{7, true}, {8, false}, {9, false}} {
 		c.target = w.week
-		got := c.constraintText(nil)
-		if has := strings.Contains(got, "- hold-all:"); has != w.hold {
-			t.Errorf("week %d: hold in constraint text = %v, want %v:\n%s", w.week, has, w.hold, got)
+		inForce := map[string]bool{}
+		for _, cs := range c.Constraints() {
+			inForce[cs.ID] = cs.InForce(w.week)
 		}
-		if !strings.Contains(got, "- knee:") {
-			t.Errorf("week %d: want the knee issue in:\n%s", w.week, got)
+		if inForce["hold-all"] != w.hold || !inForce["knee"] {
+			t.Errorf("week %d: in force hold %v knee %v, want %v and true", w.week, inForce["hold-all"], inForce["knee"], w.hold)
 		}
 		for _, cs := range c.Constraints() {
 			if cs.ID == "hold-all" && (cs.FromWeek != 7 || cs.ToWeek != 7) {
@@ -191,20 +201,17 @@ func TestSecondDayLightIsReadNotRendered(t *testing.T) {
 	with := []byte(`{` + base + `, "secondDayLight": {"patternIds": ["seated_chest_press", "seated_cable_row"], "note": "go one rung lighter on the second day"}}`)
 	without := []byte(`{` + base + `}`)
 
-	got, err := Person(with, 7)
+	got, err := personText(with, 7)
 	if err != nil {
 		t.Fatalf("the key is refused as unruled: %v", err)
 	}
-	if plain, _ := Person(without, 7); got != plain {
+	if plain, _ := personText(without, 7); got != plain {
 		t.Errorf("the key changes what the model is sent:\n%s\nagainst\n%s", got, plain)
 	}
 	for _, leak := range []string{"seated_chest_press", "one rung lighter"} {
 		if strings.Contains(got, leak) {
 			t.Errorf("the model is sent %q:\n%s", leak, got)
 		}
-	}
-	if _, err := personSections(with, 7); err != nil {
-		t.Errorf("personSections refuses the key: %v", err)
 	}
 
 	list, err := SecondDayLight(with, library)

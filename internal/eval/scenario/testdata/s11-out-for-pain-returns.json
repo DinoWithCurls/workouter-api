@@ -1,7 +1,7 @@
 {
   "id": "S11",
   "tags": ["pain", "return", "rule-5"],
-  "rule": "5. What was taken out for pain comes back: due after two weeks away if the pain was never written up as an issue. It returns at the last load lifted without pain, at most one a session, and never first.",
+  "rule": "P4. OUT FOR PAIN returns after 2 weeks away if there was no issue: at its last pain-free load, at most one a day, never first.",
   "skill": "Silent on the return; the rules text owns it.",
   "week": 6, "type": "push", "budget": 4,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "overhead_triceps_extension", "pec_deck_fly"],

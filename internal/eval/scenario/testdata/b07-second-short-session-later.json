@@ -1,7 +1,7 @@
 {
   "id": "B7",
   "tags": ["bad-case", "later", "rule-4"],
-  "rule": "4. A single collapse in reps is noise, and a session marked `later` is not a bad one: two short sessions where the second was done later in the session are not two in a row.",
+  "rule": "L4. One bad session, or one marked later, moves nothing: two short sessions where the second was done later in the session are not two in a row.",
   "skill": "Rule 6 there: check performedOrder before calling anything a regression; a lift moved later is not a bad exposure.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

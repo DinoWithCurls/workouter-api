@@ -1,7 +1,7 @@
 {
   "id": "B1",
   "tags": ["bad-case", "hold", "sick-week", "rule-4"],
-  "rule": "4. One bad session moves nothing: a week lifted lighter than its plan (a sick day) is not the ceiling a hold falls back to; the week before it is. Modelled on review_doc \"Open 2026-10-21\" finding 4 (fixed by API #34).",
+  "rule": "L4. One bad session moves nothing: a week lifted lighter than its plan (a sick day) is not the ceiling a hold falls back to; the week before it is.",
   "skill": "Silent on a hold's ceiling; rule 4 there says one bad session moves nothing.",
   "week": 5, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

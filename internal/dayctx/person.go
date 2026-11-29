@@ -9,8 +9,25 @@ import (
 	"workouter-api/internal/model"
 )
 
-// Person renders the part of the profile a generator can act on; the raw
-// profile is several times larger.
+// CheckProfile says why a profile cannot be read, or nil: an unknown top-level
+// key, or a value of the wrong shape.
+func CheckProfile(raw []byte) error {
+	_, err := personSections(raw, 0)
+	return err
+}
+
+// personParts is the profile's sections without their headings, which
+// StaticBlock writes.
+type personParts struct {
+	// head is "PERSON" down to the away line.
+	head string
+	// asked and pain are the lines under each heading, "" when none.
+	asked, pain string
+	neverFirst  []string
+}
+
+// personSections is the part of the profile a generator can act on, as the
+// static block's sections; the raw profile is several times larger.
 //
 // # What is sent, and what is dropped, and why
 //
@@ -21,7 +38,7 @@ import (
 //	DROPPED   code owns it, so the model must not be asked to remember it
 //	DROPPED   it is addressed to whoever edits the file, not to a generator
 //
-// The third category is a large share of the block: `openIssuesNote` alone is
+// The third category is a large share of the profile: `openIssuesNote` alone is
 // instructions about how to write an openIssues entry, which a reader that
 // never writes one does not need.
 //
@@ -36,42 +53,6 @@ import (
 // A hold set in week 7 or an issue reported during week 5 must not be sent for
 // a week-5 plan, or the model obeys an instruction that did not exist yet. 0
 // means the week is unknown and everything is sent, which fails closed.
-func Person(raw []byte, targetWeek int) (string, error) {
-	p, err := personSections(raw, targetWeek)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	b.WriteString(p.head)
-	if p.asked != "" {
-		b.WriteString("\nTHE PERSON HAS ASKED FOR — their instruction, not an inference. Follow it.\n")
-		b.WriteString(p.asked)
-	}
-	if p.pain != "" {
-		b.WriteString("\nOPEN ISSUES — live pain overrides. Hold, do not increase, prefer a gentler variant.\n")
-		b.WriteString(p.pain)
-	}
-	if p.retired != "" {
-		b.WriteString("\nRETIRED (not holding anything; listed so a recurrence is recognisable)\n")
-		b.WriteString(p.retired)
-	}
-	if len(p.neverFirst) > 0 {
-		fmt.Fprintf(&b, "\nNever first in a session: %s\n", strings.Join(p.neverFirst, ", "))
-	}
-	return b.String(), nil
-}
-
-// personParts is the person block's sections without their headings, so the
-// v1 block (Person) and the v2 static block (StaticBlock) are made of the same
-// lines and cannot say different things.
-type personParts struct {
-	// head is "PERSON" down to the away line.
-	head string
-	// asked, pain and retired are the lines under each heading, "" when none.
-	asked, pain, retired string
-	neverFirst           []string
-}
-
 func personSections(raw []byte, targetWeek int) (personParts, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
@@ -89,13 +70,14 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 			"cannot be prescribed, so 'do not suggest' is a rule with nothing to bind to",
 		"excludedMovements": "code owns it — excluded movements are filtered out of the " +
 			"library block, so the model never sees one to prescribe",
+		"retiredIssues": "they hold nothing: the static block sends the open issues only",
 		"secondDayLight": "code owns it — which movements may go a rung lighter on the second " +
 			"day of a type. The day's line offers the light load on those and no other, so " +
 			"the model is told per line and never given the list to apply",
 	}
 	known := map[string]bool{
 		"body": true, "goals": true, "schedule": true, "availability": true,
-		"openIssues": true, "retiredIssues": true, "deferredInPractice": true,
+		"openIssues": true, "deferredInPractice": true,
 		"holds": true,
 	}
 	var unknown []string
@@ -141,11 +123,6 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 			FromWeek   int      `json:"fromWeek"`
 			ObservedOn []string `json:"observedOn"`
 		} `json:"openIssues"`
-		RetiredIssues []struct {
-			ID      string `json:"id"`
-			Text    string `json:"text"`
-			Retired string `json:"retired"`
-		} `json:"retiredIssues"`
 		DeferredInPractice struct {
 			PatternIDs []string `json:"patternIds"`
 			Handling   string   `json:"handling"`
@@ -217,7 +194,7 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 
 	// The openIssues entries are the reason this block exists at all. `text`,
 	// `handling` and `clearsWhen` are sent whole and are not summarised: they
-	// are what holds loads this week, and rule 4 is an override that the model
+	// are what holds loads this week, and a pain hold is an override that the model
 	// has to be able to read. `illness`, `history`, `observedOnNote` and the
 	// rest are the argument for the entry rather than the entry — written for
 	// the user.
@@ -233,14 +210,6 @@ func personSections(raw []byte, targetWeek int) (personParts, error) {
 		fmt.Fprintf(&b, "  clears when: %s\n", oneLine(is.ClearsWhen))
 	}
 	out.pain = b.String()
-	// Retired issues are one line each. They hold nothing, but an entry can
-	// clear and come back at a higher load, which is why retired entries are
-	// kept rather than deleted.
-	b.Reset()
-	for _, is := range p.RetiredIssues {
-		fmt.Fprintf(&b, "- %s (retired %s): %s\n", is.ID, is.Retired, oneLine(is.Text))
-	}
-	out.retired = b.String()
 	out.neverFirst = p.DeferredInPractice.PatternIDs
 	return out, nil
 }

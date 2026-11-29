@@ -1,7 +1,7 @@
 {
   "id": "S5",
   "tags": ["regression", "rule-4"],
-  "rule": "4. One bad session moves nothing; two in a row moves it. A single collapse in reps is noise.",
+  "rule": "L4. One bad session moves nothing; two in a row moves it.",
   "skill": "Rule 4 there says the same, for a single \"couldn't complete\".",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

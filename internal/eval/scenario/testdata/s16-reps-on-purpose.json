@@ -1,7 +1,7 @@
 {
   "id": "S16",
   "tags": ["note", "rep-range", "rule-3"],
-  "rule": "Rep range paragraph. Reps past the top mean the load is light: take the step. If their note says the extra reps were wanted, that is the intent: hold the load and use their range.",
+  "rule": "R2. Where the line says earned, step up and keep the range. If their note wanted the extra reps, hold and use their range.",
   "skill": "Silent on a wanted-reps note. \"Their range\" is read as the range they went for: at a held load reps-lowered refuses a range whose top is under the 15 done on every set, so the golden day holds at 12-15. Only the top is graded, at most 15.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

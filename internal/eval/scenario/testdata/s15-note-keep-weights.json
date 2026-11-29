@@ -1,7 +1,7 @@
 {
   "id": "S15",
   "tags": ["note", "rule-3"],
-  "rule": "3. The trigger is the top of the range, and the step is taken unless a note says hold: their own words about next week outrank the arithmetic.",
+  "rule": "L3. Step up only where the line says earned, unless a note says hold: their own words about next week outrank the arithmetic.",
   "skill": "Rule 3 there: let difficulty sharpen the step, never block it by its absence. Silent on a note that asks for the same weights.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

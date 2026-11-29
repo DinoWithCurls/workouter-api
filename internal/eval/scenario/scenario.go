@@ -42,8 +42,7 @@ type Scenario struct {
 	ID string `json:"id"`
 	// Tags are the rules it covers, for choosing a group to run.
 	Tags []string `json:"tags"`
-	// Rule is the number and the sentence of RULES_OF_CREATION.md the
-	// expectation comes from.
+	// Rule is the ids and the sentence of RULES.md the expectation comes from.
 	Rule string `json:"rule"`
 	// Skill is where skill-v2/SKILL.md says something different or more, when it does.
 	Skill string `json:"skill,omitempty"`

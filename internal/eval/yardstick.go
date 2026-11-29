@@ -6,11 +6,11 @@ import (
 )
 
 // The yardstick is the week with no model in it: last week's plan, each load
-// the LOADS line gives taken to the letter. A generated week that cannot beat
+// the allowed-load column gives taken to the letter. A generated week that cannot beat
 // it has decided nothing the code had not already said, so what it adds is
 // measured as a margin over the yardstick, not as a score.
 
-// Take is the load a literal reading of the LOADS line gives for a movement.
+// Take is the load a literal reading of the allowed-load column gives for a movement.
 type Take struct {
 	Kg        float64
 	Implement string

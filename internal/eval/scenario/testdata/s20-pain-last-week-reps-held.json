@@ -1,7 +1,7 @@
 {
   "id": "S20",
   "tags": ["pain", "keep", "rule-5"],
-  "rule": "5. Pain, and the reps held: do not increase it. Hold, do not cut. The slot is kept: OUT FOR PAIN is for what has been away, and pain reported last week is not away yet.",
+  "rule": "P2. Pain with reps held: hold. The slot is kept: OUT FOR PAIN is for what has been away, and pain reported last week is not away yet.",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "shoulder_press", "triceps_pushdown", "lateral_raise"],
   "digests": [

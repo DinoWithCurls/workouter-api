@@ -1,7 +1,7 @@
 {
   "id": "B5",
   "tags": ["bad-case", "assist", "inverted", "rule-3"],
-  "rule": "3. Take the step when every set reached the top of the range. On an assist stack the step is LESS assist: one rung down the number, never two.",
+  "rule": "L3, L6. Step up where the line says earned. On an assist stack the step is LESS assist: one rung down the number, never two (L2).",
   "skill": "assist_stack is inverted: progress means the number goes down.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["assisted_pullup", "seated_row", "hammer_curl"],

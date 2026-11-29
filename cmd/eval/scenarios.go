@@ -34,8 +34,6 @@ type scenarioSettings struct {
 	Only []string
 	N    int
 	Cap  int
-	// Prompt is the prompt version, "v1" or "v2".
-	Prompt string
 }
 
 // scratch makes a migrated, empty database and the function that drops it.
@@ -129,9 +127,9 @@ func selectScenarios(all []scenario.Scenario, tag string, only []string) ([]scen
 // scripted model, in a database of its own, and says why it was not accepted
 // ("" when it was). A model cannot pass a case whose right answer is refused,
 // so live trials of it would only spend.
-func goldenFailure(ctx context.Context, mk scratch, rules []byte, prompt string, sc scenario.Scenario) (string, error) {
+func goldenFailure(ctx context.Context, mk scratch, rules []byte, sc scenario.Scenario) (string, error) {
 	res, err := inScratch(ctx, mk, sc, func(db *store.DB) scenario.Result {
-		return scenario.Run(ctx, sc, db, rules, prompt, scenario.Scripted(sc.Golden), 0)
+		return scenario.Run(ctx, sc, db, rules, scenario.Scripted(sc.Golden), 0)
 	})
 	if err != nil {
 		return "", err
@@ -170,7 +168,7 @@ func playScenarios(ctx context.Context, w io.Writer, mk scratch, rules []byte, s
 		if err := ctx.Err(); err != nil {
 			return run, err
 		}
-		why, err := goldenFailure(ctx, mk, rules, s.Prompt, sc)
+		why, err := goldenFailure(ctx, mk, rules, sc)
 		if err != nil {
 			return run, err
 		}
@@ -181,7 +179,7 @@ func playScenarios(ctx context.Context, w io.Writer, mk scratch, rules []byte, s
 		}
 		for i := 1; i <= s.N; i++ {
 			res, err := inScratch(ctx, mk, sc, func(db *store.DB) scenario.Result {
-				return scenario.Run(ctx, sc, db, rules, s.Prompt, llm, s.Cap)
+				return scenario.Run(ctx, sc, db, rules, llm, s.Cap)
 			})
 			if err != nil {
 				return run, err
@@ -241,7 +239,7 @@ func dryScenarios(ctx context.Context, w io.Writer, mk scratch, rules []byte, sc
 	fmt.Fprintf(w, "%d scenario(s), %d trial(s) each, cap %s a trial\n", len(scs), s.N, thousands(s.Cap))
 	live := 0
 	for _, sc := range scs {
-		why, err := goldenFailure(ctx, mk, rules, s.Prompt, sc)
+		why, err := goldenFailure(ctx, mk, rules, sc)
 		if err != nil {
 			return err
 		}
@@ -301,7 +299,7 @@ func scenariosCommand(s scenarioSettings, rulesPath string, dry bool) error {
 		return errors.New(store.ErrModelOwned)
 	}
 	llm := groq.Retrying{C: groq.New(key), Log: func(s string) { fmt.Println(s) }}
-	meta := agent.NewMeta("cmd/eval -scenarios", rules, rulesPath, s.Prompt, "scenario")
+	meta := agent.NewMeta("cmd/eval -scenarios", rules, rulesPath, "scenario")
 	meta.Effort, meta.Cap, meta.MaxOut, meta.MaxTurns = scenario.Effort, s.Cap, scenario.MaxOut, scenario.MaxTurns
 	run, playErr := playScenarios(ctx, os.Stdout, mk, rules, scs, llm, s)
 	run.Meta = meta

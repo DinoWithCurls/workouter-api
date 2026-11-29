@@ -1,7 +1,7 @@
 {
   "id": "B16",
   "tags": ["bad-case", "heavy-light", "multi-day"],
-  "rule": "3. A movement on the person's second-day list goes one rung lighter on the second day of its type, at 12-15; the first day carries the load and the progression. Day 1 stepped the press to 30 and held the pushdown at 25, so day 4 may take 25 and 20.",
+  "rule": "M3. Where a movement's line gives a light load, the second day takes it, at 12-15: the first day carries the load and the progression. Day 1 stepped the press to 30 and held the pushdown at 25, so day 4 may take 25 and 20.",
   "week": 4, "split": ["push", "pull", "legs", "push"], "day": 4, "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "pec_deck_fly"],
   "profile": {"secondDayLight": {"patternIds": ["seated_chest_press", "triceps_pushdown"], "note": "On the second day of a type, the user goes one rung lighter at 12-15."}},

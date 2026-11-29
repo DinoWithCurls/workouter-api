@@ -93,7 +93,7 @@ func (m *fakeModel) Complete(ctx context.Context, chat groq.Chat) (groq.Completi
 
 func readRules(t *testing.T) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../RULES_OF_CREATION.md")
+	raw, err := os.ReadFile("../../RULES.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestRunFileRoundTripsAndIsNotAWeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Meta = agent.NewMeta("cmd/eval -scenarios", readRules(t), "../../RULES_OF_CREATION.md", "v1", "scenario")
+	run.Meta = agent.NewMeta("cmd/eval -scenarios", readRules(t), "../../RULES.md", "scenario")
 
 	file := filepath.Join(t.TempDir(), "runs", "x-scenarios.json")
 	if err := save(file, run); err != nil {

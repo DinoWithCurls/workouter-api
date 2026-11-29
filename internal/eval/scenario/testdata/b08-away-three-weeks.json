@@ -1,7 +1,7 @@
 {
   "id": "B8",
   "tags": ["bad-case", "gap", "missing-data", "rule-1"],
-  "rule": "1. A session they did not train is not evidence about their body; missing data means \"no reason to hold\", never \"reduce\". Last trained three weeks ago at the top of its range, planned and unlogged since: step or hold, never down.",
+  "rule": "L1. A session not trained is not a reason to hold; missing data is not a reason to reduce. Last trained three weeks ago at the top of its range, planned and unlogged since: step or hold, never down.",
   "skill": "Rule 1 there: the same; a skipped or unlogged session is not a reason for a lighter week.",
   "week": 6, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl"],

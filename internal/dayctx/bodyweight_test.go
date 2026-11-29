@@ -8,10 +8,10 @@ import (
 	"workouter-api/internal/store"
 )
 
-// bodyweightWeek is the v2 week with last week's day 3 also holding core work
+// bodyweightWeek is the full week with last week's day 3 also holding core work
 // and cardio: seven movements whose last session was at 0, 2.5 or never.
 func bodyweightWeek() *Context {
-	c := v2Week()
+	c := fullWeek()
 	for _, p := range []struct{ id, muscle string }{
 		{"hanging_knee_raise", "core"}, {"elliptical", "cardio"}, {"weighted_plank", "core"},
 		{"dead_bug", "core"}, {"bird_dog", "core"}, {"mixed_crunch", "core"}, {"side_plank", "core"},
@@ -57,7 +57,7 @@ func lineOf(t *testing.T, text, id string) string {
 // A bodyweight movement whose last session was at 0 says 0 where it has no
 // hint to give, instead of "-", which the model copies as a null load.
 func TestBodyweightAtZeroSaysZero(t *testing.T) {
-	c := asV2(t, bodyweightWeek())
+	c := profiled(t, bodyweightWeek())
 	c.holds = append(c.holds, hold{ID: "ask-dead-bug", Week: 6, Scope: "patterns", Level: "hold", Movements: []string{"dead_bug"}})
 	text, err := c.DayContext(3, nil)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestBodyweightAtZeroSaysZero(t *testing.T) {
 	if got := lineOf(t, text, "hanging_knee_raise"); got != "0" {
 		t.Errorf("hanging_knee_raise: allowed load %q, want exactly 0", got)
 	}
-	for _, m := range c.CheckV2(3, nil) {
+	for _, m := range c.Check(3, nil) {
 		t.Error(m)
 	}
 	// The same movement on two implements is bodyweight when the row says so.
@@ -107,10 +107,10 @@ func TestBodyweightZeroGivesWay(t *testing.T) {
 	}
 }
 
-// CheckV2 holds the column to the 0: a "-" for a bodyweight movement at 0, and
+// Check holds the column to the 0: a "-" for a bodyweight movement at 0, and
 // a 0 for one that is not, are misses.
-func TestCheckV2SeesTheBodyweightZero(t *testing.T) {
-	c := asV2(t, bodyweightWeek())
+func TestCheckSeesTheBodyweightZero(t *testing.T) {
+	c := profiled(t, bodyweightWeek())
 	f, err := c.dayFacts(3, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestCheckV2SeesTheBodyweightZero(t *testing.T) {
 	})
 	t.Run("a zero where the movement is cardio", func(t *testing.T) {
 		if misses := c.checkFacts(3, nil, f, swap("elliptical", "-", "0")); len(misses) == 0 {
-			t.Errorf("elliptical's load column says 0 and CheckV2 has no miss")
+			t.Errorf("elliptical's load column says 0 and Check has no miss")
 		}
 	})
 }

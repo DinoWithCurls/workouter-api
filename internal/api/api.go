@@ -397,7 +397,7 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("%s is longer than %d characters", p, maxField))
 		return
 	}
-	if _, err := dayctx.Person(raw, 0); err != nil {
+	if err := dayctx.CheckProfile(raw); err != nil {
 		writeErr(w, http.StatusBadRequest, "profile: "+err.Error())
 		return
 	}

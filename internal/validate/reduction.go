@@ -10,9 +10,9 @@ import (
 // reductions refuses a load going down for no stated reason.
 //
 // The other checks guard the upward direction, so without this one a week that
-// quietly walked loads DOWN would pass clean -- and rule 1 is about exactly
-// that: "every way a person avoids work reads as missing data, and missing data
-// must not read as reduce".
+// quietly walked loads DOWN would pass clean -- and the loads rules are about
+// exactly that: avoiding work must never ratchet loads down, and missing data
+// is not a reason to reduce.
 //
 // A reduction is legitimate for three reasons, and a return and they are all visible here: a
 // constraint covering the movement (`light` asks for lighter, and that is the

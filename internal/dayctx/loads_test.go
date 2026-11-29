@@ -10,9 +10,9 @@ import (
 // "-" is not.
 func TestLoadsAreTheColumn(t *testing.T) {
 	var checked int
-	for _, c := range v2Cases() {
+	for _, c := range dayCases() {
 		t.Run(c.Name, func(t *testing.T) {
-			v := asV2(t, c.C)
+			v := profiled(t, c.C)
 			text, err := v.DayContext(c.Day, c.Decided)
 			if err != nil {
 				t.Fatal(err)
@@ -76,8 +76,8 @@ func TestLoadsNameWhatTheLineSays(t *testing.T) {
 		},
 		"a lighter week": {"bicep_curl": "take 5"},
 	}
-	for _, c := range v2Cases() {
-		loads := asV2(t, c.C).Loads(c.Day, c.Decided)
+	for _, c := range dayCases() {
+		loads := profiled(t, c.C).Loads(c.Day, c.Decided)
 		for id, w := range want[c.Name] {
 			if got, ok := loads[id]; w == "" && ok {
 				t.Errorf("%s, %s: Loads says %q, want it absent", c.Name, id, got)
@@ -91,7 +91,7 @@ func TestLoadsNameWhatTheLineSays(t *testing.T) {
 // A bodyweight movement at 0 is 0; cardio at 0, a movement never trained with
 // no first load, and one with no load recorded are not in it.
 func TestLoadsOfBodyweightAtZero(t *testing.T) {
-	c := asV2(t, bodyweightWeek())
+	c := profiled(t, bodyweightWeek())
 	c.holds = append(c.holds, hold{ID: "ask-dead-bug", Week: 6, Scope: "patterns", Level: "hold", Movements: []string{"dead_bug"}})
 	loads := c.Loads(3, nil)
 	for id, want := range map[string]string{"hanging_knee_raise": "0", "dead_bug": "0", "weighted_plank": "2.5; 5 not earned"} {

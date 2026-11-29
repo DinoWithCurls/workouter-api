@@ -1,7 +1,7 @@
 {
   "id": "S4",
   "tags": ["progression", "rule-1", "missing-data"],
-  "rule": "1. A movement with no line for last week carries its arc forward unchanged. A session they did not train is not evidence about their body.",
+  "rule": "L1. A session not trained is not a reason to hold; missing data is not a reason to reduce. A movement with no line for last week carries its arc forward unchanged.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl"],
   "digests": [

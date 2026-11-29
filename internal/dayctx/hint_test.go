@@ -24,21 +24,21 @@ func hintFixture() *Context {
 	return c
 }
 
-func TestHintIsTheLoadsLineForAMovement(t *testing.T) {
+func TestHintIsTheAllowedLoadColumn(t *testing.T) {
 	for _, c := range []struct {
-		name       string
-		ease       bool
-		id         string
-		last, up   float64
-		earned     bool
-		literal    float64
-		floor      bool
-		wantInLine string
+		name      string
+		ease      bool
+		id        string
+		last, up  float64
+		earned    bool
+		literal   float64
+		floor     bool
+		wantInCol string
 	}{
-		{"earned step", false, "seated_chest_press", 20, 25, true, 25, true, "seated_chest_press 20 or 25 earned"},
-		{"step on offer but not earned", false, "pec_deck_fly", 25, 30, false, 25, false, "pec_deck_fly 25 or 30 (may go lower)"},
-		// Up is still worked out on a lighter week; the line leaves it out and Literal ignores it.
-		{"lighter week: the rung below, no step", true, "seated_chest_press", 20, 25, false, 15, true, "seated_chest_press 20→15"},
+		{"earned step", false, "seated_chest_press", 20, 25, true, 25, true, "20; 25 earned: step up"},
+		{"step on offer but not earned", false, "pec_deck_fly", 25, 30, false, 25, false, "25; 30 not earned, or lower"},
+		// Up is still worked out on a lighter week; the column leaves it out and Literal ignores it.
+		{"lighter week: the rung below, no step", true, "seated_chest_press", 20, 25, false, 15, true, "take 15 (a rung below 20)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := hintFixture()
@@ -53,19 +53,19 @@ func TestHintIsTheLoadsLineForAMovement(t *testing.T) {
 				t.Errorf("Hint(%q) = last %v up %v earned %v literal %v floor %v, want %v %v %v %v %v",
 					c.id, h.Last, h.Up, h.Earned, h.Literal(), h.Floor, c.last, c.up, c.earned, c.literal, c.floor)
 			}
-			// The line is built from the same hint: it must say what Hint says.
+			// The column is built from the same hint: it must say what Hint says.
 			got, err := ctx.DayContext(1, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if line := loadsLine(got) + ","; !strings.Contains(line, c.wantInLine) {
-				t.Errorf("LOADS line: want %q in:\n%s", c.wantInLine, line)
+			if col := lineOf(t, got, c.id); !strings.HasPrefix(col, c.wantInCol) {
+				t.Errorf("%s's allowed load %q, want it to start %q", c.id, col, c.wantInCol)
 			}
 		})
 	}
 }
 
-func TestHintHasNoEntryWhereTheLoadsLineHasNone(t *testing.T) {
+func TestHintHasNoEntryWhereTheColumnHasNone(t *testing.T) {
 	c := hintFixture()
 	kg := func(x float64) *float64 { return &x }
 	c.hist["lateral_raise"] = []store.Digest{{Week: 4, Reps: []int{12}}} // trained, but no load carried
@@ -82,14 +82,14 @@ func TestHintHasNoEntryWhereTheLoadsLineHasNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"pec_deck_fly", "lateral_raise", "dumbbell_fly"} {
-		if strings.Contains(loadsLine(got), id+" ") {
-			t.Errorf("LOADS line has %q, which Hint refuses:\n%s", id, loadsLine(got))
+	for _, id := range []string{"lateral_raise", "dumbbell_fly"} {
+		if col := lineOf(t, got, id); strings.Contains(col, "earned") || col[0] >= '1' && col[0] <= '9' {
+			t.Errorf("%s's allowed load %q gives a load, which Hint refuses", id, col)
 		}
 	}
 }
 
-// "(may go lower)" and the gate's floor follow the last two sessions: only two
+// ", or lower" and the gate's floor follow the last two sessions: only two
 // in a row that were hard or not completed, with no pain, lift the floor.
 func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 	kg := func(x float64) *float64 { return &x }
@@ -133,8 +133,8 @@ func TestLowerLoadIsOfferedAfterTwoBadSessionsInARow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if has := strings.Contains(loadsLine(got), "(may go lower)"); has != c.mayGoLower {
-				t.Errorf("LOADS line has (may go lower) = %v, want %v:\n%s", has, c.mayGoLower, loadsLine(got))
+			if col := lineOf(t, got, "pec_deck_fly"); strings.Contains(col, ", or lower") != c.mayGoLower {
+				t.Errorf("pec_deck_fly's allowed load %q says \", or lower\" = %v, want %v", col, !c.mayGoLower, c.mayGoLower)
 			}
 		})
 	}

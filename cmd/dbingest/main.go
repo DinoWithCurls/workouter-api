@@ -87,7 +87,7 @@ func printReport(c ingest.Counts, total int, dryRun bool) {
 		fmt.Printf("  %d prescribed exposures were swapped for off-plan work\n", c.Swapped)
 	}
 	fmt.Printf("  %d of them say what their load was lifted on; the rest name none, and the\n", c.WithImplement)
-	fmt.Println("    history block reads those as the movement's first listed implement, the app's fallback")
+	fmt.Println("    day message reads those as the movement's first listed implement, the app's fallback")
 	if len(c.UnknownImplements) > 0 {
 		fmt.Printf("  implements the store does not have, stored as none: %v\n", c.UnknownImplements)
 	}

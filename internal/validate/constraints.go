@@ -9,7 +9,7 @@ import (
 // constraints checks every slot against what the user or an open issue has
 // limited.
 //
-// A movement already covered by rule 4's own ceiling (`HeldAt`, from an issue's
+// A movement already covered by the pain hold's own ceiling (`HeldAt`, from an issue's
 // `observedOn`) is not checked again at `hold`: the two would fire on the same
 // slot for the same reason and say it twice, and the pain-override message
 // names the movement it was actually reported on.

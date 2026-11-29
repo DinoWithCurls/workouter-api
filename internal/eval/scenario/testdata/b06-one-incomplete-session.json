@@ -1,7 +1,7 @@
 {
   "id": "B6",
   "tags": ["bad-case", "incomplete", "rule-4"],
-  "rule": "4. One bad session moves nothing; two in a row moves it. A single session logged \"couldn't complete\", with no pain, is one collapse.",
+  "rule": "L4. One bad session moves nothing; two in a row moves it. A single session logged \"couldn't complete\", with no pain, is one collapse.",
   "skill": "Rule 4 there says the same, for a single \"couldn't complete\".",
   "week": 4, "type": "push", "budget": 3,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown"],

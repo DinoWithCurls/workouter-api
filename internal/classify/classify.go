@@ -61,7 +61,7 @@ func Dropped(prev, cur *float64, inverted bool) bool {
 //
 //   - A pain word is required. A body part alone would match "the two chest
 //     press types", the name of a machine.
-//   - It runs regardless of what the load did. Rule 4 is an override, and pain
+//   - It runs regardless of what the load did. Pain overrides the loads (P2), and pain
 //     is often reported on loads that held or increased.
 //
 // It does not decide anything. A note such as "started feeling some lock in

@@ -1,7 +1,7 @@
 {
   "id": "S12",
   "tags": ["pain", "return", "rule-5"],
-  "rule": "5. What was taken out for pain comes back, at most one returning exercise a session.",
+  "rule": "P4. OUT FOR PAIN returns at most one a day.",
   "skill": "Silent on the return; the rules text owns it.",
   "week": 6, "type": "push", "budget": 4,
   "movements": ["seated_chest_press", "lateral_raise", "triceps_pushdown", "overhead_triceps_extension", "pec_deck_fly", "shoulder_press"],

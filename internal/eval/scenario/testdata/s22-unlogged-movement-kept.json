@@ -1,7 +1,7 @@
 {
   "id": "S22",
   "tags": ["movement-choice", "carry-over", "rule-3"],
-  "rule": "3. Rule 3 cannot mean anything without repeat exposures: a drop the budget forces falls on the movement with no logged exposures, not on one that is progressing.",
+  "rule": "M1. Keep last week's movements. L1 needs repeat sessions: a drop the budget forces falls on the movement with no logged sessions, not on one that is progressing.",
   "skill": "Rotation there prefers a movement not done in 2-3 weeks, which would favour the unlogged one; the rules text is silent on a forced drop. Graded: the movements with logged evidence stay.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl", "face_pull"],

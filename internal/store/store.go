@@ -228,7 +228,7 @@ func intArray(xs []int) string {
 
 // The reads below feed internal/dayctx, so the context builder never touches a
 // file: two readers of the same facts drift. The one exception is the rules,
-// which come from RULES_OF_CREATION.md.
+// which come from RULES.md.
 
 // Library is every movement, in the projected shape the agent needs.
 // `cues`, `spot_it` and `youtube` are stored but are not selected: the model
@@ -346,7 +346,7 @@ func (d *DB) Person(ctx context.Context, id string) ([]byte, error) {
 // History is the digest, most recent `perMovement` weeks of each movement,
 // returned oldest first within each movement and grouped by movement id.
 //
-// The cap is the reason the history block is not a growth term. It is applied
+// The cap is the reason a movement's history is not a growth term. It is applied
 // here, in SQL, rather than by the renderer: a builder that assembles
 // everything and then trims has already paid for what it discards.
 func (d *DB) History(ctx context.Context, perMovement int, upToWeek int) (map[string][]Digest, error) {

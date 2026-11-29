@@ -1,7 +1,7 @@
 {
   "id": "S14",
   "tags": ["pain", "floor", "rule-5"],
-  "rule": "5. A load that came down is a FLOOR, not a slope. From a floor the only directions are up or static, never lower without a new reason.",
+  "rule": "L5. A lowered load is a floor: from there, hold or go up.",
   "skill": "Rule 5 there: the same floor, the same three reasons.",
   "week": 5, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl"],

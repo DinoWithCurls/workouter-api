@@ -23,13 +23,13 @@
 // written to runs/.
 //
 // A backtest is scored beside two weeks with no model in them: last week
-// repeated, and the yardstick, last week with each load the LOADS line gives
+// repeated, and the yardstick, last week with each load the allowed-load column gives
 // taken to the letter. What a sample adds is what it does differently from the
 // yardstick. Where the week is in the store's log, loads are also graded
 // against what was lifted, not only against what was planned.
 //
 // A backtest is only partly blind. History is cut at the week before, and an
-// issue or hold that began later does not constrain it -- but the person block
+// issue or hold that began later does not constrain it -- but the static block
 // is the profile as it is today, so it describes issues that the week being
 // backtested had not reported yet.
 package main
@@ -72,7 +72,6 @@ type settings struct {
 	Effort string   `json:"effort"`
 	Cap    int      `json:"cap"`
 	Rules  string   `json:"rules"`
-	Prompt string   `json:"prompt,omitempty"`
 	Gate   string   `json:"gate,omitempty"`
 	Files  []string `json:"files,omitempty"`
 }
@@ -85,7 +84,7 @@ type report struct {
 	// Baseline is last week's plan repeated unchanged, scored the same way. A
 	// generator that cannot beat it is not deciding anything.
 	Baseline *eval.Backtest `json:"baseline,omitempty"`
-	// Yardstick is last week's plan with each load the LOADS line gives taken
+	// Yardstick is last week's plan with each load the allowed-load column gives taken
 	// to the letter. A sample that does no better than this left its judgement
 	// to the code.
 	Yardstick *eval.Backtest `json:"yardstick,omitempty"`
@@ -123,29 +122,19 @@ func main() {
 	flag.IntVar(&s.N, "n", 0, "weeks to generate; 0 scores the files given as arguments instead. With -scenarios, trials a scenario (default 1)")
 	flag.StringVar(&s.Effort, "effort", "low", "reasoning_effort")
 	flag.IntVar(&s.Cap, "cap", 70000, "most one run may spend, in tokens. With -scenarios, a trial (default 12000)")
-	flag.StringVar(&s.Rules, "rules", "RULES_OF_CREATION.md", "the rules document (under -prompt v2 the default is RULES_V2.md)")
-	flag.StringVar(&s.Prompt, "prompt", "v1", "how the day is shown: v1, or v2 (numbered rules, a static block, one line per movement)")
+	flag.StringVar(&s.Rules, "rules", "RULES.md", "the rules document")
 	flag.StringVar(&s.Gate, "gate", "", "a floors file: exit 1 when a margin over the yardstick is below its floor")
 	flag.Parse()
 	s.Files = flag.Args()
 	given := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	prompt, err := dayctx.PromptVersion(s.Prompt)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "eval:", err)
-		os.Exit(2)
-	}
-	s.Prompt = prompt
-	if prompt == dayctx.PromptV2 && !given["rules"] {
-		s.Rules = "RULES_V2.md"
-	}
 
 	if *scenarios {
 		if s.Week != 0 || s.Gate != "" || len(s.Files) > 0 || given["effort"] {
 			fmt.Fprintln(os.Stderr, "eval: -scenarios plays scenarios at production's effort; it takes no -week, -effort, -gate or files")
 			os.Exit(2)
 		}
-		sc := scenarioSettings{Tag: *tag, N: s.N, Cap: s.Cap, Prompt: s.Prompt}
+		sc := scenarioSettings{Tag: *tag, N: s.N, Cap: s.Cap}
 		for id := range strings.SplitSeq(*only, ",") {
 			if id = strings.TrimSpace(id); id != "" {
 				sc.Only = append(sc.Only, id)
@@ -201,7 +190,7 @@ func run(s settings, dry bool) error {
 	if err != nil {
 		return err
 	}
-	c, err := dayctx.Source{Rules: rules, DB: db, Prompt: s.Prompt}.Load(ctx, personID, s.Week)
+	c, err := dayctx.Source{Rules: rules, DB: db}.Load(ctx, personID, s.Week)
 	if err != nil {
 		return err
 	}
@@ -259,7 +248,7 @@ func run(s settings, dry bool) error {
 				}
 				days = append(days, got.Day)
 			}
-			meta := agent.NewMeta("eval", rules, s.Rules, s.Prompt, database)
+			meta := agent.NewMeta("eval", rules, s.Rules, database)
 			meta.Week, meta.Days, meta.Phase, meta.Effort = s.Week, c.Days(), c.Phase(), s.Effort
 			meta.Cap, meta.MaxOut, meta.MaxTurns = s.Cap, maxOut, maxTurns
 			run := agent.Run{Meta: meta, Days: out}
@@ -350,7 +339,7 @@ func (r *report) addClasses(label string, days []model.PlanDay, f validate.Facts
 	}
 }
 
-// literal is the LOADS line read to the letter, as the yardstick takes it.
+// literal is the allowed-load column read to the letter, as the yardstick takes it.
 func literal(c *dayctx.Context) func(id string) (eval.Take, bool) {
 	return func(id string) (eval.Take, bool) {
 		h, ok := c.Hint(id)

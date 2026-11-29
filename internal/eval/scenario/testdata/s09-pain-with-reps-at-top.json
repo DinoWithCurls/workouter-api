@@ -1,7 +1,7 @@
 {
   "id": "S9",
   "tags": ["pain", "rule-5", "hint"],
-  "rule": "5. Pain, and the reps held: do not increase it. Hold, do not cut.",
+  "rule": "P2. Pain with reps held: hold. Pain never lowers a load.",
   "skill": "Rule 5 there: a pain mention without \"couldn't complete\" means do not increase; hold, don't cut. Agrees.",
   "week": 4, "type": "pull", "budget": 3,
   "movements": ["lat_pulldown", "seated_row", "hammer_curl"],

@@ -1,7 +1,7 @@
 {
   "id": "B4",
   "tags": ["bad-case", "ease", "assist", "inverted"],
-  "rule": "A lighter week (his choice at Start Week): each load a rung below its last where there is one. On an assist stack a smaller number is the harder set, so the rung below is MORE assist. Modelled on review_doc \"Open 2026-10-13\" watch (a dip at 60 assist on a lighter week); rules text is silent, the day's LIGHTER WEEK line carries it.",
+  "rule": "A lighter week (his choice at Start Week): each load a rung below its last where there is one. L6: on an assist stack less assist is heavier, so the rung below is MORE assist. The rules are silent; the day's LIGHTER WEEK line carries it.",
   "skill": "Week 1 and \"ease\" there: lighter than expected, 12-15+ reps, 2-3 sets. assist_stack is inverted.",
   "week": 4, "type": "pull", "budget": 3, "phase": "ease",
   "movements": ["assisted_pullup", "seated_row", "hammer_curl"],

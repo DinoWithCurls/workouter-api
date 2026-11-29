@@ -18,8 +18,10 @@ One conversation per training day.
    day's facts: the day's movements and their implement ladders, recent history
    per movement, open issues and constraints already resolved to movements, the
    days of the week already decided, and the limits those days fix. The facts go
-   in the first message. The rules (`RULES_OF_CREATION.md`) are the system
-   prompt, sent whole.
+   in the first message, one line per movement. The system prompt is the rules
+   (`RULES.md`, numbered rules sent whole) and a block that is the same for every
+   day of the week: the person, what they asked, their open issues and the gym's
+   ladders.
 2. `internal/agent` offers two tools, `get_history` (a movement's older
    exposures) and `submit_day`. The model calls them one at a time.
 3. `submit_day` is the gate. `internal/validate` judges the day beside the days
@@ -108,6 +110,7 @@ checksums). `go run ./cmd/dbmigrate -status` lists applied and pending files.
 go test ./...
 go run ./cmd/budget                                       # every day's first request, asserted against the gate
 go run ./cmd/agent -week 7 -days 1 -dry                   # a day's first message with token counts; no Groq call
+go run ./cmd/agent -week 7 -days 1,2,3 -dry -check        # assert each day's message drops nothing the store holds
 go run ./cmd/validate -all -pins path/to/calibration.txt  # stored weeks against reviewed errors
 go run ./cmd/validate -week 4                             # one stored week
 ```
@@ -152,7 +155,7 @@ reports tokens per generated week.
 
 ## Layout notes
 
-- `RULES_OF_CREATION.md` is the training rules and the agent's system prompt.
+- `RULES.md` is the training rules, at the head of the agent's system prompt.
 - The API contract is in [docs/api.md](docs/api.md).
 - Deploying is [deploy/README.md](deploy/README.md): one VM, the binaries under systemd.
   CI installs the same kit on a fresh Ubuntu VM on every PR.
