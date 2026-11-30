@@ -11,7 +11,7 @@ trained.
 
 In the app, from first-time setup to a planned Day 1 (the model took 2 seconds here):
 
-https://github.com/user-attachments/assets/6ea30d71-fc9e-4fac-a3c7-ae305b30ca25
+https://github.com/user-attachments/assets/c9c5c74b-3db3-4172-9b73-a26dec31b121
 
 ## How a day gets planned
 
