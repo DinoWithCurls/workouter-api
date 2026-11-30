@@ -9,6 +9,10 @@ It has planned the training since week 9. For that week the agent and a hand-run
 the same days, the two plans were compared without knowing which was which, and the agent's was the one
 trained.
 
+In the app, from first-time setup to a planned Day 1 (the model took 2 seconds here):
+
+https://github.com/user-attachments/assets/6ea30d71-fc9e-4fac-a3c7-ae305b30ca25
+
 ## How a day gets planned
 
 ```mermaid
